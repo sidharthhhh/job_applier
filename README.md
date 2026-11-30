@@ -769,6 +769,11 @@ pytest
 
 ---
 
-## 📄 License
+## 📄 License & Ownership
 
-This project is licensed under the [MIT License](LICENSE).
+**Copyright © 2026 Sidharth Shukla** ([@sidharthhhh](https://github.com/sidharthhhh)). Licensed under the [MIT License](LICENSE).
+
+Built and maintained by Sidharth Shukla: the multi-platform automator (LinkedIn, Wellfound, Naukri, Remote Radar), Kubernetes mode, profile-driven screening, the Docker production image and the CI/CD pipeline.
+The original LinkedIn automator is © 2026 Abhishek Kumar and is used under the MIT License.
+
+You may use, modify and distribute this software. Any copy must keep the copyright notice above and the `LICENSE` file.
