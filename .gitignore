@@ -25,7 +25,6 @@ service_account*.json
 
 # ─── LinkedIn Session & Sensitive Auth ──────────────────────
 /session/
-!/session/.gitkeep
 /session/cookies.json
 *.session
 # ─── Wellfound & Naukri saved logins (data only; the code is in personal/) ──
@@ -35,7 +34,6 @@ service_account*.json
 *.cookies
 
 # ─── Scraper Debug Dumps & Output ────────────────────────────
-scripts/debug/debug_output/
 debug_output/
 */debug_output/
 *.png
@@ -47,7 +45,6 @@ a.jpeg
 *.pdf
 *.docx
 *.doc
-!assets/.gitkeep
 !assets/README.txt
 # private feature plans (never committed)
 assets/ASSISTED_AI_MODE_PLAN.md

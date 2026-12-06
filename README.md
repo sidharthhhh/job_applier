@@ -136,8 +136,7 @@ A multi-platform job search automation suite. It finds jobs that fit your profil
 │   ├── wellfound/              # Apollo-data scraper, auto-apply, role_filter.py, sessions
 │   └── naukri/                 # Scraper, auto-apply + screening-form solver, sessions
 ├── scripts/                    # linkedin_login.py, naukri_login.py, wellfound_login.py (save a login session)
-│   └── debug/                  # One-off Wellfound debugging tools
-├── tests/                      # 759 hermetic tests (MongoDB-backed ones use a throwaway DB)
+├── tests/                      # 771 hermetic tests (MongoDB-backed ones use a throwaway DB)
 │
 ├── requirements.txt            # Pinned runtime deps (Playwright version = Docker base image)
 ├── requirements-dev.txt        # pytest, ruff, mypy
