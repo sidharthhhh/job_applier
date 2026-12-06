@@ -12,9 +12,8 @@ from pathlib import Path
 
 from playwright.sync_api import sync_playwright
 
-from personal.wellfound.session.session_manager import SESSION_FILE   # default profile's cookies
-
 from engine.core.log import get_logger
+from personal.wellfound.session.session_manager import SESSION_FILE  # default profile's cookies
 
 log = get_logger(__name__)
 DEBUG_DIR    = Path(__file__).resolve().parent / "debug_output"     # gitignored; wellfound_test_parser reads it
@@ -55,7 +54,7 @@ def run():
         time.sleep(8)
 
         # Scroll
-        for i in range(5):
+        for _ in range(5):
             page.evaluate("window.scrollBy(0, 500)")
             time.sleep(1.5)
 

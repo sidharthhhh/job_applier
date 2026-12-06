@@ -60,7 +60,8 @@ def build_material(profile: dict, page_texts: dict[str, str], limit: int = 7000)
     if feats:
         parts.append("[Feature headings] " + "; ".join(feats))
     for repo in (profile.get("github") or {}).get("top_repos", [])[:3]:
-        parts.append(f"[Open-source repo] {repo['name']} ({repo.get('stars', 0)}★, {repo.get('language') or '?'}): {repo.get('description') or ''}")
+        parts.append(f"[Open-source repo] {repo['name']} ({repo.get('stars', 0)}★, {repo.get('language') or '?'}): "
+                     f"{repo.get('description') or ''}")
     budget = max(0, limit - sum(len(x) for x in parts))
     for kind in ("product", "home", "launch", "pricing", "about", "updates", "customers"):
         text = page_texts.get(kind)

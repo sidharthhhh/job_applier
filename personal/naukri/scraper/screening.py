@@ -7,13 +7,12 @@ chain, grounded on the profile; an AI answer must pass a guardrail before it is 
 used. Optional overrides: screening_qa.json in your data folder.
 """
 
-import re
 import json
+import re
 from pathlib import Path
 
-from engine.core.paths import data_path
 from engine.core.log import get_logger
-
+from engine.core.paths import data_path
 
 log = get_logger(__name__)
 
@@ -48,13 +47,15 @@ def _build_knowledge_base(c: dict) -> str:
     lines = [
         f"Candidate: {c.get('name', '')} (First: {c.get('first_name', '')}, Last: {c.get('last_name', '')})",
         f"Primary Email: {c.get('email', '')} | Primary Mobile: {c.get('mobile', '')}",
-        f"Alternate Email: {c.get('alternate_email') or 'same as primary'} | Alternate Mobile: {c.get('alternate_mobile') or 'same as primary'}",
+        (f"Alternate Email: {c.get('alternate_email') or 'same as primary'} | "
+         f"Alternate Mobile: {c.get('alternate_mobile') or 'same as primary'}"),
         f"LinkedIn: {c.get('linkedin', '')} | GitHub: {c.get('github', '')} | Portfolio: {c.get('portfolio', '')}",
         f"Role: {c.get('role', '')} | Current Company: {c.get('current_company') or 'not disclosed'}",
         f"Total Experience: {c.get('exp', '')} | Relevant Experience: {c.get('relevant_exp', '')}",
         f"Current CTC: {c.get('current_ctc', '')} | Expected CTC: {c.get('expected_ctc', '')} (negotiable)",
         f"Notice Period: {notice}",
-        f"Current Location: {c.get('current_location', '')} | Willing to relocate: {'Yes' if c.get('willing_to_relocate') else 'No'} | Open to WFO/Hybrid/Remote",
+        (f"Current Location: {c.get('current_location', '')} | "
+         f"Willing to relocate: {'Yes' if c.get('willing_to_relocate') else 'No'} | Open to WFO/Hybrid/Remote"),
         f"Education: {c.get('highest_qualification', '')}" + (f" (Graduated {c['graduation_year']})" if c.get("graduation_year") else ""),
         f"Offers in Hand: {c.get('offers_in_hand', '0')}",
         f"Technical Skills: {c.get('skills', '')}",

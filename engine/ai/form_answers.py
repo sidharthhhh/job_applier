@@ -280,7 +280,8 @@ def rule_answer(q: dict, p: dict, job: dict) -> tuple[object, str] | None:
                 return yn(True)
             if re.search(CONSENT_RE, text):
                 return yn(True)
-            if re.search(r"previously (?:worked|employed|applied|interviewed)|ex-employee|former employee|worked (?:here|for us) before", text):
+            if re.search(r"previously (?:worked|employed|applied|interviewed)|ex-employee|former employee|"
+                         r"worked (?:here|for us) before", text):
                 return yn(False)
             if re.search(r"(?:join|start) immediately|immediate joiner", text):
                 return yn(bool(p.get("immediate_joiner")))

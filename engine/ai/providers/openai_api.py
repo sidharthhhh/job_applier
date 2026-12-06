@@ -6,9 +6,8 @@ Named openai_api so it can never be mistaken for the `openai` package.
 
 import urllib.parse
 
-from engine.core.config import Config
 from engine.ai.providers.transport import SESSION, ProviderRateState, chat_completion_text, post_with_rate_limit
-
+from engine.core.config import Config
 from engine.core.log import get_logger
 
 log = get_logger(__name__)

@@ -7,14 +7,13 @@ answer back, many drafts, each through the same gates as AI-API drafts.
 from __future__ import annotations
 
 import json
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 from engine.core.log import get_logger
 from engine.research.outreach.drafts import finalize_body, validate_draft
 from engine.research.outreach.prompting import candidate_brief, company_brief, prompt_parts
 from engine.research.outreach.storage import OutreachStore
-
 
 log = get_logger(__name__)
 
@@ -89,7 +88,7 @@ def export_pack(pairs, c, export_dir, spam_words=None, copy_fn=None, open_fn=Non
     stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
     out = _assisted_dir(export_dir)
     header = PACK_RULES.format(spam_words=", ".join(spam_words[:20]), candidate=candidate_brief(c))
-    manifest = {"profile": profile_name, "created_at": datetime.now(timezone.utc).isoformat(), "items": {}}
+    manifest = {"profile": profile_name, "created_at": datetime.now(UTC).isoformat(), "items": {}}
     parts = []
     for start in range(0, len(pairs), size):
         chunk = pairs[start: start + size]
@@ -165,7 +164,7 @@ def import_pack(raw_answer: str, manifest_path, store: OutreachStore, c, compani
     if manifest.get("profile") != profile_name:
         raise ValueError(f"this pack was made for profile '{manifest.get('profile')}', not '{profile_name}'")
     created = datetime.fromisoformat(manifest["created_at"])
-    if created < datetime.now(timezone.utc) - timedelta(days=MANIFEST_MAX_AGE_DAYS):
+    if created < datetime.now(UTC) - timedelta(days=MANIFEST_MAX_AGE_DAYS):
         raise ValueError(f"this pack is older than {MANIFEST_MAX_AGE_DAYS} days — export a fresh one")
 
     result = {"saved": [], "rejected": [], "ignored": [], "already_done": []}
@@ -192,7 +191,7 @@ def import_pack(raw_answer: str, manifest_path, store: OutreachStore, c, compani
                    founder=rcpt.get("founder"), greeting_name=rcpt.get("greeting_name") or "",
                    subject=draft["subject"], body=finalize_body(draft["body"]),
                    company=meta.get("company"), candidate_profile=profile_name, source="assisted",
-                   drafted_at=datetime.now(timezone.utc), problems=[])
+                   drafted_at=datetime.now(UTC), problems=[])
         result["saved"].append(domain)
     result["missing"] = [d for d in manifest["items"] if d not in seen]
     return result

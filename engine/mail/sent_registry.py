@@ -14,7 +14,7 @@ Comparison is case- and whitespace-insensitive. By default an address is never e
 from __future__ import annotations
 
 import os
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 from pymongo import ASCENDING, MongoClient
 from pymongo.errors import DuplicateKeyError, PyMongoError
@@ -30,7 +30,7 @@ def normalize(email: str) -> str:
 def _aware(dt) -> datetime | None:
     if not isinstance(dt, datetime):
         return None
-    return dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
+    return dt if dt.tzinfo else dt.replace(tzinfo=UTC)
 
 
 class SentRegistry:
@@ -90,7 +90,7 @@ class SentRegistry:
         last = self._last_sent.get(e)
         if last is None:
             return True  # sent at an unknown time — be safe
-        return last > datetime.now(timezone.utc) - timedelta(days=self.recontact_days)
+        return last > datetime.now(UTC) - timedelta(days=self.recontact_days)
 
     def filter_unsent(self, records: list[dict], key: str = "email") -> tuple[list[dict], int]:
         """Drop records already emailed (and duplicates within the list). Returns (kept, skipped_count)."""
@@ -109,7 +109,7 @@ class SentRegistry:
         e = normalize(email)
         if not e:
             return
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         try:
             self._ledger.update_one(
                 {"email": e},

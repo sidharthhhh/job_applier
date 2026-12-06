@@ -6,9 +6,8 @@ AWS Bedrock (Converse API with an API key / bearer token): call() and status().
 import re
 import urllib.parse
 
-from engine.core.config import Config
 from engine.ai.providers.transport import SESSION, ProviderRateState, post_with_rate_limit
-
+from engine.core.config import Config
 from engine.core.log import get_logger
 
 log = get_logger(__name__)

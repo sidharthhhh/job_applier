@@ -6,7 +6,7 @@ with job-board APIs, Wikidata and GitHub. Produces one merged, source-attributed
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from urllib.parse import urlparse
 
 from engine.research import extractors as ex
@@ -95,7 +95,7 @@ def research_company(company: dict, client, cfg) -> dict:
         "relevant_jobs": [],
         "pages_crawled": [],
         "errors": [],
-        "researched_at": datetime.now(timezone.utc),
+        "researched_at": datetime.now(UTC),
     }
 
     # ── 1. Website: homepage + a few purpose pages ─────────

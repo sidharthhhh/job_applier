@@ -233,7 +233,7 @@ class Config(CandidateProfile, JobTargeting, AISettings):
             elif os.path.getsize(cls.RESUME_PATH) == 0:
                 errors.append(f"Resume file is empty (0 bytes) at: {cls.RESUME_PATH} — replace with a valid PDF")
         if errors:
-            raise ValueError("\n".join(["[CONFIG ERROR]"] + errors))
+            raise ValueError("\n".join(["[CONFIG ERROR]", *errors]))
         return True
 
     @classmethod

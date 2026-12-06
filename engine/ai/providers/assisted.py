@@ -23,9 +23,8 @@ from pathlib import Path
 
 from engine.ai import clipboard
 from engine.ai.guardrails import output_problems
-from engine.core.paths import data_path
-
 from engine.core.log import get_logger
+from engine.core.paths import data_path
 
 log = get_logger(__name__)
 

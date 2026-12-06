@@ -3,9 +3,8 @@ engine/ai/providers/grok.py
 Groq / xAI Grok (OpenAI-compatible chat completions): call() and status().
 """
 
-from engine.core.config import Config
 from engine.ai.providers.transport import SESSION, ProviderRateState, chat_completion_text, post_with_rate_limit
-
+from engine.core.config import Config
 from engine.core.log import get_logger
 
 log = get_logger(__name__)

@@ -37,7 +37,7 @@ def test_engine_never_imports_personal():
 
 
 def test_nothing_imports_the_old_top_level_names():
-    files = _python_files("engine", "personal", "scripts", "tests") + [ROOT / "main.py"]
+    files = [*_python_files("engine", "personal", "scripts", "tests"), ROOT / "main.py"]
     bad = [f"{p.relative_to(ROOT)}:{line} imports {mod}"
            for p in files for line, mod in _absolute_imports(p) if mod.split(".")[0] in OLD_NAMES]
     assert not bad, "\n".join(bad)

@@ -5,9 +5,8 @@ Ollama, local or remote (/api/generate): call() and status().
 
 import requests
 
-from engine.core.config import Config
 from engine.ai.providers.transport import SESSION
-
+from engine.core.config import Config
 from engine.core.log import get_logger
 
 log = get_logger(__name__)

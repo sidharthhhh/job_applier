@@ -37,13 +37,28 @@ line-length = 140
 extend-exclude = [".venv", "scratch", "exports", "session", "profiles"]
 
 [tool.ruff.lint]
-# Pyflakes (F) catches real bugs: undefined names, unused imports, broken f-strings.
-# E9 = syntax errors. T20 = no print(): use `log = get_logger(__name__)` (engine/core/log.py), so output is
-# levelled, kept in the run's log file and has secrets masked. Style rules are not enforced on legacy code.
-select = ["E9", "F", "T20"]
+# F = Pyflakes (undefined names, unused imports, broken f-strings), E/W = pycodestyle, I = import order,
+# UP = modern syntax for Python 3.12, B = likely bugs (bugbear), SIM/C4/PIE = simpler equivalents, RUF = ruff's own.
+# T20 = no print(): use `log = get_logger(__name__)` (engine/core/log.py), so output is levelled, kept in the
+# run's log file and has secrets masked.
+select = ["E", "W", "F", "I", "UP", "B", "SIM", "C4", "PIE", "RUF", "T20"]
+ignore = [
+    "RUF001", "RUF002", "RUF003",  # dashes, arrows and emoji in messages are intended
+    "RUF012",                      # Config-style classes hold settings as plain class attributes
+    "SIM105",                      # try/except/pass reads as clearly as contextlib.suppress
+    "SIM108",                      # a ternary is not always clearer than if/else
+]
+
+[tool.ruff.lint.isort]
+known-first-party = ["engine", "personal"]
 
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["T20"]
+# Prose email templates and JavaScript that runs inside the page: their long lines are content, not code.
+"engine/ai/email_templates.py" = ["E501"]
+"engine/ai/email_writer.py" = ["E501"]
+"personal/naukri/scraper/screening_form.py" = ["E501"]
+"personal/linkedin/scraper/linkedin_scraper.py" = ["E501"]
 
 # ── Pytest ──────────────────────────────────────────────────
 [tool.pytest.ini_options]

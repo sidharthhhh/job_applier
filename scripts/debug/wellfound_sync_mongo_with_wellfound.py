@@ -4,14 +4,14 @@ Reconciles MongoDB's wf_applied_jobs with actual applications on Wellfound.
 Keeps genuine applied jobs, removes false positives so they can be applied to properly.
 """
 import json
-import time
 import re
-from pymongo import MongoClient
-from playwright.sync_api import sync_playwright
+import time
 
-from personal.wellfound.session.session_manager import SESSION_FILE   # default profile's cookies
+from playwright.sync_api import sync_playwright
+from pymongo import MongoClient
 
 from engine.core.log import get_logger
+from personal.wellfound.session.session_manager import SESSION_FILE  # default profile's cookies
 
 log = get_logger(__name__)
 
@@ -27,7 +27,7 @@ with sync_playwright() as p:
     page = ctx.new_page()
     page.goto("https://wellfound.com/jobs/applications", wait_until="load", timeout=40000)
     time.sleep(5)
-    
+
     # Scroll down to load all application cards
     prev_count = 0
     for _ in range(15):
@@ -37,7 +37,7 @@ with sync_playwright() as p:
         if count == prev_count and count > 0:
             break
         prev_count = count
-        
+
     apps = page.evaluate("""() => {
         const list = [];
         const links = document.querySelectorAll("a[href*='/jobs/applications/']");

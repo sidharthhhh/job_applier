@@ -86,8 +86,8 @@ def test_session_dirs_overridable(monkeypatch, tmp_path):
     import personal.naukri.session.session_manager as ns
     import personal.wellfound.session.session_manager as ws
 
-    assert importlib.reload(ns).SESSION_DIR == tmp_path / "naukri"
-    assert importlib.reload(ws).SESSION_DIR == tmp_path / "wellfound"
+    assert tmp_path / "naukri" == importlib.reload(ns).SESSION_DIR
+    assert tmp_path / "wellfound" == importlib.reload(ws).SESSION_DIR
     monkeypatch.delenv("NAUKRI_SESSION_DIR")
     monkeypatch.delenv("WELLFOUND_SESSION_DIR")
     importlib.reload(ns)

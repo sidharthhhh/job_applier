@@ -20,7 +20,7 @@ def test_the_project_folder_is_the_default_data_folder():
     assert Path(paths.CODE_DIR) == ROOT            # the project root, not engine/core/ where the module lives
     if not os.environ.get("JOB_APPLIER_HOME"):
         assert paths.BASE_DIR == paths.CODE_DIR
-    assert config_mod.ROOT_ENV_PATH == os.path.join(paths.BASE_DIR, ".env")
+    assert os.path.join(paths.BASE_DIR, ".env") == config_mod.ROOT_ENV_PATH
 
 
 def test_relative_paths_from_settings_are_inside_the_data_folder(tmp_path):

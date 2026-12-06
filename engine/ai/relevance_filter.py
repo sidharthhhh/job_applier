@@ -8,7 +8,6 @@ import re
 
 from engine.core.config import Config
 
-
 # Regular expressions for detecting years of experience in post text
 EXPERIENCE_PATTERNS = [
     # "2-4 years", "2 to 5 yrs", "1-3 Yrs"
@@ -177,9 +176,7 @@ def is_job_relevant(post_text: str) -> tuple[bool, str]:
 
     matched_keywords = []
     for kw_clean, pattern, kw_compact in _get_compiled_keywords():
-        if pattern.search(normalized_text):
-            matched_keywords.append(kw_clean)
-        elif len(kw_compact) > 3 and kw_compact in compact_text:
+        if pattern.search(normalized_text) or (len(kw_compact) > 3 and kw_compact in compact_text):
             matched_keywords.append(kw_clean)
 
     if not matched_keywords:
@@ -199,8 +196,7 @@ def is_job_relevant(post_text: str) -> tuple[bool, str]:
     # ── 3. Check Years of Experience ──────────────────────────
     exp_info = extract_required_experience(post_text)
 
-    if exp_info["min_years"] is not None:
-        if exp_info["min_years"] > Config.MAX_TARGET_EXPERIENCE:
-            return False, f"Requires {exp_info['min_years']}+ years exp (exceeds target of <= {Config.MAX_TARGET_EXPERIENCE} yrs)"
+    if exp_info["min_years"] is not None and exp_info["min_years"] > Config.MAX_TARGET_EXPERIENCE:
+        return False, f"Requires {exp_info['min_years']}+ years exp (exceeds target of <= {Config.MAX_TARGET_EXPERIENCE} yrs)"
 
     return True, f"Matched keywords: {', '.join(matched_keywords[:3])} | Exp: <= {Config.MAX_TARGET_EXPERIENCE} yrs"

@@ -16,25 +16,24 @@ Usage:
 """
 
 import argparse
-import sys
-import time
 import random
 import re
-from datetime import datetime, timezone
+import sys
+import time
+from datetime import UTC, datetime
 
 if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8", errors="replace", line_buffering=True)
 if hasattr(sys.stderr, "reconfigure"):
     sys.stderr.reconfigure(encoding="utf-8", errors="replace", line_buffering=True)
 
-from engine.core.config import Config as BaseConfig
-from personal.naukri.config import NaukriConfig as Config
-from personal.naukri.session.session_manager import get_authenticated_browser, session_file
-from personal.naukri.database.mongo_handler import NaukriMongoHandler
 from engine.ai.relevance_filter import K8S_ROLE_REGEX
-from engine.mail.email_verifier import verify_email
-
+from engine.core.config import Config as BaseConfig
 from engine.core.log import get_logger, setup_logging
+from engine.mail.email_verifier import verify_email
+from personal.naukri.config import NaukriConfig as Config
+from personal.naukri.database.mongo_handler import NaukriMongoHandler
+from personal.naukri.session.session_manager import get_authenticated_browser, session_file
 
 log = get_logger(__name__)
 
@@ -160,7 +159,7 @@ def run_pipeline(args=None):
         db.close()
         return
 
-    start_time = datetime.now(timezone.utc)
+    start_time = datetime.now(UTC)
     print_banner()
     Config.display()
     candidate = Config.candidate()
@@ -203,7 +202,7 @@ def run_pipeline(args=None):
         if Config.SCRAPE_MODE:
             print_step(1, "SCRAPE JOBS FROM NAUKRI.COM")
             from personal.naukri.scraper.job_scraper import scrape_naukri_jobs
-            playwright, browser, context, page = get_authenticated_browser(headless=Config.HEADLESS)
+            playwright, browser, _context, page = get_authenticated_browser(headless=Config.HEADLESS)
             try:
                 scraped_jobs = scrape_naukri_jobs(
                     page,
@@ -270,7 +269,7 @@ def run_pipeline(args=None):
             elif pending:
                 from personal.naukri.scraper.auto_apply import auto_apply_to_job
                 limit_hit = False
-                p2, browser2, context2, page2 = get_authenticated_browser(headless=Config.HEADLESS)
+                p2, browser2, _context2, page2 = get_authenticated_browser(headless=Config.HEADLESS)
                 try:
                     for i, job in enumerate(pending, 1):
                         title, company = job.get("title", ""), job.get("company", "")
@@ -348,7 +347,7 @@ def run_pipeline(args=None):
             pending_emails = [e for e in pending_emails
                               if is_job_relevant(e, Config.TARGET_ROLE_KEYWORDS, Config.MAX_TARGET_EXPERIENCE)]
             log.info(f"[Email] ☸️  Kubernetes filter: {len(pending_emails)}/{before} recruiter emails are K8s roles")
-        today = datetime.now(timezone.utc).replace(hour=0, minute=0, second=0, microsecond=0)
+        today = datetime.now(UTC).replace(hour=0, minute=0, second=0, microsecond=0)
         sent_today = db.sent.count_documents({"sent_at": {"$gte": today}})
         email_quota = max(0, Config.MAX_EMAILS_PER_DAY - sent_today)
         log.info(f"[Email] 📊 Sent today: {sent_today}/{Config.MAX_EMAILS_PER_DAY} ({email_quota} remaining)")
@@ -404,7 +403,7 @@ def run_pipeline(args=None):
                 if idx < len(verified):
                     mailer._human_send_delay()
 
-    elapsed = str(datetime.now(timezone.utc) - start_time).split(".")[0]
+    elapsed = str(datetime.now(UTC) - start_time).split(".")[0]
     log.info("\n" + "=" * 55)
     log.info("  ✅ NAUKRI PIPELINE COMPLETE" + ("  (DRY RUN)" if dry_run else ""))
     log.info("=" * 55)

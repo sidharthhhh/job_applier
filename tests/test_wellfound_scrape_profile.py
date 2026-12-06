@@ -147,7 +147,7 @@ def test_pipeline_scrapes_with_the_profile_filter_and_tags_saves(monkeypatch, al
     monkeypatch.setattr(wm, "scrape_wellfound_jobs", fake_scrape)
     monkeypatch.setattr(wm, "WellfoundMongoHandler", FakeDB)
     monkeypatch.setattr(wm, "get_authenticated_browser", lambda *a, **k: (closer, closer, None, object()))
-    monkeypatch.setattr(wm, "check_llm_status", lambda: {})
+    monkeypatch.setattr(wm, "check_llm_status", dict)
     for k, v in {"PROFILE_NAME": "sidharth", "ROLE_SLUGS": ["devops-engineer"], "TITLE_KEYWORDS": DEVOPS,
                  "EXCLUDE_TITLE_KEYWORDS": [], "MAX_TARGET_EXPERIENCE": 3.0, "LOCATION_SLUG": "worldwide",
                  "ROLE_PHRASES": ["devops engineer"], "TARGET_ROLE_KEYWORDS": ["devops", "kubernetes"],

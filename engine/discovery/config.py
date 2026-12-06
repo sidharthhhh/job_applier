@@ -15,7 +15,6 @@ if hasattr(sys.stderr, "reconfigure"):
     sys.stderr.reconfigure(encoding="utf-8", errors="replace")
 
 from engine.core.config import Config as BaseConfig
-
 from engine.core.log import get_logger
 
 log = get_logger(__name__)

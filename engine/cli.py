@@ -34,7 +34,7 @@ except ModuleNotFoundError:
     print("Or run directly:  .venv\\Scripts\\python.exe main.py ...")  # noqa: T201
     sys.exit(1)
 
-from engine.core.log import get_logger, setup_logging  # noqa: E402  (after the check above; loads no settings)
+from engine.core.log import get_logger, setup_logging
 
 log = get_logger(__name__)
 

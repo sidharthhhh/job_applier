@@ -3,8 +3,9 @@ engine/discovery/database/mongo_handler.py
 MongoDB persistence layer for the Global Remote / Contract / Freelance Radar.
 """
 
-from datetime import datetime, timedelta, timezone
-from pymongo import MongoClient, ASCENDING
+from datetime import UTC, datetime, timedelta
+
+from pymongo import ASCENDING, MongoClient
 from pymongo.errors import DuplicateKeyError
 
 from engine.core.log import get_logger
@@ -29,7 +30,7 @@ class RemoteRadarMongoHandler:
 
     def save_job(self, job: dict) -> bool:
         """Save fetched job or refresh metadata on duplicate. Returns True if new."""
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         try:
             self.jobs.insert_one({**job, "scraped_at": now, "last_seen_at": now})
             return True
@@ -74,7 +75,7 @@ class RemoteRadarMongoHandler:
 
     def save_email(self, record: dict) -> bool:
         try:
-            self.emails.insert_one({**record, "extracted_at": datetime.now(timezone.utc), "status": "pending"})
+            self.emails.insert_one({**record, "extracted_at": datetime.now(UTC), "status": "pending"})
             return True
         except DuplicateKeyError:
             return False
@@ -86,29 +87,29 @@ class RemoteRadarMongoHandler:
         try:
             self.emails.update_one(
                 {"email": email.lower().strip()},
-                {"$set": {"status": "invalid", "invalid_reason": reason, "updated_at": datetime.now(timezone.utc)}},
+                {"$set": {"status": "invalid", "invalid_reason": reason, "updated_at": datetime.now(UTC)}},
             )
         except Exception:
             pass
 
     def get_pending_emails(self, cooldown_days: int = 15) -> list[dict]:
-        cutoff = datetime.now(timezone.utc) - timedelta(days=cooldown_days)
+        cutoff = datetime.now(UTC) - timedelta(days=cooldown_days)
         naive_cutoff = cutoff.replace(tzinfo=None)
-        recently_sent = set(
+        recently_sent = {
             d["email"].lower().strip()
             for d in self.sent.find(
                 {"$or": [{"sent_at": {"$gte": cutoff}}, {"sent_at": {"$gte": naive_cutoff}}]},
                 {"email": 1},
             )
             if d.get("email")
-        )
+        }
         query = {"status": {"$nin": ["invalid", "invalid_mx", "bounced"]}}
         if recently_sent:
             query["email"] = {"$nin": list(recently_sent)}
         return list(self.emails.find(query))
 
     def log_sent_email(self, email: str, subject: str, company: str = "", source: str = "remote_radar"):
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         norm = email.lower().strip()
         try:
             self.sent.insert_one({

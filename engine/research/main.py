@@ -35,18 +35,20 @@ if hasattr(sys.stdout, "reconfigure"):
 if hasattr(sys.stderr, "reconfigure"):
     sys.stderr.reconfigure(encoding="utf-8", errors="replace")
 
-from engine.core.paths import data_path
-from engine.research.config import CompanyIntelConfig as Config  # noqa: E402
-from engine.research.database import CompanyIntelDB  # noqa: E402
-from engine.research.polite_client import PoliteClient  # noqa: E402
-from engine.research.research import research_company  # noqa: E402
-from engine.research.enrichers import relevant_jobs  # noqa: E402
-from engine.research.resolver import DomainResolver, norm_name  # noqa: E402
-from engine.research.sources import (  # noqa: E402
-    board_companies, domain_companies, wellfound_companies, yc_companies,
-)
-
 from engine.core.log import get_logger, setup_logging
+from engine.core.paths import data_path
+from engine.research.config import CompanyIntelConfig as Config
+from engine.research.database import CompanyIntelDB
+from engine.research.enrichers import relevant_jobs
+from engine.research.polite_client import PoliteClient
+from engine.research.research import research_company
+from engine.research.resolver import DomainResolver, norm_name
+from engine.research.sources import (
+    board_companies,
+    domain_companies,
+    wellfound_companies,
+    yc_companies,
+)
 
 log = get_logger(__name__)
 

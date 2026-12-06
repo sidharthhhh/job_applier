@@ -3,11 +3,11 @@ Inspect Wellfound applications page to see the exact 57 applied jobs.
 """
 import json
 import time
+
 from playwright.sync_api import sync_playwright
 
-from personal.wellfound.session.session_manager import SESSION_FILE   # default profile's cookies
-
 from engine.core.log import get_logger
+from personal.wellfound.session.session_manager import SESSION_FILE  # default profile's cookies
 
 log = get_logger(__name__)
 
@@ -18,11 +18,11 @@ with sync_playwright() as p:
     )
     if SESSION_FILE.exists():
         context.add_cookies(json.loads(SESSION_FILE.read_text()))
-    
+
     page = context.new_page()
     page.goto("https://wellfound.com/jobs/applications", wait_until="load", timeout=40000)
     time.sleep(5)
-    
+
     # Extract applied job cards
     data = page.evaluate("""() => {
         const jobs = [];

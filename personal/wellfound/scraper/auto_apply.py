@@ -22,9 +22,10 @@ Key Features:
    - Clean dismissal: Uses 'Escape' key and close buttons so next job starts cleanly
 """
 
+import random
 import sys
 import time
-import random
+
 import requests
 from playwright.sync_api import Page
 
@@ -143,7 +144,8 @@ def _generate_intro_note(job: dict, your_name: str, your_role: str,
         return (
             f"I'm a {your_role} with {your_exp} of experience combining analytical rigor ({top_skills}) "
             f"with exceptional stakeholder communication, executive presentation, and cross-functional leadership. "
-            f"I specialize in translating complex business metrics into actionable insights, driving client retention, and accelerating operational growth. "
+            f"I specialize in translating complex business metrics into actionable insights, driving client retention, "
+            f"and accelerating operational growth. "
             f"I look forward to discussing how I can add immediate value to your team."
         )
 
@@ -277,7 +279,11 @@ FILL_ANSWERS_JS = r"""(m, plan) => {
             const sel = els[0];
             const map = JSON.parse(sel.getAttribute('data-ja-index') || '[]');
             const real = map[step.indexes[0]];
-            if (real !== undefined) { sel.selectedIndex = real; sel.dispatchEvent(new Event('change', { bubbles: true })); done.push(step.qid); }
+            if (real !== undefined) {
+                sel.selectedIndex = real;
+                sel.dispatchEvent(new Event('change', { bubbles: true }));
+                done.push(step.qid);
+            }
         } else if (step.kind === 'radio' || step.kind === 'checkboxes' || step.kind === 'checkbox') {
             for (const e of els) {
                 if (step.indexes.includes(Number(e.getAttribute('data-ja-opt') || '0'))) tick(e);
@@ -512,7 +518,8 @@ def auto_apply_to_job(
 
         # ── Click Submit (or preview in dry-run) ──────────────────
         if dry_run:
-            log.info(f"[WF Apply] 🧪 DRY-RUN: Skipping submit click. Intro note preview ({len(intro_note.split())} words):\n    \"{intro_note}\"")
+            log.info(f"[WF Apply] 🧪 DRY-RUN: Skipping submit click. "
+                     f"Intro note preview ({len(intro_note.split())} words):\n    \"{intro_note}\"")
             result["status"]  = "dry_run"
             result["message"] = f"Dry run: simulated application for {job.get('title')}"
             _close_any_blocking_modal(page)

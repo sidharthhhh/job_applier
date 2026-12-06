@@ -10,7 +10,7 @@ homepage actually mentions the company name. Results (including misses) are cach
 from __future__ import annotations
 
 import re
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from urllib.parse import urlparse
 
 from engine.research.extractors import html_to_text
@@ -106,13 +106,13 @@ class DomainResolver:
         if not isinstance(when, datetime):
             return False
         if when.tzinfo is None:
-            when = when.replace(tzinfo=timezone.utc)
-        return datetime.now(timezone.utc) - when < timedelta(days=cls.MISS_TTL_DAYS)
+            when = when.replace(tzinfo=UTC)
+        return datetime.now(UTC) - when < timedelta(days=cls.MISS_TTL_DAYS)
 
     def _store(self, key: str, name: str, domain: str | None, method: str) -> None:
         if self.cache is not None:
             self.cache.update_one({"key": key}, {"$set": {"key": key, "name": name, "domain": domain, "method": method,
-                                                          "resolved_at": datetime.now(timezone.utc)}}, upsert=True)
+                                                          "resolved_at": datetime.now(UTC)}}, upsert=True)
 
     def resolve(self, name: str, links: list[str] | None = None) -> tuple[str | None, str]:
         """Returns (domain or None, method). method ∈ apply-link | clearbit | wikidata | cache | not-found."""

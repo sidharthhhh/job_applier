@@ -1,10 +1,10 @@
 import json
 import time
+
 from playwright.sync_api import sync_playwright
 
-from personal.wellfound.session.session_manager import SESSION_FILE   # default profile's cookies
-
 from engine.core.log import get_logger
+from personal.wellfound.session.session_manager import SESSION_FILE  # default profile's cookies
 
 log = get_logger(__name__)
 
@@ -16,11 +16,11 @@ with sync_playwright() as p:
     url = "https://wellfound.com/jobs/3392128-machine-learning-engineer-voice"
     page.goto(url, wait_until="load", timeout=40000)
     time.sleep(3)
-    
+
     apply_btn = page.query_selector("button:has-text('Apply')")
     apply_btn.evaluate("el => { el.click(); el.dispatchEvent(new MouseEvent('click', {bubbles:true, cancelable:true})); }")
     time.sleep(3)
-    
+
     modal = page.query_selector(".ReactModal__Content")
     if modal:
         # Check all form groups/containers
@@ -30,7 +30,8 @@ with sync_playwright() as p:
             const inputs = m.querySelectorAll('input, textarea, select');
             for (const inp of inputs) {
                 // Find parent container or preceding label
-                let container = inp.closest('div[class*=\"field\"], div[class*=\"input\"], div[class*=\"group\"], label') || inp.parentElement;
+                let container = inp.closest('div[class*=\"field\"], div[class*=\"input\"], div[class*=\"group\"], label')
+                    || inp.parentElement;
                 // find label or text around it
                 let labelText = '';
                 let p = inp.parentElement;

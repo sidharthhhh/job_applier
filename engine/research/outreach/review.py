@@ -6,20 +6,19 @@ that still pass the gates can be sent.
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 from engine.core.log import get_logger
 from engine.research.outreach.drafts import OPT_OUT, finalize_body, validate_draft
 from engine.research.outreach.storage import DRAFT_MAX_AGE_DAYS, OutreachStore, recent
 
-
 log = get_logger(__name__)
 
 
 def draft_hash(subject: str, body: str) -> str:
     import hashlib
-    return hashlib.sha256(f"{subject}\n{body}".encode("utf-8")).hexdigest()
+    return hashlib.sha256(f"{subject}\n{body}".encode()).hexdigest()
 
 
 def _rcpt_from_doc(doc: dict) -> dict:
@@ -100,7 +99,7 @@ def review_drafts(store: OutreachStore, companies: dict[str, dict], c, export_di
                 if problems:
                     log.info("[Review] Can't approve until the problems above are fixed — choose [e]dit.")
                     continue
-                store.save(domain, status="approved", approved_at=datetime.now(timezone.utc), approved_by=me,
+                store.save(domain, status="approved", approved_at=datetime.now(UTC), approved_by=me,
                            approved_hash=draft_hash(doc["subject"], doc["body"]))
                 stats["approved"] += 1
                 stats["waiting"] -= 1
@@ -114,11 +113,11 @@ def review_drafts(store: OutreachStore, companies: dict[str, dict], c, export_di
                 subj, body = edited
                 body = finalize_body(body.replace(OPT_OUT, "").strip())
                 doc.update(subject=subj, body=body)
-                store.save(domain, subject=subj, body=body, edited_by_you=True, edited_at=datetime.now(timezone.utc))
+                store.save(domain, subject=subj, body=body, edited_by_you=True, edited_at=datetime.now(UTC))
                 stats["edited"] += 1
                 continue        # show it again so you can approve the edited text
             if choice == "r":
-                store.save(domain, status="rejected", rejected_at=datetime.now(timezone.utc))
+                store.save(domain, status="rejected", rejected_at=datetime.now(UTC))
                 stats["rejected"] += 1
                 stats["waiting"] -= 1
                 log.info("[Review] 🗑️  Rejected — this company won't be drafted again (unless --redraft).")

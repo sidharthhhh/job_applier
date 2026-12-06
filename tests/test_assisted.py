@@ -4,7 +4,8 @@ Everything is simulated: clipboard, browser and keyboard input. No network, no r
 """
 
 import json
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -58,7 +59,7 @@ def test_no_provider_prints_free_options_once(monkeypatch, capsys):
     from engine.ai import router
 
     monkeypatch.setattr(Config, "AI_PROVIDERS", [])
-    monkeypatch.setattr(Config, "ENABLED_AI_PROVIDERS", {p: False for p in Config.ALL_AI_PROVIDERS})
+    monkeypatch.setattr(Config, "ENABLED_AI_PROVIDERS", dict.fromkeys(Config.ALL_AI_PROVIDERS, False))
     monkeypatch.setattr(router, "_NO_KEY_HINT_SHOWN", False)
     assert router.generate_with_provider("hi", 50, 0.3) == (None, "templates")
     router.generate_with_provider("hi", 50, 0.3)
@@ -113,7 +114,7 @@ def test_assisted_for_setting_can_never_include_live_steps(monkeypatch):
     monkeypatch.setitem(config_mod._INITIAL_SHELL_ENV, "ASSISTED_FOR", "email,screening,intro_note,summary")
     try:
         Config.load()
-        assert Config.ASSISTED_FOR == {"email", "summary"}
+        assert {"email", "summary"} == Config.ASSISTED_FOR
     finally:
         config_mod._INITIAL_SHELL_ENV.pop("ASSISTED_FOR", None)
         Config.load()
@@ -147,7 +148,7 @@ def test_happy_path_email(assisted):
 def test_full_email_flow_through_generate_email_content(assisted):
     from engine.ai import email_writer
 
-    mod, st = assisted
+    _mod, st = assisted
     st.inputs = ["y", "", "y"]
     st.clipboard = [COMBINED_ANSWER]
     subject, body = email_writer.generate_email_content("We are hiring a DevOps Engineer.", "Acme Cloud")
@@ -266,10 +267,11 @@ def test_outreach_drafting_is_one_at_a_time_in_assisted_mode():
 
 # ── Phase 2: batch prompt pack ────────────────────────────────
 def _candidate(**kw):
-    base = dict(PROFILE_NAME="sidharth", YOUR_NAME="Test Person", YOUR_ROLE="DevOps & Cloud Engineer",
-                YOUR_EXPERIENCE="2 years", YOUR_SKILLS="Kubernetes, AWS, Terraform", YOUR_VALUE_PROPOSITION="",
-                YOUR_PROJECTS="", NOTICE_PERIOD="", active_notice_period=lambda: "", ASSISTED_BATCH_SIZE=2,
-                ASSISTED_SITE="claude", ASSISTED_OPEN_BROWSER=False, SMTP_EMAIL="me@example.com", YOUR_MOBILE="+91 90000 11111")
+    base = {"PROFILE_NAME": "sidharth", "YOUR_NAME": "Test Person", "YOUR_ROLE": "DevOps & Cloud Engineer",
+            "YOUR_EXPERIENCE": "2 years", "YOUR_SKILLS": "Kubernetes, AWS, Terraform", "YOUR_VALUE_PROPOSITION": "",
+            "YOUR_PROJECTS": "", "NOTICE_PERIOD": "", "active_notice_period": lambda: "", "ASSISTED_BATCH_SIZE": 2,
+            "ASSISTED_SITE": "claude", "ASSISTED_OPEN_BROWSER": False, "SMTP_EMAIL": "me@example.com",
+            "YOUR_MOBILE": "+91 90000 11111"}
     base.update(kw)
     return SimpleNamespace(**base)
 
@@ -302,7 +304,7 @@ def test_export_pack_writes_parts_and_manifest(tmp_path):
     copied = []
     res = export_pack(_pairs(3), _candidate(), tmp_path, spam_words=["free"], copy_fn=lambda t: copied.append(t) or True)
     assert res["count"] == 3 and len(res["parts"]) == 2                     # batch size 2 → 2 parts
-    part1 = open(res["parts"][0], encoding="utf-8").read()
+    part1 = Path(res["parts"][0]).read_text(encoding="utf-8")
     assert "id: acme.dev" in part1 and "id: beta.dev" in part1 and "gamma.dev" not in part1
     assert 'Start with "Hi Asha," exactly.' in part1
     assert "<company_material>" in part1 and "Return ONLY a JSON array" in part1
@@ -310,7 +312,7 @@ def test_export_pack_writes_parts_and_manifest(tmp_path):
     for secret in ("asha@acme.dev", "careers@beta.dev", "me@example.com", "90000"):
         assert secret not in part1
     assert copied == [part1]
-    manifest = json.loads(open(res["manifest"], encoding="utf-8").read())
+    manifest = json.loads(Path(res["manifest"]).read_text(encoding="utf-8"))
     assert manifest["profile"] == "sidharth" and set(manifest["items"]) == {"acme.dev", "beta.dev", "gamma.dev"}
     assert manifest["items"]["acme.dev"]["email"] == "asha@acme.dev"
 
@@ -359,9 +361,9 @@ def test_import_refuses_other_profile_and_old_packs(tmp_path):
     res = _export(tmp_path)
     with pytest.raises(ValueError, match="made for profile 'sidharth'"):
         import_pack("[]", res["manifest"], _FakeStore(), _candidate(PROFILE_NAME="sakshi"), {})
-    manifest = json.loads(open(res["manifest"], encoding="utf-8").read())
-    manifest["created_at"] = (datetime.now(timezone.utc) - timedelta(days=30)).isoformat()
-    open(res["manifest"], "w", encoding="utf-8").write(json.dumps(manifest))
+    manifest = json.loads(Path(res["manifest"]).read_text(encoding="utf-8"))
+    manifest["created_at"] = (datetime.now(UTC) - timedelta(days=30)).isoformat()
+    Path(res["manifest"]).write_text(json.dumps(manifest), encoding="utf-8")
     with pytest.raises(ValueError, match="older than"):
         import_pack("[]", res["manifest"], _FakeStore(), _candidate(), {})
 
@@ -379,8 +381,8 @@ def test_parse_pack_answer_shapes(raw, n):
 
 def test_imported_drafts_are_reused_by_the_normal_send_step(tmp_path):
     """An imported draft must look exactly like a dry-run draft to _reusable() (same address + profile, fresh)."""
-    from engine.research.outreach.pipeline import _reusable
     from engine.research.outreach.assisted_batch import import_pack
+    from engine.research.outreach.pipeline import _reusable
 
     res = _export(tmp_path)
     answer = json.dumps([{"id": "acme.dev", "subject": "Infra tooling at Acme and my DevOps work",

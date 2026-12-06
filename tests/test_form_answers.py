@@ -247,8 +247,10 @@ FORM_HTML = """<!doctype html><html><body>
   <fieldset><legend>Which of these tools have you used?</legend>
     <label><input type="checkbox" name="tools">Kubernetes</label><label><input type="checkbox" name="tools">Rust</label>
     <label><input type="checkbox" name="tools">Terraform</label></fieldset>
-  <label for="gen">Gender</label><select id="gen"><option value="">Select…</option><option>Male</option><option>Female</option><option>Prefer not to say</option></select>
-  <label for="exp">Years of experience</label><select id="exp"><option value="">Select…</option><option>0-1</option><option>1-3</option><option>3-5</option></select>
+  <label for="gen">Gender</label>
+  <select id="gen"><option value="">Select…</option><option>Male</option><option>Female</option><option>Prefer not to say</option></select>
+  <label for="exp">Years of experience</label>
+  <select id="exp"><option value="">Select…</option><option>0-1</option><option>1-3</option><option>3-5</option></select>
   <label><input type="checkbox" name="consent">I agree to the privacy policy</label>
 </div></body></html>"""
 

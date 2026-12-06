@@ -7,14 +7,17 @@ Each board is queried with its DevOps/infra filter where the API supports one:
   Working Nomads, Arbeitnow, HN "Who is hiring?".
 """
 
+import hashlib
 import html
 import re
-import hashlib
 import xml.etree.ElementTree as ET
+from datetime import UTC
+
 import requests
-from engine.core.text import extract_emails as _extract_emails, parse_experience as _parse_experience
 
 from engine.core.log import get_logger
+from engine.core.text import extract_emails as _extract_emails
+from engine.core.text import parse_experience as _parse_experience
 
 log = get_logger(__name__)
 
@@ -81,15 +84,12 @@ def is_globally_eligible(location_str: str, desc_text: str = "") -> bool:
         return False
 
     # Check description opening for strict residency blockers
-    if re.search(
+    return not re.search(
         r"\b(?:us citizens? only|must reside in the (?:us|u\.s\.|united states|uk|canada|eu)|"
         r"work authorized in the (?:us|u\.s\.|united states) without sponsorship|"
         r"only hiring in (?:the )?(?:us|united states|uk|canada|europe))\b",
         desc_head,
-    ):
-        return False
-
-    return True
+    )
 
 
 def _make_record(
@@ -131,8 +131,8 @@ def _make_record(
 def _epoch_to_iso(val) -> str:
     """Himalayas returns pubDate as a Unix timestamp; make it a readable UTC date."""
     try:
-        from datetime import datetime, timezone
-        return datetime.fromtimestamp(int(val), tz=timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
+        from datetime import datetime
+        return datetime.fromtimestamp(int(val), tz=UTC).strftime("%Y-%m-%d %H:%M UTC")
     except (TypeError, ValueError, OverflowError, OSError):
         return str(val or "")
 

@@ -15,7 +15,7 @@ from __future__ import annotations
 
 import html as htmllib
 import re
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from email.utils import parsedate_to_datetime
 from urllib.parse import urljoin, urlparse
 
@@ -66,7 +66,7 @@ def _date(raw: str) -> datetime | None:
             d = datetime.fromisoformat(raw.replace("Z", "+00:00"))   # Atom: ISO 8601
         except ValueError:
             return None
-    return d if d.tzinfo else d.replace(tzinfo=timezone.utc)
+    return d if d.tzinfo else d.replace(tzinfo=UTC)
 
 
 def parse_feed(xml_text: str) -> list[dict]:
@@ -86,7 +86,7 @@ def parse_feed(xml_text: str) -> list[dict]:
 
 def recent_posts(client, base_url: str, home_html: str, months: int = 12, limit: int = 5) -> tuple[list[dict], str | None]:
     """The company's newest blog/changelog posts from the last `months` months, and the feed URL used."""
-    since = datetime.now(timezone.utc) - timedelta(days=30 * months)
+    since = datetime.now(UTC) - timedelta(days=30 * months)
     for url in discover_feed_urls(base_url, home_html)[:MAX_FEED_PROBES]:     # advertised feeds come first
         text = client.get_feed(url)
         if not text:
@@ -110,7 +110,7 @@ def hacker_news(client, domain: str, name: str | None, years: int = 4, limit: in
     Launch/Show HN text is kept as `founder_text` (the founders introducing themselves and the product).
     """
     domain = domain.lower().removeprefix("www.")
-    since = int((datetime.now(timezone.utc) - timedelta(days=365 * years)).timestamp())
+    since = int((datetime.now(UTC) - timedelta(days=365 * years)).timestamp())
     hits: dict[str, dict] = {}
     queries = [{"query": domain, "restrictSearchableAttributes": "url", "tags": "story",
                 "numericFilters": f"created_at_i>{since}", "hitsPerPage": 20}]

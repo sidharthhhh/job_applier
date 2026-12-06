@@ -3,12 +3,12 @@ Company Intel extra sources: company blog/changelog feeds and Hacker News (found
 Offline: fake HTTP client, no network.
 """
 
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 from engine.research import signals as sg
 from engine.research.outreach import prompting
 
-NOW = datetime.now(timezone.utc)
+NOW = datetime.now(UTC)
 RECENT = NOW - timedelta(days=10)
 OLD = NOW - timedelta(days=500)
 

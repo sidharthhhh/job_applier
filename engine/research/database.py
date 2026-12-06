@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 from pymongo import ASCENDING, DESCENDING, MongoClient
 
@@ -24,7 +24,7 @@ class CompanyIntelDB:
     def recently_researched(self, days: int) -> set[str]:
         if days <= 0:
             return set()
-        cutoff = datetime.now(timezone.utc) - timedelta(days=days)
+        cutoff = datetime.now(UTC) - timedelta(days=days)
         return {d["domain"] for d in self.col.find({"researched_at": {"$gte": cutoff}}, {"domain": 1})}
 
     def upsert(self, profile: dict) -> None:
@@ -33,7 +33,7 @@ class CompanyIntelDB:
         doc["email_count"] = len(doc.get("emails", []))
         doc["founder_count"] = len(doc.get("founders", []))
         self.col.update_one({"domain": doc["domain"]},
-                            {"$set": doc, "$setOnInsert": {"first_seen_at": datetime.now(timezone.utc)}},
+                            {"$set": doc, "$setOnInsert": {"first_seen_at": datetime.now(UTC)}},
                             upsert=True)
 
     def stats(self) -> dict:

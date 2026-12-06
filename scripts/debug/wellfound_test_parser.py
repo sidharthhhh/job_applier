@@ -1,5 +1,7 @@
 """Quick offline test — parses the saved next_data.json without browser."""
-import json, re, sys
+import json
+import re
+import sys
 from pathlib import Path
 
 from engine.core.log import get_logger
@@ -24,12 +26,13 @@ for key, val in apollo.items():
         }
 
 job_to_co = {}
-for sid, ci in companies.items():
+for ci in companies.values():
     for ref in ci["job_refs"]:
         job_to_co[ref] = ci
 
 for key, val in apollo.items():
-    if not key.startswith("JobListingSearchResult:"): continue
+    if not key.startswith("JobListingSearchResult:"):
+        continue
     jid   = str(val.get("id", key.split(":",1)[1]))
     slug  = val.get("slug","")
     title = val.get("title","")

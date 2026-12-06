@@ -4,11 +4,12 @@ Scrapes job listings from Naukri.com using Playwright.
 Extracts job metadata, experience requirements, salary, and application links.
 """
 
-import sys
-import re
-import time
 import random
+import re
+import sys
+import time
 import urllib.parse
+
 from playwright.sync_api import Page
 
 from engine.core.log import get_logger

@@ -6,12 +6,13 @@ Maximum stealth — LinkedIn cannot distinguish from real user.
 
 import json
 import os
-import time
 import random
-from playwright.sync_api import sync_playwright, BrowserContext, Page, TimeoutError as PlaywrightTimeoutError
+import time
+
+from playwright.sync_api import BrowserContext, Page, sync_playwright
+from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
 
 from engine.core.config import Config  # Used for HEADLESS setting
-
 from engine.core.log import get_logger
 
 log = get_logger(__name__)
@@ -79,7 +80,7 @@ def load_cookies(context: BrowserContext) -> bool:
     if not os.path.exists(cookie_file):
         return False
     try:
-        with open(cookie_file, "r", encoding="utf-8") as f:
+        with open(cookie_file, encoding="utf-8") as f:
             cookies = json.load(f)
         if not isinstance(cookies, list) or not cookies:
             return False

@@ -26,11 +26,11 @@ Examples:
 """
 
 import argparse
+import random
 import sys
 import time
-import random
 from collections import Counter
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 # Ensure UTF-8 output to prevent Windows cp1252 charmap encoding errors
 if hasattr(sys.stdout, "reconfigure"):
@@ -38,20 +38,18 @@ if hasattr(sys.stdout, "reconfigure"):
 if hasattr(sys.stderr, "reconfigure"):
     sys.stderr.reconfigure(encoding="utf-8", errors="replace")
 
-from engine.core.config import Config as BaseConfig
-from personal.wellfound.config import WellfoundConfig as Config
-from personal.wellfound.session.session_manager import get_authenticated_browser
-from personal.wellfound.scraper.job_scraper import scrape_wellfound_jobs
-from personal.wellfound.scraper.auto_apply import auto_apply_to_job
-from personal.wellfound.database.mongo_handler import WellfoundMongoHandler
-
 # Reuse shared AI + mailer modules
 from engine.ai.email_writer import generate_email_content
 from engine.ai.router import check_llm_status
-from engine.mail.smtp_handler import SMTPHandler
-from engine.mail.email_verifier import verify_email
-
+from engine.core.config import Config as BaseConfig
 from engine.core.log import get_logger, setup_logging
+from engine.mail.email_verifier import verify_email
+from engine.mail.smtp_handler import SMTPHandler
+from personal.wellfound.config import WellfoundConfig as Config
+from personal.wellfound.database.mongo_handler import WellfoundMongoHandler
+from personal.wellfound.scraper.auto_apply import auto_apply_to_job
+from personal.wellfound.scraper.job_scraper import scrape_wellfound_jobs
+from personal.wellfound.session.session_manager import get_authenticated_browser
 
 log = get_logger(__name__)
 
@@ -109,8 +107,8 @@ def desired_title_keywords() -> list[str]:
 
 
 def _role_rules() -> dict:
-    return dict(title_keywords=desired_title_keywords(), search_terms=Config.search_terms(),
-                any_tech=Config.ANY_TECH_JOB, tech_except=Config.TECH_EXCEPT or None)
+    return {"title_keywords": desired_title_keywords(), "search_terms": Config.search_terms(),
+            "any_tech": Config.ANY_TECH_JOB, "tech_except": Config.TECH_EXCEPT or None}
 
 
 def is_role_for_profile(job: dict) -> tuple[bool, str]:
@@ -403,7 +401,7 @@ def run_pipeline(args=None):
             extra = " + any tech job" if Config.ANY_TECH_JOB else ""
             log.info(f"[Scrape] 🎯 Saving your roles: {', '.join(desired_title_keywords()[:8])}…{extra}")
             log.info(f"[Scrape] ✅ Applying only to jobs that fit your answers: {Config.answers_line()}")
-        playwright, browser, context, page = get_authenticated_browser(
+        playwright, browser, _context, page = get_authenticated_browser(
             Config.EMAIL, Config.PASSWORD, headless, profile=Config.PROFILE_NAME
         )
         scrape_stats: dict = {}
@@ -451,7 +449,8 @@ def run_pipeline(args=None):
         log.info(f"[Pipeline] 📂 Loaded {len(all_jobs)} existing jobs from MongoDB backlog")
 
     if not all_jobs:
-        log.warning("[Pipeline] ⚠️  No jobs found in MongoDB backlog. Set WF_SCRAPE_MODE=true or run without --apply-only to scrape new jobs.")
+        log.warning("[Pipeline] ⚠️  No jobs found in MongoDB backlog. "
+                    "Set WF_SCRAPE_MODE=true or run without --apply-only to scrape new jobs.")
         db.close()
         return
 
@@ -472,7 +471,7 @@ def run_pipeline(args=None):
         print_skip_summary(skip_reasons, label="Not applying")
 
     # Check already-applied status for clarity
-    applied_cutoff_aware = datetime.now(timezone.utc) - timedelta(days=cooldown_days)
+    applied_cutoff_aware = datetime.now(UTC) - timedelta(days=cooldown_days)
     applied_cutoff_naive = datetime.utcnow() - timedelta(days=cooldown_days)
 
     terminal_statuses = [
@@ -487,7 +486,7 @@ def run_pipeline(args=None):
     if not retry_failed:
         terminal_statuses.append("failed")
 
-    already_applied_ids = set(
+    already_applied_ids = {
         d["job_id"] for d in db.applied.find(
             {
                 "status": {"$in": terminal_statuses},
@@ -499,7 +498,7 @@ def run_pipeline(args=None):
             },
             {"job_id": 1}
         )
-    )
+    }
     relevant_ids = {j.get("job_id") for j in relevant if j.get("job_id")}
     already_done = len(relevant_ids.intersection(already_applied_ids))
     pending_new  = len(relevant) - already_done
@@ -517,7 +516,7 @@ def run_pipeline(args=None):
 
         if pending:
             log.info(f"[Apply] 📋 {len(pending)} jobs queued for application (out of {pending_new} remaining unapplied)")
-            playwright2, browser2, context2, page2 = get_authenticated_browser(
+            playwright2, browser2, _context2, page2 = get_authenticated_browser(
                 Config.EMAIL, Config.PASSWORD, headless, profile=Config.PROFILE_NAME
             )
             applied_count, external_count, ineligible_count, not_avail_count, failed_count = 0, 0, 0, 0, 0
@@ -578,7 +577,8 @@ def run_pipeline(args=None):
                 browser2.close()
                 playwright2.stop()
 
-            log.info(f"\n[Apply] 🏁 Applications Finished: Applied: {applied_count} | External ATS: {external_count} | Ineligible: {ineligible_count} | Not Available: {not_avail_count} | Failed: {failed_count}")
+            log.info(f"\n[Apply] 🏁 Applications Finished: Applied: {applied_count} | External ATS: {external_count} | "
+                     f"Ineligible: {ineligible_count} | Not Available: {not_avail_count} | Failed: {failed_count}")
         else:
             log.info("[Apply] ✅ All relevant jobs already applied or on cooldown!")
     elif not auto_apply_enabled:

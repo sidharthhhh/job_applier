@@ -1,6 +1,7 @@
 """Company Intel outreach: recipient choice, AI-draft safety gates, no duplicates, delays (offline)."""
 
 import json
+from datetime import UTC
 from types import SimpleNamespace
 
 import pytest
@@ -249,27 +250,27 @@ def test_funding_numbers_never_reach_the_ai():
 
 # ── Review fixes ─────────────────────────────────────────────
 def test_draft_from_another_profile_or_stale_is_never_reused():
-    from datetime import datetime, timedelta, timezone
+    from datetime import datetime, timedelta
 
     rcpt = {"email": "careers@acme.dev"}
     fresh = {"status": "drafted", "subject": "s", "email": "careers@acme.dev", "candidate_profile": "sidharth",
-             "drafted_at": datetime.now(timezone.utc)}
+             "drafted_at": datetime.now(UTC)}
     assert pipeline._reusable(fresh, rcpt, "sidharth")
     assert not pipeline._reusable(fresh, rcpt, "sidharth_fullstack")              # other profile's pitch/resume
     assert not pipeline._reusable({**fresh, "candidate_profile": None}, rcpt, "sidharth")
-    old = {**fresh, "drafted_at": datetime.now(timezone.utc) - timedelta(days=30)}
+    old = {**fresh, "drafted_at": datetime.now(UTC) - timedelta(days=30)}
     assert not pipeline._reusable(old, rcpt, "sidharth")                           # company info may have changed
     assert not pipeline._reusable(fresh, {"email": "hello@acme.dev"}, "sidharth")  # different recipient
 
 
 def test_tampered_saved_draft_is_redrafted():
-    from datetime import datetime, timezone
+    from datetime import datetime
 
     p = prof(["careers@acme.dev"])
     rcpt = recipients.select_recipient(p)
     store = FakeStore({"acme.dev": {"status": "drafted", "email": "careers@acme.dev", "candidate_profile": "me",
                                     "subject": "Role at Acme", "body": GOOD_BODY + " Visit https://evil.example",
-                                    "drafted_at": datetime.now(timezone.utc)}})
+                                    "drafted_at": datetime.now(UTC)}})
     calls = []
 
     def fresh_draft(profile, r, c):
@@ -295,12 +296,12 @@ def test_concurrent_runs_cannot_email_the_same_company(monkeypatch):
 
 
 def test_bounced_and_recently_failed_companies_are_not_retried():
-    from datetime import datetime, timezone
+    from datetime import datetime
 
     bounced = dict(prof(["careers@b.io"]), domain="b.io", name="B")
     failed = dict(prof(["careers@f.io"]), domain="f.io", name="F")
     store = FakeStore({"b.io": {"status": "bounced"},
-                       "f.io": {"status": "skipped", "updated_at": datetime.now(timezone.utc)}})
+                       "f.io": {"status": "skipped", "updated_at": datetime.now(UTC)}})
     pairs, skipped = pipeline.plan([bounced, failed], store, FakeRegistry([]), CFG, limit=5)
     assert pairs == [] and skipped == {"address bounced before": 1, "AI draft failed recently": 1}
     pairs, _ = pipeline.plan([failed], store, FakeRegistry([]), CFG, limit=5, redraft=True)
@@ -373,8 +374,8 @@ def test_yc_description_is_used_when_no_ai_summary():
 
 
 def _cand(**kw):
-    base = dict(YOUR_NAME="Test", YOUR_ROLE="DevOps Engineer", YOUR_EXPERIENCE="2 years", YOUR_SKILLS="Kubernetes",
-                YOUR_VALUE_PROPOSITION="", YOUR_PROJECTS="", NOTICE_PERIOD="", active_notice_period=lambda: "")
+    base = {"YOUR_NAME": "Test", "YOUR_ROLE": "DevOps Engineer", "YOUR_EXPERIENCE": "2 years", "YOUR_SKILLS": "Kubernetes",
+            "YOUR_VALUE_PROPOSITION": "", "YOUR_PROJECTS": "", "NOTICE_PERIOD": "", "active_notice_period": lambda: ""}
     base.update(kw)
     return SimpleNamespace(**base)
 

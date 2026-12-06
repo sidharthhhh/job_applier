@@ -11,18 +11,17 @@ import sys
 import time
 from datetime import datetime
 
-from engine.core.config import Config
-from personal.linkedin.database.mongo_handler import MongoHandler
-from personal.linkedin.scraper.session_manager import get_authenticated_browser
-from personal.linkedin.scraper.linkedin_scraper import run_scraper
-from personal.linkedin.scraper.email_extractor import extract_emails_from_posts
-from engine.ai.router import check_llm_status
 from engine.ai.email_writer import generate_email_content
 from engine.ai.relevance_filter import is_job_relevant
-from engine.mail.email_verifier import verify_email, is_personal_email
-from engine.mail.smtp_handler import SMTPHandler
-
+from engine.ai.router import check_llm_status
+from engine.core.config import Config
 from engine.core.log import get_logger
+from engine.mail.email_verifier import is_personal_email, verify_email
+from engine.mail.smtp_handler import SMTPHandler
+from personal.linkedin.database.mongo_handler import MongoHandler
+from personal.linkedin.scraper.email_extractor import extract_emails_from_posts
+from personal.linkedin.scraper.linkedin_scraper import run_scraper
+from personal.linkedin.scraper.session_manager import get_authenticated_browser
 
 log = get_logger(__name__)
 
@@ -107,7 +106,8 @@ def run_pipeline(scrape_only: bool = False):
                     f"Model '{fb_status['configured_model']}' available: {fb_status['model_available']}"
                 )
             else:
-                log.warning(f"[Init] ⚠️  Fallback {fb_name} not ready ({fb_status.get('note', '')}) — DevOps templates will be used if primary fails.")
+                log.warning(f"[Init] ⚠️  Fallback {fb_name} not ready ({fb_status.get('note', '')}) — "
+                            "DevOps templates will be used if primary fails.")
         elif not llm_status["running"]:
             log.info("[Init] ℹ️  Will use DevOps fallback email templates.")
 
@@ -155,7 +155,7 @@ def run_pipeline(scrape_only: bool = False):
         # Resume after a restart: queries finished within LINKEDIN_QUERY_COOLDOWN_HOURS are not searched again
         recent = db.recently_searched(Config.LINKEDIN_QUERY_COOLDOWN_HOURS)
 
-        playwright, browser, context, page = get_authenticated_browser()
+        playwright, browser, _context, page = get_authenticated_browser()
         try:
             run_scraper(page, on_batch=process_batch,
                         skip_query=lambda q: db.query_key(q) in recent,
@@ -393,8 +393,8 @@ def run_pipeline(scrape_only: bool = False):
 ║                   PIPELINE COMPLETE ✅                   ║
 ╠══════════════════════════════════════════════════════════╣
 ║  Run Mode               : {mode_str:<30}║
-║  Posts Scraped Today    : {str(posts_scraped_display):<30}║
-║  Emails Extracted       : {str(emails_extracted_display):<30}║
+║  Posts Scraped Today    : {posts_scraped_display!s:<30}║
+║  Emails Extracted       : {emails_extracted_display!s:<30}║
 ║  Emails Sent Today      : {sum(1 for r in results if r['status']=='sent'):<30}║
 ║  Failed                 : {sum(1 for r in results if r['status']=='failed'):<30}║
 ╠══════════════════════════════════════════════════════════╣

@@ -4,8 +4,9 @@ MongoDB persistence layer for the Naukri pipeline.
 Tracks scraped jobs, applications, extracted emails, and sent emails.
 """
 
-from datetime import datetime, timedelta, timezone
-from pymongo import MongoClient, ASCENDING
+from datetime import UTC, datetime, timedelta
+
+from pymongo import ASCENDING, MongoClient
 from pymongo.errors import DuplicateKeyError
 
 from engine.core.log import get_logger
@@ -40,7 +41,7 @@ class NaukriMongoHandler:
     def save_job(self, job: dict) -> bool:
         """Save scraped job. Returns True if new, False if duplicate."""
         try:
-            doc = {**job, "scraped_at": datetime.now(timezone.utc)}
+            doc = {**job, "scraped_at": datetime.now(UTC)}
             self.jobs.insert_one(doc)
             return True
         except DuplicateKeyError:
@@ -51,8 +52,8 @@ class NaukriMongoHandler:
 
     def get_jobs_not_applied(self, cooldown_days: int = 30) -> list[dict]:
         """Return jobs not yet successfully applied to, closed, or ineligible."""
-        cutoff = datetime.now(timezone.utc) - timedelta(days=cooldown_days)
-        applied_ids = set(
+        cutoff = datetime.now(UTC) - timedelta(days=cooldown_days)
+        applied_ids = {
             d["job_id"] for d in self.applied.find(
                 {
                     "status": {"$in": ["applied", "already_applied", "external_ats", "closed", "ineligible"]},
@@ -60,7 +61,7 @@ class NaukriMongoHandler:
                 },
                 {"job_id": 1}
             )
-        )
+        }
         query = {}
         if applied_ids:
             query["job_id"] = {"$nin": list(applied_ids)}
@@ -88,7 +89,7 @@ class NaukriMongoHandler:
     def save_application(self, result: dict) -> bool:
         """Record or update a job application result."""
         try:
-            doc = {**result, "applied_at": datetime.now(timezone.utc)}
+            doc = {**result, "applied_at": datetime.now(UTC)}
             job_id = result.get("job_id")
             if job_id:
                 self.applied.update_one({"job_id": job_id}, {"$set": doc}, upsert=True)
@@ -104,7 +105,7 @@ class NaukriMongoHandler:
 
     def get_applies_last_24h(self) -> int:
         """Count successful applications submitted in the last 24 hours."""
-        cutoff = datetime.now(timezone.utc) - timedelta(hours=24)
+        cutoff = datetime.now(UTC) - timedelta(hours=24)
         try:
             return self.applied.count_documents({
                 "status": "applied",
@@ -117,7 +118,7 @@ class NaukriMongoHandler:
     def save_email(self, record: dict) -> bool:
         """Save extracted recruiter email. Returns True if new."""
         try:
-            doc = {**record, "extracted_at": datetime.now(timezone.utc), "status": "pending"}
+            doc = {**record, "extracted_at": datetime.now(UTC), "status": "pending"}
             self.emails.insert_one(doc)
             return True
         except DuplicateKeyError:
@@ -131,19 +132,19 @@ class NaukriMongoHandler:
         try:
             self.emails.update_one(
                 {"email": email.lower().strip()},
-                {"$set": {"status": "invalid", "invalid_reason": reason, "updated_at": datetime.now(timezone.utc)}},
+                {"$set": {"status": "invalid", "invalid_reason": reason, "updated_at": datetime.now(UTC)}},
             )
         except Exception:
             pass
 
     def get_pending_emails(self, cooldown_days: int = 15) -> list[dict]:
         """Return emails not sent in the last cooldown_days and not marked invalid/bounced."""
-        cutoff = datetime.now(timezone.utc) - timedelta(days=cooldown_days)
-        recently_sent = set(
+        cutoff = datetime.now(UTC) - timedelta(days=cooldown_days)
+        recently_sent = {
             d["email"] for d in self.sent.find(
                 {"sent_at": {"$gte": cutoff}}, {"email": 1}
             )
-        )
+        }
         query = {"status": {"$nin": ["invalid", "invalid_mx", "bounced"]}}
         if recently_sent:
             query["email"] = {"$nin": list(recently_sent)}
@@ -156,11 +157,11 @@ class NaukriMongoHandler:
                 "email": email,
                 "company": company,
                 "subject": subject,
-                "sent_at": datetime.now(timezone.utc),
+                "sent_at": datetime.now(UTC),
             })
             self.emails.update_one(
                 {"email": email},
-                {"$set": {"status": "sent", "last_sent_at": datetime.now(timezone.utc)}}
+                {"$set": {"status": "sent", "last_sent_at": datetime.now(UTC)}}
             )
         except Exception as e:
             log.info(f"[Naukri MongoDB] log_sent_email error: {e}")

@@ -17,7 +17,7 @@ import argparse
 import csv
 import re
 import sys
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 if hasattr(sys.stdout, "reconfigure"):
@@ -25,15 +25,14 @@ if hasattr(sys.stdout, "reconfigure"):
 if hasattr(sys.stderr, "reconfigure"):
     sys.stderr.reconfigure(encoding="utf-8", errors="replace")
 
+from engine.ai.relevance_filter import K8S_ROLE_REGEX
+from engine.core.config import Config as BaseConfig
+from engine.core.log import get_logger, setup_logging
 from engine.core.paths import data_path
 from engine.discovery.config import RemoteRadarConfig as Config
 from engine.discovery.database.mongo_handler import RemoteRadarMongoHandler
-from engine.discovery.scraper.feed_fetcher import fetch_all_remote_feeds, FETCHERS
-from engine.core.config import Config as BaseConfig
-from engine.ai.relevance_filter import K8S_ROLE_REGEX
+from engine.discovery.scraper.feed_fetcher import FETCHERS, fetch_all_remote_feeds
 from engine.mail.email_verifier import verify_email
-
-from engine.core.log import get_logger, setup_logging
 
 log = get_logger(__name__)
 
@@ -78,7 +77,8 @@ def is_remote_job_relevant(job: dict) -> tuple[bool, str]:
 
     # Skip candidate self-promo / "Who wants to be hired?" posts (e.g. "I'm a software engineer...")
     if re.search(
-        r"\b(?:i['’]?m|i am)\s+(?:a|an)\s+(?:software|backend|frontend|full[- ]?stack|ai|ml|machine learning|data)\s+(?:engineer|developer|scientist)\b",
+        r"\b(?:i['’]?m|i am)\s+(?:a|an)\s+(?:software|backend|frontend|full[- ]?stack|ai|ml|machine learning|data)"
+        r"\s+(?:engineer|developer|scientist)\b",
         full_text,
     ) and not re.search(r"\b(?:we['’]?re|we are|is)\s+hiring\b|\bjoin\s+(?:our|us)\b", full_text):
         return False, f"Candidate self-promo post excluded: {title}"
@@ -169,7 +169,7 @@ def _norm_source(name: str) -> str:
 
 def print_status(db) -> None:
     """--status: what is saved and sent. Read-only: fetches nothing, sends nothing."""
-    today = datetime.now(timezone.utc).replace(hour=0, minute=0, second=0, microsecond=0)
+    today = datetime.now(UTC).replace(hour=0, minute=0, second=0, microsecond=0)
     contract = db.jobs.count_documents({"job_type": {"$in": ["contract", "freelance"]}})
     log.info(f"\n📊 REMOTE RADAR STATUS (profile: {BaseConfig.PROFILE_NAME} | DB: {Config.MONGO_DB})")
     log.info(f"  Jobs saved         : {db.jobs.count_documents({})} ({contract} contract/freelance)")
@@ -276,7 +276,8 @@ def run_pipeline(args=None):
         relevant = contracts + others
 
     contract_count = sum(1 for j in relevant if j.get("job_type") in ("contract", "freelance"))
-    log.info(f"\n[Step 2] 🎯 {len(relevant)} eligible global matches ({contract_count} Contract/Freelance | {len(all_jobs) - len(relevant)} skipped)")
+    log.info(f"\n[Step 2] 🎯 {len(relevant)} eligible global matches "
+             f"({contract_count} Contract/Freelance | {len(all_jobs) - len(relevant)} skipped)")
 
     _export_csv(relevant)
     log.info(f"[Step 2] 📄 Exported {len(relevant)} worldwide links → {_export_path()}")
@@ -317,7 +318,7 @@ def run_pipeline(args=None):
             "title": r.get("job_title", ""), "description": r.get("post_text", ""),
             "location": "", "eligible": True,
         })[0]]
-        today = datetime.now(timezone.utc).replace(hour=0, minute=0, second=0, microsecond=0)
+        today = datetime.now(UTC).replace(hour=0, minute=0, second=0, microsecond=0)
         sent_today = db.sent.count_documents({"sent_at": {"$gte": today}})
         email_quota = max(0, Config.MAX_EMAILS_PER_DAY - sent_today)
         if run_limit is not None:

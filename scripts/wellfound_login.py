@@ -12,14 +12,14 @@ Usage:
 ────────────────────────────────────────────────────────
 """
 
+import argparse
 import json
 import time
-import argparse
+
 from playwright.sync_api import sync_playwright
 
-from personal.wellfound.session.session_manager import get_target_save_file   # the file the pipeline reads
-
 from engine.core.log import get_logger
+from personal.wellfound.session.session_manager import get_target_save_file  # the file the pipeline reads
 
 log = get_logger(__name__)
 

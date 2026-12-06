@@ -7,7 +7,6 @@ root `config.Config` (root .env < profiles/<name>/profile.env < shell env); CI_*
 from __future__ import annotations
 
 from engine.core.config import Config as BaseConfig
-
 from engine.core.log import get_logger
 
 log = get_logger(__name__)
@@ -153,7 +152,8 @@ class CompanyIntelConfig:
             log.info(f"  Hiring only      : {cls.ONLY_HIRING} | Max team size: {cls.MAX_TEAM_SIZE or 'any'}")
         log.info(f"  Companies/run    : {cls.LIMIT} | Workers: {cls.WORKERS} | Pages/site: {cls.MAX_PAGES_PER_SITE}")
         log.info(f"  Job keywords     : {', '.join(cls.JOB_KEYWORDS[:8])}{'…' if len(cls.JOB_KEYWORDS) > 8 else ''}")
-        log.info(f"  Wikidata/GitHub  : {cls.USE_WIKIDATA}/{cls.USE_GITHUB} | MX check: {cls.VERIFY_EMAIL_MX} | AI summary: {cls.AI_SUMMARY}")
+        log.info(f"  Wikidata/GitHub  : {cls.USE_WIKIDATA}/{cls.USE_GITHUB} | MX check: {cls.VERIFY_EMAIL_MX} "
+                 f"| AI summary: {cls.AI_SUMMARY}")
         log.info(f"  MongoDB          : {cls.MONGO_DB}.{cls.COLLECTION}")
         log.info("=" * 55)
 

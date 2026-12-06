@@ -3,13 +3,13 @@ personal/linkedin/database/mongo_handler.py
 Handles all MongoDB operations for the LinkedIn Scraper pipeline
 """
 
-from datetime import datetime, timedelta, timezone
 import hashlib
-from pymongo import MongoClient, ASCENDING, DESCENDING
+from datetime import UTC, datetime, timedelta
+
+from pymongo import ASCENDING, DESCENDING, MongoClient
 from pymongo.errors import DuplicateKeyError, OperationFailure
 
 from engine.core.config import Config
-
 from engine.core.log import get_logger
 
 log = get_logger(__name__)
@@ -17,7 +17,7 @@ log = get_logger(__name__)
 
 def _utcnow() -> datetime:
     """Naive UTC (same format as every other timestamp in this database), without the deprecated utcnow()."""
-    return datetime.now(timezone.utc).replace(tzinfo=None)
+    return datetime.now(UTC).replace(tzinfo=None)
 
 
 class MongoHandler:

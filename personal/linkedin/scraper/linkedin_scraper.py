@@ -5,26 +5,25 @@ Every action mimics real user: mouse moves, natural scrolling,
 random pauses, typo-style timing — undetectable by LinkedIn.
 """
 
-import time
-import random
 import math
-import urllib.parse
-import re
 import os
+import random
+import re
+import time
+import urllib.parse
 from datetime import datetime
+
 from playwright.sync_api import Page
 
 from engine.core.config import Config
-from personal.linkedin.scraper.session_manager import resilient_goto
-
 from engine.core.log import get_logger
+from personal.linkedin.scraper.session_manager import resilient_goto
 
 log = get_logger(__name__)
 
 
 class SessionInterruptedError(Exception):
     """Raised when LinkedIn redirects an active scrape to login/checkpoint."""
-    pass
 
 
 # ─────────────────────────────────────────────────────────────────────────────

@@ -3,7 +3,7 @@
 import pytest
 
 from engine.core.config import Config
-from personal.naukri.scraper.screening import resolve_skill_experience, _word_based_screening_answer
+from personal.naukri.scraper.screening import _word_based_screening_answer, resolve_skill_experience
 
 
 def answer(question: str, c: dict) -> str:

@@ -13,10 +13,10 @@ import sys
 import time
 
 from playwright.sync_api import sync_playwright
-from personal.naukri.session.session_manager import save_cookies, session_file, USER_AGENT
-from personal.naukri.config import NaukriConfig
 
 from engine.core.log import get_logger
+from personal.naukri.config import NaukriConfig
+from personal.naukri.session.session_manager import USER_AGENT, save_cookies, session_file
 
 log = get_logger(__name__)
 
@@ -122,7 +122,8 @@ def login_interactively():
             log.info("\n" + "=" * 60)
             log.info("🎉 SUCCESS: Naukri login detected and session cookies saved!")
             log.info(f"📁 Cookie file: {session_file()}")
-            log.info("You can now run: python main.py --naukri" + (f" --profile {NaukriConfig.PROFILE_NAME}" if NaukriConfig.PROFILE_NAME != "default" else ""))
+            profile_flag = f" --profile {NaukriConfig.PROFILE_NAME}" if NaukriConfig.PROFILE_NAME != "default" else ""
+            log.info("You can now run: python main.py --naukri" + profile_flag)
             log.info("=" * 60)
         else:
             log.warning("\n❌ Login timed out (5 minutes). Please try running again.")

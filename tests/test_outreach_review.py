@@ -5,7 +5,7 @@ draft → review (approve / edit / reject) → send approved only. Throwaway Mon
 
 import os
 import uuid
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 
 import pytest
@@ -40,7 +40,7 @@ def env(monkeypatch):
     name = f"job_applier_test_{uuid.uuid4().hex[:8]}"
     db = client[name]
     base = SimpleNamespace(PROFILE_NAME="sidharth", MONGO_URI=URI, MONGO_DB=name, MAX_EMAILS_PER_DAY=10,
-                           ai_provider_chain=lambda: [])
+                           ai_provider_chain=list)
     cfg = SimpleNamespace(OUTREACH_MAX_PER_RUN=10, OUTREACH_REQUIRE_RELEVANT_JOB=False, OUTREACH_RECONTACT_DAYS=0,
                           OUTREACH_TARGET="auto", OUTREACH_AI_CONCURRENCY=1, JOB_KEYWORDS=[], MAX_JOB_EXPERIENCE=3,
                           PROFILE_NAME="sidharth", OUTREACH_DELAY_MIN=30, OUTREACH_DELAY_MAX=31)
@@ -116,7 +116,7 @@ def test_only_unchanged_fresh_approvals_are_sendable(env, tmp_path):
     col = env.db["company_outreach"]
     col.update_one({"domain": "beta.dev"}, {"$set": {"body": col.find_one({"domain": "beta.dev"})["body"] + " P.S. hi"}})
     col.update_one({"domain": "gamma.dev"},
-                   {"$set": {"approved_at": datetime.now(timezone.utc) - timedelta(days=30)}})
+                   {"$set": {"approved_at": datetime.now(UTC) - timedelta(days=30)}})
     ready, skipped = review.approved_items(env.store, {}, env.base, spam_check=lambda t: {})
     assert [it["recipient"]["email"] for it in ready] == ["careers@acme.dev"]
     assert skipped == {"changed after approval → review again": 1, "approval older than 14 days → review again": 1}

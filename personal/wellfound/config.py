@@ -9,7 +9,6 @@ Wellfound settings, read through the shared root loader (`config.Config`: root .
 import re
 
 from engine.core.config import Config as BaseConfig
-
 from engine.core.log import get_logger
 
 log = get_logger(__name__)

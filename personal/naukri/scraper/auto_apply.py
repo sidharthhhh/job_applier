@@ -6,16 +6,15 @@ screening.py, static fields from screening_form.py) and the final confirmation. 
 checked at every step.
 """
 
-import time
 import random
 import re
+import time
 
 from playwright.sync_api import Page
 
 from engine.core.log import get_logger
 from personal.naukri.scraper.screening import generate_ai_screening_answer, resolve_skill_experience
 from personal.naukri.scraper.screening_form import fill_form_fields
-
 
 log = get_logger(__name__)
 
@@ -226,7 +225,9 @@ def _choose_radio(page: Page, radios: list, question: str, candidate: dict):
     """The radio option for a chatbot question, from the profile; otherwise 'Yes', otherwise the first option."""
     chosen = None
     q_bot_lower = question.lower()
-    if any(w in q_bot_lower for w in ["previously", "applied before", "interviewed", "last 6 months", "cooling", "bond", "service agreement", "ex-employee", "ex employee", "former employee", "past employee", "ex-any", "worked here before", "worked before"]):
+    if any(w in q_bot_lower for w in ["previously", "applied before", "interviewed", "last 6 months", "cooling", "bond",
+                                      "service agreement", "ex-employee", "ex employee", "former employee",
+                                      "past employee", "ex-any", "worked here before", "worked before"]):
         chosen = page.query_selector(
             ".chatbot_Drawer .ssrc__label:has-text('No'), .chatbot_Drawer label:has-text('No')"
         )
@@ -288,7 +289,8 @@ def _answer_screening_chatbot(page: Page, job: dict, candidate: dict) -> tuple[b
         latest_q = bot_msgs[-1].inner_text().strip() if bot_msgs else ""
 
         # Check if completion message
-        if any(w in latest_q.lower() for w in ["successfully applied", "application sent", "applied successfully", "thank you for applying"]):
+        if any(w in latest_q.lower() for w in ["successfully applied", "application sent", "applied successfully",
+                                               "thank you for applying"]):
             return True, ""
 
         # 1. Answer Radio options if present

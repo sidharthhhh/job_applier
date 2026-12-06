@@ -10,7 +10,7 @@ import random
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 from engine.core.log import get_logger
 from engine.research.outreach.assisted_batch import export_pack, run_import
@@ -18,7 +18,6 @@ from engine.research.outreach.drafts import OPT_OUT, draft_email, validate_draft
 from engine.research.outreach.recipients import select_recipient
 from engine.research.outreach.review import approved_items, review_drafts
 from engine.research.outreach.storage import DRAFT_MAX_AGE_DAYS, OutreachStore, human_delay, recent, sends_today
-
 
 log = get_logger(__name__)
 
@@ -84,8 +83,8 @@ def _reusable(existing: dict | None, rcpt: dict, profile_name: str) -> bool:
         return False
     when = existing.get("drafted_at")
     if isinstance(when, datetime) and when.tzinfo is None:
-        when = when.replace(tzinfo=timezone.utc)
-    return isinstance(when, datetime) and when > datetime.now(timezone.utc) - timedelta(days=DRAFT_MAX_AGE_DAYS)
+        when = when.replace(tzinfo=UTC)
+    return isinstance(when, datetime) and when > datetime.now(UTC) - timedelta(days=DRAFT_MAX_AGE_DAYS)
 
 
 def draft_all(pairs, store: OutreachStore, cfg, c, redraft: bool = False, draft_fn=None, spam_check=None) -> list[dict]:
@@ -130,7 +129,7 @@ def draft_all(pairs, store: OutreachStore, cfg, c, redraft: bool = False, draft_
                            founder=rcpt.get("founder"), greeting_name=rcpt.get("greeting_name") or "",
                            subject=draft["subject"], body=draft["body"],
                            company=profile.get("name"), candidate_profile=profile_name,
-                           drafted_at=datetime.now(timezone.utc), problems=[])
+                           drafted_at=datetime.now(UTC), problems=[])
             with lock:
                 ready.append({"profile": profile, "recipient": rcpt, "draft": draft, "reused": reused})
     return ready
@@ -154,7 +153,7 @@ def send_all(ready: list[dict], store: OutreachStore, mailer, cfg, db, daily_cap
         status = res.get("status")
         if status == "sent":
             stats["sent"] += 1
-            store.save(p["domain"], status="sent", sent_at=datetime.now(timezone.utc))
+            store.save(p["domain"], status="sent", sent_at=datetime.now(UTC))
             log.info(f"[Outreach] ✉️  Sent to {rcpt['email']} ({rcpt['kind']}: {rcpt['reason']}) — {draft['subject']}")
         elif status == "skipped_duplicate":
             stats["duplicate"] += 1

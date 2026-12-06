@@ -19,7 +19,6 @@ import os
 import sys
 
 from engine.core.config import Config
-
 from engine.core.log import get_logger
 
 log = get_logger(__name__)
@@ -71,7 +70,8 @@ def export_via_playwright() -> bool:
             try:
                 page.evaluate("""
                     const b = document.createElement('div');
-                    b.style.cssText = 'position:fixed;top:0;left:0;width:100%;background:#006400;color:white;font-size:18px;font-weight:bold;text-align:center;padding:12px;z-index:999999;';
+                    b.style.cssText = 'position:fixed;top:0;left:0;width:100%;background:#006400;color:white;' +
+                                      'font-size:18px;font-weight:bold;text-align:center;padding:12px;z-index:999999;';
                     b.textContent = '✅ LOGIN HERE — Cookie Export Tool — Login then press ENTER in terminal';
                     document.body.prepend(b);
                 """)

@@ -54,8 +54,8 @@ def _os_commands() -> tuple[list[list[str]], list[list[str]]]:
     if sys.platform.startswith("win"):
         ps = ["powershell", "-NoProfile", "-NonInteractive", "-Command"]
         # read UTF-8 from stdin explicitly so non-ASCII text survives
-        set_cmd = ps + ["$in=[Console]::In.ReadToEnd(); Set-Clipboard -Value $in"]
-        get_cmd = ps + ["[Console]::OutputEncoding=[Text.Encoding]::UTF8; Get-Clipboard -Raw"]
+        set_cmd = [*ps, "$in=[Console]::In.ReadToEnd(); Set-Clipboard -Value $in"]
+        get_cmd = [*ps, "[Console]::OutputEncoding=[Text.Encoding]::UTF8; Get-Clipboard -Raw"]
         return [set_cmd], [get_cmd]
     if sys.platform == "darwin":
         return [["pbcopy"]], [["pbpaste"]]
@@ -74,10 +74,7 @@ def copy(text: str) -> bool:
     if _tk_copy(text):
         return True
     copies, _ = _os_commands()
-    for cmd in copies:
-        if _run(cmd, text) is not None:
-            return True
-    return False
+    return any(_run(cmd, text) is not None for cmd in copies)
 
 
 def read() -> str | None:

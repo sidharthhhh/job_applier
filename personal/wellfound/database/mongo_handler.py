@@ -4,8 +4,9 @@ MongoDB persistence layer for the Wellfound pipeline.
 Tracks scraped jobs, applications, extracted emails, and sent emails.
 """
 
-from datetime import datetime, timedelta, timezone
-from pymongo import MongoClient, ASCENDING
+from datetime import UTC, datetime, timedelta
+
+from pymongo import ASCENDING, MongoClient
 from pymongo.errors import DuplicateKeyError
 
 from engine.core.log import get_logger
@@ -68,7 +69,7 @@ class WellfoundMongoHandler:
 
     def get_jobs_not_applied(self, cooldown_days: int = 30, include_failed: bool = False) -> list[dict]:
         """Return jobs not yet successfully applied to, closed, ineligible, or unavailable."""
-        cutoff_aware = datetime.now(timezone.utc) - timedelta(days=cooldown_days)
+        cutoff_aware = datetime.now(UTC) - timedelta(days=cooldown_days)
         cutoff_naive = datetime.utcnow() - timedelta(days=cooldown_days)
 
         excluded_statuses = [
@@ -83,7 +84,7 @@ class WellfoundMongoHandler:
         if not include_failed:
             excluded_statuses.append("failed")
 
-        applied_ids = set(
+        applied_ids = {
             d["job_id"] for d in self.applied.find(
                 {
                     "status": {"$in": excluded_statuses},
@@ -95,7 +96,7 @@ class WellfoundMongoHandler:
                 },
                 {"job_id": 1}
             )
-        )
+        }
         query = {}
         if applied_ids:
             query["job_id"] = {"$nin": list(applied_ids)}
@@ -144,11 +145,11 @@ class WellfoundMongoHandler:
     def get_pending_emails(self, cooldown_days: int = 15) -> list[dict]:
         """Return emails not sent in the last cooldown_days."""
         cutoff = datetime.utcnow() - timedelta(days=cooldown_days)
-        recently_sent = set(
+        recently_sent = {
             d["email"] for d in self.sent.find(
                 {"sent_at": {"$gte": cutoff}}, {"email": 1}
             )
-        )
+        }
         # Only leads never emailed (status "sent"/"invalid"/"bounced" are excluded permanently)
         query = {"status": {"$nin": ["sent", "replied", "invalid", "invalid_mx", "bounced"]}}
         if recently_sent:

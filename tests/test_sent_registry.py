@@ -6,7 +6,7 @@ Never touches real data.
 
 import os
 import uuid
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from pymongo import MongoClient
@@ -36,10 +36,10 @@ def _registry(name, **kw):
 
 def test_sent_on_any_platform_blocks_all_platforms(test_db):
     db, name = test_db
-    db["sent_emails"].insert_one({"email": "li@corp.com", "sent_at": datetime.now(timezone.utc)})
-    db["wf_sent_emails"].insert_one({"email": "WF@Startup.io ", "sent_at": datetime.now(timezone.utc)})  # case/space
-    db["naukri_sent_emails"].insert_one({"email": "hr@naukri-co.in", "sent_at": datetime.now(timezone.utc)})
-    db["rr_sent_emails"].insert_one({"email": "founder@remote.dev", "sent_at": datetime.now(timezone.utc)})
+    db["sent_emails"].insert_one({"email": "li@corp.com", "sent_at": datetime.now(UTC)})
+    db["wf_sent_emails"].insert_one({"email": "WF@Startup.io ", "sent_at": datetime.now(UTC)})  # case/space
+    db["naukri_sent_emails"].insert_one({"email": "hr@naukri-co.in", "sent_at": datetime.now(UTC)})
+    db["rr_sent_emails"].insert_one({"email": "founder@remote.dev", "sent_at": datetime.now(UTC)})
     reg = _registry(name)
     for e in ("li@corp.com", "wf@startup.io", "HR@naukri-co.in", "founder@remote.dev"):
         assert reg.already_sent(e), e
@@ -49,7 +49,7 @@ def test_sent_on_any_platform_blocks_all_platforms(test_db):
 
 def test_old_sends_are_never_repeated_by_default(test_db):
     db, name = test_db
-    long_ago = datetime.now(timezone.utc) - timedelta(days=400)
+    long_ago = datetime.now(UTC) - timedelta(days=400)
     db["wf_sent_emails"].insert_one({"email": "old@corp.com", "sent_at": long_ago})
     reg = _registry(name, recontact_days=0)
     assert reg.already_sent("old@corp.com")  # regression: cooldown expiry used to allow a re-send
@@ -58,8 +58,8 @@ def test_old_sends_are_never_repeated_by_default(test_db):
 
 def test_recontact_window_is_opt_in(test_db):
     db, name = test_db
-    db["sent_emails"].insert_one({"email": "old@corp.com", "sent_at": datetime.now(timezone.utc) - timedelta(days=60)})
-    db["sent_emails"].insert_one({"email": "recent@corp.com", "sent_at": datetime.now(timezone.utc) - timedelta(days=2)})
+    db["sent_emails"].insert_one({"email": "old@corp.com", "sent_at": datetime.now(UTC) - timedelta(days=60)})
+    db["sent_emails"].insert_one({"email": "recent@corp.com", "sent_at": datetime.now(UTC) - timedelta(days=2)})
     reg = _registry(name, recontact_days=30)
     assert not reg.already_sent("old@corp.com")
     assert reg.already_sent("recent@corp.com")
@@ -68,7 +68,7 @@ def test_recontact_window_is_opt_in(test_db):
 
 def test_filter_unsent_drops_sent_and_in_batch_duplicates(test_db):
     db, name = test_db
-    db["sent_emails"].insert_one({"email": "done@corp.com", "sent_at": datetime.now(timezone.utc)})
+    db["sent_emails"].insert_one({"email": "done@corp.com", "sent_at": datetime.now(UTC)})
     reg = _registry(name)
     kept, skipped = reg.filter_unsent([
         {"email": "done@corp.com"}, {"email": "new@corp.com"}, {"email": "NEW@corp.com"}, {"email": "other@corp.com"},
@@ -90,7 +90,7 @@ def test_record_is_seen_by_a_second_process(test_db):
 
 def test_repair_marks_stale_pending_leads_as_sent(test_db):
     db, name = test_db
-    db["wf_sent_emails"].insert_one({"email": "a@corp.com", "sent_at": datetime.now(timezone.utc)})
+    db["wf_sent_emails"].insert_one({"email": "a@corp.com", "sent_at": datetime.now(UTC)})
     db["wf_extracted_emails"].insert_one({"email": "a@corp.com", "status": "pending"})
     db["extracted_emails"].insert_one({"email": "a@corp.com", "status": "pending"})  # same person, other platform
     db["extracted_emails"].insert_one({"email": "b@corp.com", "status": "pending"})
@@ -102,7 +102,7 @@ def test_repair_marks_stale_pending_leads_as_sent(test_db):
 
 def test_smtp_handler_refuses_duplicates_without_connecting(test_db, monkeypatch):
     db, name = test_db
-    db["sent_emails"].insert_one({"email": "done@corp.com", "sent_at": datetime.now(timezone.utc)})
+    db["sent_emails"].insert_one({"email": "done@corp.com", "sent_at": datetime.now(UTC)})
     from engine.core.config import Config
     from engine.mail.smtp_handler import SMTPHandler
 
@@ -119,7 +119,7 @@ def test_smtp_handler_refuses_duplicates_without_connecting(test_db, monkeypatch
 
 
 def test_outreach_claim_is_atomic_on_real_mongodb(test_db):
-    from datetime import datetime, timedelta, timezone
+    from datetime import datetime, timedelta
 
     from engine.research.outreach.storage import OutreachStore
 
@@ -134,7 +134,7 @@ def test_outreach_claim_is_atomic_on_real_mongodb(test_db):
     store.save("beta.io", status="drafted")
     assert store.claim("beta.io", "run-A")
     db["company_outreach"].update_one({"domain": "beta.io"},
-                                      {"$set": {"claimed_at": datetime.now(timezone.utc) - timedelta(hours=1)}})
+                                      {"$set": {"claimed_at": datetime.now(UTC) - timedelta(hours=1)}})
     assert store.claim("beta.io", "run-B") is True
     store.save("gone.io", status="bounced")
     assert store.claim("gone.io", "run-A") is False           # bounced addresses are never retried

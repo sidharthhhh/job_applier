@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import re
 
-
 HIRING_INBOXES = ("careers", "career", "jobs", "job", "hiring", "talent", "recruiting", "recruitment", "people", "hr", "work")
 
 
@@ -63,7 +62,7 @@ def select_recipient(profile: dict, target: str = "auto") -> dict | None:
         if not (edomain == domain or edomain.endswith("." + domain) or domain.endswith("." + edomain)):
             continue                     # only the company's own domain
         base = local.split("+")[0]
-        if base in NEVER_EMAIL or any(base.startswith(n + ".") or base.startswith(n + "-") for n in NEVER_EMAIL):
+        if base in NEVER_EMAIL or any(base.startswith((n + ".", n + "-")) for n in NEVER_EMAIL):
             continue
         if base in HIRING_INBOXES:
             hiring.append(email)

@@ -10,9 +10,8 @@ import json
 import re
 
 from engine.ai.guardrails import AI_SELF_RE, EMAIL_RE, PLACEHOLDER_RE, URL_RE, contains_secret, has_phone
-from engine.research.safety import INJECTION_RE
 from engine.research.outreach.prompting import build_prompt
-
+from engine.research.safety import INJECTION_RE
 
 _INJECTION_RE = INJECTION_RE
 
@@ -104,8 +103,8 @@ def draft_email(profile: dict, recipient: dict, c, generate=None, spam_check=Non
     if generate is None or spam_check is None or spam_words is None:
         from functools import partial
 
-        from engine.ai.spam_check import SPAM_WORDS, check_spam_score
         from engine.ai.router import generate_text
+        from engine.ai.spam_check import SPAM_WORDS, check_spam_score
         name = profile.get("name") or profile.get("domain")
         generate = generate or partial(generate_text, purpose="outreach",
                                        label=f"Outreach email to {name} ({recipient['email']})")

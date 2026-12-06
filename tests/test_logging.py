@@ -7,6 +7,7 @@ import logging
 import os
 import sys
 import time
+from pathlib import Path
 
 import pytest
 
@@ -61,7 +62,7 @@ def test_each_run_gets_a_log_file_with_levels_and_masked_secrets(logs, capsys):
     log.info("[Apply] applied")
     log.warning(f"[Mailer] ⚠️  login failed for {GMAIL_PW}")
     applog.setup_logging("wellfound", "pat", to_file=False)           # closes the file
-    lines = open(path, encoding="utf-8").read().splitlines()
+    lines = Path(path).read_text(encoding="utf-8").splitlines()
     assert lines[0].endswith("INFO    wellfound.main | [Apply] applied")
     assert "WARNING wellfound.main | [Mailer] ⚠️  login failed for [redacted]" in lines[1]
     assert capsys.readouterr().out.count("[Apply] applied") == 1     # the console still shows it once
@@ -118,6 +119,6 @@ def test_a_crash_is_logged_with_its_traceback_and_masked(logs, capsys):
     except ValueError as e:
         sys.excepthook(type(e), e, e.__traceback__)
     applog.setup_logging("company_intel", "pat", to_file=False)
-    text = open(path, encoding="utf-8").read()
+    text = Path(path).read_text(encoding="utf-8")
     assert "CRITICAL" in text and "Traceback" in text and "ValueError: bad key [redacted]" in text
     assert FAKE_KEYS[0] not in text and FAKE_KEYS[0] not in capsys.readouterr().out

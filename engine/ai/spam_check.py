@@ -8,7 +8,6 @@ import re
 
 from engine.core.config import Config
 
-
 SPAM_WORDS = [
     "guaranteed", "free", "urgent", "act now",
     "click here", "apply now", "don't miss", "limited time",
@@ -30,10 +29,10 @@ TECH_ACRONYMS = {
     "SQL", "NOSQL", "ORM", "SMTP", "IMAP", "SOC", "SOC2", "ISO", "PCI",
     "CKA", "CKAD", "CKS", "SAA", "RHCE", "PM2", "API", "APIS", "REST",
     # Business / Product / Data / Analytics / Operations
-    "BA", "PO", "PM", "APM", "BI", "KPI", "KPIS", "OKR", "OKRS", "ROI",
+    "BA", "PO", "PM", "BI", "KPI", "KPIS", "OKR", "OKRS", "ROI",
     "GMV", "ODR", "CSAT", "NPS", "CRM", "ERP", "BRD", "FRD", "PRD", "UAT",
     "SOP", "TAT", "MIS", "GTM", "B2B", "B2C", "SAAS", "BPO", "MBA", "BTECH",
-    "UAE", "JIRA", "SQL", "ETL", "UI", "UX", "QA", "MVP",
+    "UAE", "JIRA", "ETL", "UI", "UX", "QA", "MVP",
     # General / AI / Business
     "AI", "ML", "DL", "LLM", "LLMS", "NLP", "RAG", "MLOPS", "DEVSECOPS",
     "GPU", "GPUS", "CUDA", "SOTA", "PWC", "IBM", "TCS", "SAP", "AMD",

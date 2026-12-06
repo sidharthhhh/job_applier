@@ -54,9 +54,9 @@ def new_person(tmp_path):
         config_mod.ROOT_ENV_PATH, config_mod.PROFILES_DIR = saved
         Config.load()
         # module configs loaded by the tests go back to the real default profile too
+        from engine.discovery.config import RemoteRadarConfig
         from engine.research.config import CompanyIntelConfig
         from personal.naukri.config import NaukriConfig
-        from engine.discovery.config import RemoteRadarConfig
         from personal.wellfound.config import WellfoundConfig
         for cfg in (NaukriConfig, RemoteRadarConfig, CompanyIntelConfig, WellfoundConfig):
             cfg.refresh()
@@ -116,7 +116,7 @@ def test_wellfound_role_pages_come_from_the_profiles_own_search(new_person, name
     try:
         W.ROLE_SLUGS = ["devops-engineer"]                     # left over from the previous person
         W.load(name)
-        assert W.ROLE_SLUGS == pages
+        assert pages == W.ROLE_SLUGS
         roles = searched_roles(W.search_terms())
         assert roles and roles <= {"engineer", "manager", "analyst"}
         assert ("engineer" in roles) == (name in ("k8s3", "sec3"))     # nobody gets a role they don't search for
@@ -160,8 +160,8 @@ def test_named_profile_never_inherits_root_identity(new_person):
 
 
 def test_naukri_and_remote_radar_use_own_role_not_root_devops(new_person):
-    from personal.naukri.config import NaukriConfig
     from engine.discovery.config import RemoteRadarConfig
+    from personal.naukri.config import NaukriConfig
 
     NaukriConfig.load("newperson")
     RemoteRadarConfig.load("newperson")
@@ -233,12 +233,13 @@ def test_wellfound_without_a_profile_is_the_root_person(new_person, profile):
 def test_importing_a_platform_config_keeps_the_loaded_person(new_person):
     """Importing a platform config must not reload the root Config as the default person: a lazy import in the
     middle of a run would switch the sender. A fresh interpreter, so no module is reloaded inside this test run."""
-    code = ("import sys; sys.path.insert(0, %r); import engine.core.config as config; "
-            "config.ROOT_ENV_PATH, config.PROFILES_DIR = %r, %r; config.Config.load('newperson'); "
+    code = (f"import sys; sys.path.insert(0, {str(ROOT)!r}); import engine.core.config as config; "
+            f"config.ROOT_ENV_PATH, config.PROFILES_DIR = {config_mod.ROOT_ENV_PATH!r}, {config_mod.PROFILES_DIR!r}; "
+            "config.Config.load('newperson'); "
             "import personal.naukri.config, engine.discovery.config, engine.research.config, personal.wellfound.config; "
             "print(config.Config.PROFILE_NAME, config.Config.YOUR_NAME == 'New Person', "
             "personal.naukri.config.NaukriConfig.PROFILE_NAME, personal.wellfound.config.WellfoundConfig.SMTP_EMAIL)"
-            ) % (str(ROOT), config_mod.ROOT_ENV_PATH, config_mod.PROFILES_DIR)
+            )
     out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, cwd=ROOT,
                          env={k: v for k, v in os.environ.items() if k in ("PATH", "SYSTEMROOT", "TEMP", "TMP")})
     assert out.returncode == 0, out.stderr
@@ -265,8 +266,8 @@ def test_role_phrases_and_track(monkeypatch):
 
 # ── load_dotenv must never leak the root person into os.environ ──
 def test_importing_wellfound_config_does_not_touch_os_environ():
-    code = ("import os, sys; sys.path.insert(0, r'%s'); before = set(os.environ); "
-            "import personal.wellfound.config; print(sorted(set(os.environ) - before))") % ROOT
+    code = (f"import os, sys; sys.path.insert(0, r'{ROOT}'); before = set(os.environ); "
+            "import personal.wellfound.config; print(sorted(set(os.environ) - before))")
     out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, cwd=ROOT,
                          env={k: v for k, v in os.environ.items() if k in ("PATH", "SYSTEMROOT", "TEMP", "TMP")})
     assert out.returncode == 0, out.stderr

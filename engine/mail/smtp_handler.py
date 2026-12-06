@@ -4,18 +4,17 @@ Anti-spam SMTP email sender.
 Proper headers, multipart plain+HTML, rate limiting, human-like send delays.
 """
 
+import os
+import random
 import re
 import smtplib
 import time
-import random
-import os
+from email.mime.application import MIMEApplication
 from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
-from email.mime.application import MIMEApplication
 from email.utils import formataddr, formatdate, make_msgid
 
 from engine.core.config import Config
-
 from engine.core.log import get_logger
 
 log = get_logger(__name__)
@@ -344,7 +343,7 @@ class SMTPHandler:
 
             # Stop immediately on daily limit or auth failure
             err_msg = result.get("error") or ""
-            if err_msg.startswith("Daily limit") or err_msg.startswith("SMTP auth failed"):
+            if err_msg.startswith(("Daily limit", "SMTP auth failed")):
                 break
 
             # Human-like delay before next email (no need to wait after a skipped duplicate)

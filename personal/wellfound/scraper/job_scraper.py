@@ -13,16 +13,16 @@ Pagination: page param in URL → /role/r/<slug>?page=2 etc.
 """
 
 import json
-import time
 import random
+import time
 from collections import Counter
-from typing import Callable
+from collections.abc import Callable
 
 from playwright.sync_api import Page
 
-from engine.core.text import extract_emails as _extract_emails, parse_experience as _parse_experience
-
 from engine.core.log import get_logger
+from engine.core.text import extract_emails as _extract_emails
+from engine.core.text import parse_experience as _parse_experience
 
 log = get_logger(__name__)
 
@@ -87,7 +87,7 @@ def _parse_apollo_state(page: Page) -> list[dict]:
 
         # Build reverse map: job cache key → company
         job_to_company: dict[str, dict] = {}
-        for sid, cinfo in companies.items():
+        for cinfo in companies.values():
             for ref in cinfo["job_refs"]:
                 job_to_company[ref] = cinfo
 

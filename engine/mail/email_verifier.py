@@ -8,6 +8,7 @@ Pre-send email validation and verification:
 """
 
 import re
+
 import dns.resolver
 
 # Standard strict email regex — local part starts & ends with letter/digit (1+ chars)
@@ -57,9 +58,7 @@ def check_syntax(email: str) -> bool:
     if not EMAIL_REGEX.match(email):
         return False
     # Check consecutive dots
-    if ".." in email:
-        return False
-    return True
+    return ".." not in email
 
 
 def check_domain_mx(domain: str) -> bool:

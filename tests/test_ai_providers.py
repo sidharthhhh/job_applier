@@ -10,7 +10,7 @@ import pytest
 
 from engine.core.config import Config
 
-ALL_ON = {p: True for p in Config.ALL_AI_PROVIDERS}
+ALL_ON = dict.fromkeys(Config.ALL_AI_PROVIDERS, True)
 
 
 @pytest.fixture
@@ -132,7 +132,7 @@ def test_generate_text_falls_through_the_chain(chain_cfg, monkeypatch):
 def test_no_provider_means_templates(chain_cfg, monkeypatch):
     from engine.ai import router
 
-    monkeypatch.setattr(chain_cfg, "ENABLED_AI_PROVIDERS", {p: False for p in chain_cfg.ALL_AI_PROVIDERS})
+    monkeypatch.setattr(chain_cfg, "ENABLED_AI_PROVIDERS", dict.fromkeys(chain_cfg.ALL_AI_PROVIDERS, False))
     assert router.generate_with_provider("hi", 100, 0.3) == (None, "templates")
 
 
