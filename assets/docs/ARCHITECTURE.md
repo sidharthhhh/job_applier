@@ -46,7 +46,7 @@ How the pieces fit together, where the code lives, and how runs stay reliable.
 - **Native auto-apply with status tracking:** `applied`, `external_ats`, `ineligible`, `not_available`, `already_applied`, `failed` (retry with `--retry-failed`). Naukri detects its real daily-limit notice and stops cleanly.
 - **Deliverability:** RFC-compliant multipart emails, spam-word checks, DNS MX verification and human-like send delays. The duplicate guard is enforced inside the mailer and refuses to send if the send history can't be checked.
 - **Company Intel:** builds research profiles from open, official sources only. Emails are only those companies publish; nothing is guessed.
-- **Production-ready:** pinned dependencies, 771 tests, ruff + mypy, a multi-stage non-root Docker image with Xvfb, a Compose stack with authenticated MongoDB, and SHA-pinned GitHub Actions with gitleaks, Trivy, SBOM, provenance and cosign signing.
+- **Production-ready:** pinned dependencies, 770+ tests, ruff + mypy, a multi-stage non-root Docker image with Xvfb, a Compose stack with authenticated MongoDB, and SHA-pinned GitHub Actions with gitleaks, Trivy, SBOM, provenance and cosign signing.
 
 
 ## 📂 Project Structure
@@ -68,10 +68,12 @@ How the pieces fit together, where the code lives, and how runs stay reliable.
 │   ├── linkedin/               # Hiring-post scraper, email extractor, sessions, MongoDB, the email pipeline
 │   ├── wellfound/              # Apollo-data scraper, auto-apply, role_filter.py, sessions
 │   └── naukri/                 # Scraper, auto-apply + screening-form solver, sessions
-├── scripts/                    # linkedin_login.py, naukri_login.py, wellfound_login.py (save a login session)
-├── tests/                      # 771 hermetic tests (MongoDB-backed ones use a throwaway DB)
+├── scripts/                    # linkedin_login.py, naukri_login.py, wellfound_login.py (save a login session),
+│                               # dev_setup.py (a safe sandbox for contributors)
+├── tests/                      # hermetic tests (MongoDB-backed ones use a throwaway DB)
 ├── assets/docs/                # These guides; assets/DEVELOPER_VISION.md is the project's story
 ├── README.md                   # The front page: what it does, quick start, links to the guides
+├── CONTRIBUTING.md             # Dev sandbox, ground rules, checks, fork → pull request workflow
 │
 ├── requirements.txt            # Pinned runtime deps (Playwright version = Docker base image)
 ├── requirements-dev.txt        # pytest, ruff, mypy
@@ -80,6 +82,9 @@ How the pieces fit together, where the code lives, and how runs stay reliable.
 ├── Dockerfile  compose.yaml  docker/entrypoint.sh  .dockerignore
 ├── .github/workflows/          # ci.yml (lint/test/scan/build) · release.yml (GHCR + signing)
 ├── .github/dependabot.yml
+├── .github/rulesets/           # Branch and tag protection (imported once in the GitHub settings)
+├── .github/ISSUE_TEMPLATE/  PULL_REQUEST_TEMPLATE.md  CODEOWNERS  SECURITY.md  CODE_OF_CONDUCT.md
+├── .editorconfig               # Same indentation, charset and final newline in every editor
 │
 │   Your data (gitignored; in this folder or in JOB_APPLIER_HOME):
 ├── .env                        # You create it: copy of .env.example

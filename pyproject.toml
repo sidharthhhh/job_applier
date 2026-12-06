@@ -12,6 +12,12 @@ license-files = ["LICENSE"]
 authors = [{ name = "Sidharth Shukla" }]
 dynamic = ["dependencies"]
 
+[project.urls]
+Homepage = "https://github.com/sidharthhhh/job_applier"
+Documentation = "https://github.com/sidharthhhh/job_applier/tree/main/assets/docs"
+Issues = "https://github.com/sidharthhhh/job_applier/issues"
+Changelog = "https://github.com/sidharthhhh/job_applier/blob/main/assets/docs/CHANGELOG.md"
+
 # `job-applier ...` is the same as `python main.py ...` (every flag, every platform).
 [project.scripts]
 job-applier = "engine.cli:cli"

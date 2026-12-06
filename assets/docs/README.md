@@ -32,3 +32,11 @@ New here? Start with **[Getting started](GETTING_STARTED.md)**, then pick the pl
 | 🔒 [Security & privacy](SECURITY_AND_PRIVACY.md) | Secrets, logs, AI guardrails, sending limits |
 | 🆕 [What's new](CHANGELOG.md) | Recent features and fixes that change behaviour |
 | 💙 [Developer vision](../DEVELOPER_VISION.md) | Why this project exists and where it's going |
+
+## Contribute
+
+| Guide | What's inside |
+|---|---|
+| 🤝 [Contributing](../../CONTRIBUTING.md) | Safe dev sandbox, `.env` vs `profile.env`, ground rules, checks, fork → pull request workflow |
+| 🧭 [Code of conduct](../../.github/CODE_OF_CONDUCT.md) | How we treat each other |
+| 🛡️ [Security policy](../../.github/SECURITY.md) | Report a vulnerability privately |

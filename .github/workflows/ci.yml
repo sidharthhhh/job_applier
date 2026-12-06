@@ -12,9 +12,8 @@ name: CI
 
 on:
   push:
-    branches: ["feature/**", "fix/**", "dual-role", "majorChange"]   # main is covered by release.yml (which calls this)
-  pull_request:
-    branches: ["main"]
+    branches: ["feature/**", "fix/**", "docs/**", "chore/**", "dual-role", "majorChange"]   # main: release.yml calls this
+  pull_request:           # every PR, into any branch (protected branches require these checks; see .github/rulesets/)
   workflow_call:          # reused as the gate in release.yml
   workflow_dispatch:
 
@@ -97,6 +96,7 @@ jobs:
           for s in linkedin naukri wellfound; do
             python "scripts/${s}_login.py" --help >/dev/null
           done
+          python scripts/dev_setup.py --help >/dev/null
       - name: Built package holds engine/ only (personal/ never ships)
         run: |
           pip wheel . --no-deps -q -w dist/

@@ -1,0 +1,32 @@
+name: ✨ Feature request
+description: Suggest a new platform, setting or improvement
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What problem would it solve?
+      description: Tell us about the job-search pain, e.g. "I apply to the same kind of job on X every day and…"
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would you like to happen?
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives you've considered
+  - type: dropdown
+    id: area
+    attributes:
+      label: Which part?
+      options: [LinkedIn, Wellfound, Naukri, Remote Radar, Company Intel, A new job platform, AI providers, Email, Docker / CI, Docs, Other]
+  - type: checkboxes
+    id: contribute
+    attributes:
+      label: Contributing
+      options:
+        - label: I'd like to work on this myself (see CONTRIBUTING.md)

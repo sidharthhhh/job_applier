@@ -1,0 +1,3 @@
+# Code owners review every pull request (the protected-branches ruleset requires their approval).
+# More specific paths can name other reviewers later, e.g.:  /personal/naukri/  @someone
+*   @sidharthhhh

@@ -136,16 +136,16 @@ Details in **[Security & privacy](assets/docs/SECURITY_AND_PRIVACY.md)**.
 
 ## 🤝 Contributing
 
-Issues and pull requests are welcome. Before opening a PR, run the same checks as CI:
+Contributions are welcome, from a typo fix to a new job board! Fork the repo, branch from `main` and open a pull request. One command sets up a safe sandbox: a `.env` in preview mode and a fake `dev` profile, so nothing real is ever sent.
 
-```powershell
-pip install -r requirements-dev.txt
-ruff check .
-mypy
-pytest
+```bash
+pip install -e . -r requirements-dev.txt
+python scripts/dev_setup.py
+job-applier --profile dev --dry-run
+ruff check . && mypy && pytest        # the checks CI runs
 ```
 
-The [Architecture guide](assets/docs/ARCHITECTURE.md) shows where everything lives.
+👉 Start with the **[Contributing guide](CONTRIBUTING.md)**: setup, how `.env` and `profile.env` work, the ground rules and the review process. Please also read the [Code of conduct](.github/CODE_OF_CONDUCT.md), and report security issues privately as described in the [Security policy](.github/SECURITY.md).
 
 ---
 
