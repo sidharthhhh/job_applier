@@ -6,6 +6,8 @@ root `config.Config` (root .env < profiles/<name>/profile.env < shell env); CI_*
 
 from __future__ import annotations
 
+from typing import Any
+
 from engine.core.config import Config as BaseConfig
 from engine.core.log import get_logger
 from engine.discovery.config import parse_board_categories
@@ -63,6 +65,11 @@ class CompanyIntelConfig:
     USE_NEWS: bool = False                  # GDELT news (last 3 months; slow, so opt-in)
     USE_TRANCO: bool = False                # Tranco top-1M rank (downloads ~10 MB once a day; opt-in)
     TRACK_JOBS: bool = True                 # dated job snapshots → "open roles 12 → 18 since …"
+    SEARCH_PROVIDER: str = "auto"           # web search with your own key: auto | exa | tavily | brave | serper | off
+    SEARCH_KEYS: dict[str, str] = {}        # provider → key (never logged)
+    SEARCH_MAX_PER_RUN: int = 50            # searches per run at most (protects your credits)
+    SEARCH_MENTIONS: bool = True            # press/web mentions from the last 12 months (not with Brave)
+    WEB_SEARCH: Any = None                  # the run's WebSearch (set by main), None = no search
     AI_SUMMARY: bool = True                 # AI company & product summary (shared AI chain)
     CANDIDATE_ROLE: str = ""
     CANDIDATE_SKILLS: str = ""
@@ -134,6 +141,11 @@ class CompanyIntelConfig:
         cls.USE_NEWS = _bool(s("CI_USE_NEWS"), False)
         cls.USE_TRANCO = _bool(s("CI_USE_TRANCO"), False)
         cls.TRACK_JOBS = _bool(s("CI_TRACK_JOBS"), True)
+        cls.SEARCH_PROVIDER = s("CI_SEARCH_PROVIDER", "auto").lower()
+        cls.SEARCH_KEYS = {"exa": s("EXA_API_KEY"), "tavily": s("TAVILY_API_KEY"), "brave": s("BRAVE_SEARCH_API_KEY"),
+                           "serper": s("SERPER_API_KEY")}
+        cls.SEARCH_MAX_PER_RUN = _int(s("CI_SEARCH_MAX_PER_RUN", "50"), 50)
+        cls.SEARCH_MENTIONS = _bool(s("CI_SEARCH_MENTIONS"), True)
         cls.GITHUB_TOKEN = s("GITHUB_TOKEN", "")
         cls.MONGO_URI = BaseConfig.MONGO_URI
         cls.MONGO_DB = BaseConfig.MONGO_DB
@@ -156,6 +168,10 @@ class CompanyIntelConfig:
                  f"{'⚠️ none: set YOUR_ROLE or CI_JOB_KEYWORDS' if not cls.JOB_KEYWORDS else ''}")
         log.info(f"  Wikidata/GitHub  : {cls.USE_WIKIDATA}/{cls.USE_GITHUB} | MX check: {cls.VERIFY_EMAIL_MX} "
                  f"| AI summary: {cls.AI_SUMMARY}")
+        from engine.research.search import choose_provider
+        provider, _ = choose_provider(cls.SEARCH_PROVIDER, cls.SEARCH_KEYS)
+        log.info(f"  Web search       : {provider or 'off (no search key set)'}"
+                 + (f" | max {cls.SEARCH_MAX_PER_RUN} searches/run" if provider else ""))
         log.info(f"  Signals          : DNS {cls.USE_DNS_PROFILE} | domain age {cls.USE_RDAP} | funding news "
                  f"{cls.USE_FUNDING_FEEDS} | news {cls.USE_NEWS} | Tranco {cls.USE_TRANCO} | job trend {cls.TRACK_JOBS}")
         log.info(f"  MongoDB          : {cls.MONGO_DB}.{cls.COLLECTION}")

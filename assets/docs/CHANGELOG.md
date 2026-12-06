@@ -22,6 +22,7 @@ Recent features and fixes that change behaviour.
   - Optional GDELT news (`CI_USE_NEWS=true`) and Tranco rank (`CI_USE_TRANCO=true`).
 
   See the [Company Intel guide](COMPANY_INTEL.md).
+- **Web search with your own key (optional):** add an Exa, Tavily or Brave key (Serper only if you choose it) and Company Intel uses it to find websites for companies known only by name, and to list press mentions from the last 12 months in the export (`web_mentions`). Only company names are searched, a run makes at most 50 searches (`CI_SEARCH_MAX_PER_RUN`), keys are never logged, and Brave results are never kept. Without a key nothing changes. See [Web search](COMPANY_INTEL.md#-web-search-optional-your-own-key).
 - **Hacker News "Who is hiring?":** an address in a company's own post is treated as an invitation and emailed first, and the email says it was found there.
 
 - **Setup for Windows, macOS and Linux:** [Getting started](GETTING_STARTED.md) now walks through installing Python, Git, Docker and Chrome on each system, then MongoDB (Docker, native or Atlas), your settings, a first safe run and your logins, with a troubleshooting table per system. The MongoDB Docker command now keeps data in a named volume, restarts with Docker and listens on `127.0.0.1` only.

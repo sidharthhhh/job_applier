@@ -372,6 +372,15 @@ def research_company(company: dict, client, cfg) -> dict:
     from engine.research import open_signals
 
     signals_found = open_signals.collect(client, profile, cfg)
+    web = getattr(cfg, "WEB_SEARCH", None)          # only with your own search key (CI_SEARCH_PROVIDER)
+    if web is not None and getattr(cfg, "SEARCH_MENTIONS", True):
+        try:
+            mentions = web.mentions(profile.get("name"), domain)
+        except Exception as err:
+            mentions = []
+            profile["errors"].append(f"web search: {err}")
+        if mentions:
+            signals_found["web_mentions"] = mentions
     if signals_found:
         profile["signals"] = signals_found
 

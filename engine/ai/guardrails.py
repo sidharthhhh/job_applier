@@ -56,12 +56,13 @@ SECRET_SHAPES = re.compile(
     # "task-scheduling-microservices" or "risk-assessment-dashboard" are never mistaken for keys
     r"\bAKIA[0-9A-Z]{16}\b|\bAIza[0-9A-Za-z_\-]{30,}|\bgsk_[A-Za-z0-9]{20,}|\bxai-[A-Za-z0-9]{20,}|"
     r"\bsk-(?=[A-Za-z0-9_\-]*\d)[A-Za-z0-9_\-]{20,}|"
-    r"\bghp_[A-Za-z0-9]{30,}|\bgithub_pat_[A-Za-z0-9_]{30,}|-----BEGIN [A-Z ]*PRIVATE KEY-----|"
+    r"\bghp_[A-Za-z0-9]{30,}|\bgithub_pat_[A-Za-z0-9_]{30,}|\btvly-[A-Za-z0-9_\-]{20,}|-----BEGIN [A-Z ]*PRIVATE KEY-----|"
     r"mongodb(?:\+srv)?://[^\s:@/]+:[^\s@/]+@",
 )
 _SECRET_SETTINGS = ("SMTP_PASSWORD", "GEMINI_API_KEY", "GOOGLE_API_KEY", "GROK_API_KEY", "GROQ_API_KEY", "XAI_API_KEY",
                     "AWS_BEARER_TOKEN_BEDROCK", "BEDROCK_API_KEY", "MONGO_ROOT_PASSWORD", "NAUKRI_PASSWORD",
-                    "WELLFOUND_PASSWORD", "GITHUB_TOKEN", "ANTHROPIC_API_KEY", "OPENAI_API_KEY", "CHATGPT_API_KEY")
+                    "WELLFOUND_PASSWORD", "GITHUB_TOKEN", "ANTHROPIC_API_KEY", "OPENAI_API_KEY", "CHATGPT_API_KEY",
+                    "EXA_API_KEY", "TAVILY_API_KEY", "BRAVE_SEARCH_API_KEY", "SERPER_API_KEY")
 
 
 def configured_secrets() -> list[str]:

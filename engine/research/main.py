@@ -70,7 +70,7 @@ CSV_FIELDS = [
     "business_model", "tech_keywords", "candidate_fit",
     # signals (see COMPANY_INTEL.md): growth, legitimacy, news
     "open_roles_trend", "domain_age_years", "mail_provider", "dmarc", "email_services", "tranco_rank",
-    "funding_news", "news",
+    "funding_news", "news", "web_mentions",
 ]
 
 
@@ -168,6 +168,7 @@ def _flat_signals(p: dict) -> dict:
         "tranco_rank": s.get("tranco_rank", ""),
         "funding_news": news(s.get("funding_news")),
         "news": news(s.get("news")),
+        "web_mentions": news(s.get("web_mentions")),
     }
 
 
@@ -373,7 +374,12 @@ def run_pipeline(args=None):
         db.close()
         return
 
-    resolver = DomainResolver(client, db.client[Config.MONGO_DB]["company_domain_cache"])
+    from engine.research.search import from_config as web_search_from_config
+
+    web = web_search_from_config(client, Config)          # None unless you set a search key
+    Config.WEB_SEARCH = web
+    resolver = DomainResolver(client, db.client[Config.MONGO_DB]["company_domain_cache"],
+                              search=web.find_domains if web else None)
     claimed: set[str] = {c["domain"] for c in companies if c.get("domain")}
     claim_lock = threading.Lock()
 
@@ -425,6 +431,8 @@ def run_pipeline(args=None):
             _print_profile(i, len(companies), p)
     if Config.USE_TRANCO and profiles:
         add_tranco_ranks(profiles, db)
+    if web is not None:
+        log.info(f"[Company Intel] Web search ({web.provider}): {web.used} of {web.max_per_run} searches used this run")
     if skipped_recent:
         log.info(f"[Company Intel] Skipped {skipped_recent} whose website was researched recently or already in this run")
     if unresolved:

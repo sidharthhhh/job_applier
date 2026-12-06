@@ -45,8 +45,9 @@ For each company it collects:
 | **Is it growing?** | Each run saves a dated snapshot of the company's open roles (`company_job_snapshots`, `company_jobs_seen`), so later runs show a trend such as "12 → 18 open roles since 2026-10-01 (7 new)". The data stays in your database. Turn off with `CI_TRACK_JOBS=false` |
 | **Is it real?** | DNS: mail provider, services named in SPF (e.g. HubSpot, SendGrid), DMARC policy and verification records (`CI_USE_DNS`). Domain age from the registry's official RDAP lookup (`CI_USE_RDAP`; some country domains such as `.io` and `.de` have none). Optional Tranco top-1M rank (`CI_USE_TRANCO=true`: downloads the ~10 MB list once a day into `cache/` and reads it locally; the list is never republished). For a small startup a missing signal means little: presence is evidence, absence is neutral |
 | **News** (optional) | Headlines from the last 3 months that name the company, from [GDELT](https://www.gdeltproject.org/) (free, keyless). About 20 seconds per company, so it is off unless you set `CI_USE_NEWS=true` |
+| **Web mentions** (optional) | Press and blog pages from the last 12 months that name the company, from your own [web search](#-web-search-optional-your-own-key) key. Not with Brave, whose terms forbid keeping results |
 
-Polite by design: obeys `robots.txt`, 1 request/second per site, at most 8 pages per site, identifies itself, and works in parallel across companies. Results are saved to MongoDB (`company_profiles`, one document per domain; website lookups are cached in `company_domain_cache`, and misses are retried after 3 days) and exported to `exports/company_intel_*.csv` (opens in Excel; includes `tagline`, `overview`, `products`, `key_features`, `pricing_model`, `plans`, `price_points`, `open_source`, `target_customers`, `use_cases`, `tech_keywords`, `candidate_fit`, `open_roles_trend`, `domain_age_years`, `mail_provider`, `dmarc`, `email_services`, `tranco_rank`, `funding_news`, `news`) + `.json` (full detail).
+Polite by design: obeys `robots.txt`, 1 request/second per site, at most 8 pages per site, identifies itself, and works in parallel across companies. Results are saved to MongoDB (`company_profiles`, one document per domain; website lookups are cached in `company_domain_cache`, and misses are retried after 3 days) and exported to `exports/company_intel_*.csv` (opens in Excel; includes `tagline`, `overview`, `products`, `key_features`, `pricing_model`, `plans`, `price_points`, `open_source`, `target_customers`, `use_cases`, `tech_keywords`, `candidate_fit`, `open_roles_trend`, `domain_age_years`, `mail_provider`, `dmarc`, `email_services`, `tranco_rank`, `funding_news`, `news`, `web_mentions`) + `.json` (full detail).
 
 ```shell
 python main.py --company-intel --profile myname                          # 25 hiring YC infra/DevOps startups (remote/India)
@@ -68,7 +69,36 @@ python main.py --company-intel --status                                    # sto
 python main.py --company-intel --export-only                               # export everything stored
 ```
 
-Settings (optional, in your profile env): `CI_SOURCE` (yc/wellfound/boards/remoteintech/oss/techstars/all), `CI_BOARDS`, `CI_BOARD_SEARCH_KEYWORDS` (default: `RR_SEARCH_KEYWORDS`), `CI_BOARD_CATEGORIES` (default: `RR_BOARD_CATEGORIES`), `CI_COMPANY_KEYWORDS` (default: none, so any startup), `CI_REGIONS`, `CI_LIMIT`, `CI_JOB_KEYWORDS`, `CI_MAX_TEAM_SIZE`, `CI_WORKERS`, `CI_MAX_PAGES_PER_SITE`, `CI_REFRESH_DAYS`, `CI_USE_WIKIDATA`, `CI_USE_GITHUB`, `CI_USE_FEEDS`, `CI_USE_HN`, `CI_USE_DNS`, `CI_USE_RDAP`, `CI_USE_FUNDING_NEWS`, `CI_TRACK_JOBS`, `CI_AI_SUMMARY` (default `true`), `CI_USE_NEWS`, `CI_USE_TRANCO` (default `false`), and `GITHUB_TOKEN`. **Set a `GITHUB_TOKEN`** (a free personal access token with no scopes is enough): without it GitHub allows only 60 requests per hour, and with 2 per company (org + repos) the open-source/email lookups stop after ~30 companies.
+Settings (optional, in your profile env): `CI_SOURCE` (yc/wellfound/boards/remoteintech/oss/techstars/all), `CI_BOARDS`, `CI_BOARD_SEARCH_KEYWORDS` (default: `RR_SEARCH_KEYWORDS`), `CI_BOARD_CATEGORIES` (default: `RR_BOARD_CATEGORIES`), `CI_COMPANY_KEYWORDS` (default: none, so any startup), `CI_REGIONS`, `CI_LIMIT`, `CI_JOB_KEYWORDS`, `CI_MAX_TEAM_SIZE`, `CI_WORKERS`, `CI_MAX_PAGES_PER_SITE`, `CI_REFRESH_DAYS`, `CI_USE_WIKIDATA`, `CI_USE_GITHUB`, `CI_USE_FEEDS`, `CI_USE_HN`, `CI_USE_DNS`, `CI_USE_RDAP`, `CI_USE_FUNDING_NEWS`, `CI_TRACK_JOBS`, `CI_AI_SUMMARY` (default `true`), `CI_USE_NEWS`, `CI_USE_TRANCO` (default `false`), the [web search](#-web-search-optional-your-own-key) settings, and `GITHUB_TOKEN`. **Set a `GITHUB_TOKEN`** (a free personal access token with no scopes is enough): without it GitHub allows only 60 requests per hour, and with 2 per company (org + repos) the open-source/email lookups stop after ~30 companies.
+
+## 🔎 Web search (optional, your own key)
+
+Company Intel works without any search key. With one, it can find more company websites and show recent press. Nothing is searched until you add a key to your `.env`.
+
+| Provider | Key in `.env` | Free tier (December 2026) | Notes |
+|---|---|---|---|
+| [Exa](https://exa.ai/pricing) | `EXA_API_KEY` | $10 credit a month, no card | Has a "company" search, so it is tried first |
+| [Tavily](https://docs.tavily.com/documentation/api-credits) | `TAVILY_API_KEY` | 1,000 credits a month, no card | Its [terms](https://www.tavily.com/terms) let it train on your queries (company names only, see below) |
+| [Brave](https://api-dashboard.search.brave.com/documentation/pricing) | `BRAVE_SEARCH_API_KEY` | $5 credit a month, card required | Used **only to find websites**: its [terms](https://api-dashboard.search.brave.com/terms-of-service) forbid keeping search results, so no mentions are saved |
+| [Serper](https://serper.dev/) | `SERPER_API_KEY` | 2,500 searches at signup | Resells Google results, so it is used **only** when you set `CI_SEARCH_PROVIDER=serper` |
+
+With `CI_SEARCH_PROVIDER=auto` (the default), the first key found is used, in the order Exa, Tavily, Brave. Name a provider to pick it, or set `off` to switch search off while keeping your keys.
+
+What each search is used for:
+1. **Finding a website** when a board or list gives only a company name. Search comes after apply links and Wikidata, and before Clearbit. The homepage is still crawled and must name the company, and only that confirmed domain is cached.
+2. **Web mentions:** pages from the last 12 months that name the company, on other sites (not its own site, LinkedIn, Crunchbase or other directories). They go in the export (`web_mentions`) and are never given to the outreach AI. Turn off with `CI_SEARCH_MENTIONS=false`.
+
+Rules:
+- **Only company names are searched**, never a person's name, an email address or your profile.
+- **A fixed budget:** at most `CI_SEARCH_MAX_PER_RUN` searches per run (default 50), so a run can't use up your credits. The run log says how many were used.
+- **Keys stay private:** each key is sent only to its own provider and is never logged or saved. Keep them in `.env`, which git ignores.
+
+```dotenv
+EXA_API_KEY=your-key            # or TAVILY_API_KEY / BRAVE_SEARCH_API_KEY / SERPER_API_KEY
+CI_SEARCH_PROVIDER=auto         # auto | exa | tavily | brave | serper | off
+CI_SEARCH_MAX_PER_RUN=50
+CI_SEARCH_MENTIONS=true
+```
 
 ## ✉️ AI outreach to founders & companies (`--outreach`)
 Drafts emails to the companies you've researched: **one personalised email per company, never repeated**, written by your AI chain from the company's products, vision, recent updates and founders **and** your profile (role, experience, skills, `YOUR_PROJECTS`).
