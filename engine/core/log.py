@@ -132,7 +132,7 @@ def setup_logging(platform: str, profile: str | None = None, to_file: bool = Tru
     if not to_file or _setting("LOG_TO_FILE", "true").lower() in ("0", "false", "no", "off"):
         return None
 
-    from engine.core.config import data_path
+    from engine.core.paths import data_path
     folder = _setting("LOG_DIR", "") or data_path("logs")
     safe = "".join(c if c.isalnum() or c in "-_" else "-" for c in f"{platform}_{profile or 'default'}")
     path = os.path.join(folder, f"{datetime.now():%Y-%m-%d_%H%M%S}_{safe}.log")

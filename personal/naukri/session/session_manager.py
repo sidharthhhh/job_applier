@@ -9,7 +9,7 @@ import json
 from pathlib import Path
 from playwright.sync_api import sync_playwright, Playwright, Browser, BrowserContext, Page
 
-from engine.core.config import data_path
+from engine.core.paths import data_path
 
 from engine.core.log import get_logger
 

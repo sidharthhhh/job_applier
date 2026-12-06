@@ -35,7 +35,7 @@ if hasattr(sys.stdout, "reconfigure"):
 if hasattr(sys.stderr, "reconfigure"):
     sys.stderr.reconfigure(encoding="utf-8", errors="replace")
 
-from engine.core.config import data_path
+from engine.core.paths import data_path
 from engine.research.config import CompanyIntelConfig as Config  # noqa: E402
 from engine.research.database import CompanyIntelDB  # noqa: E402
 from engine.research.polite_client import PoliteClient  # noqa: E402

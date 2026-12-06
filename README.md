@@ -122,7 +122,8 @@ A multi-platform job search automation suite. It finds jobs that fit your profil
 ├── main.py                     # `python main.py ...` = `job-applier ...` (3-line shim)
 ├── engine/                     # Shared product code (never imports personal/)
 │   ├── cli.py                  # The `job-applier` command: one parser for every platform, then routing
-│   ├── core/                   # config.py (settings: root .env < profile.env < shell), log.py (secrets masked), text.py
+│   ├── core/                   # config.py (Config: root .env < profile.env < shell), assembled from settings/
+│   │                           # (candidate, targeting, ai); paths.py (data folder), log.py (secrets masked)
 │   ├── ai/                     # router (provider chain), providers/ (bedrock, gemini, claude, openai_api, grok,
 │   │                           # ollama, assisted + clipboard), email_writer + email_templates + spam_check,
 │   │                           # guardrails, form_answers (application questions), relevance filters
@@ -136,7 +137,7 @@ A multi-platform job search automation suite. It finds jobs that fit your profil
 │   └── naukri/                 # Scraper, auto-apply + screening-form solver, sessions
 ├── scripts/                    # linkedin_login.py, naukri_login.py, wellfound_login.py (save a login session)
 │   └── debug/                  # One-off Wellfound debugging tools
-├── tests/                      # 748 hermetic tests (MongoDB-backed ones use a throwaway DB)
+├── tests/                      # 758 hermetic tests (MongoDB-backed ones use a throwaway DB)
 │
 ├── requirements.txt            # Pinned runtime deps (Playwright version = Docker base image)
 ├── requirements-dev.txt        # pytest, ruff

@@ -23,7 +23,7 @@ from pathlib import Path
 
 from engine.ai import clipboard
 from engine.ai.guardrails import output_problems
-from engine.core.config import data_path
+from engine.core.paths import data_path
 
 from engine.core.log import get_logger
 

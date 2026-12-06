@@ -25,7 +25,7 @@ if hasattr(sys.stdout, "reconfigure"):
 if hasattr(sys.stderr, "reconfigure"):
     sys.stderr.reconfigure(encoding="utf-8", errors="replace")
 
-from engine.core.config import data_path
+from engine.core.paths import data_path
 from engine.discovery.config import RemoteRadarConfig as Config
 from engine.discovery.database.mongo_handler import RemoteRadarMongoHandler
 from engine.discovery.scraper.feed_fetcher import fetch_all_remote_feeds, FETCHERS

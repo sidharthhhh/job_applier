@@ -11,7 +11,7 @@ import re
 import json
 from pathlib import Path
 
-from engine.core.config import data_path
+from engine.core.paths import data_path
 from engine.core.log import get_logger
 
 
