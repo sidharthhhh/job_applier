@@ -4,3 +4,8 @@
 # False positive: test fixture in an old commit (AKIA + the letters A..P, not a real key). The current test builds
 # its fake keys at runtime (tests/test_guardrails.py), so only this historical commit still holds the literal.
 f6278b17fdc538beadc9682a817c2c05e6e9ebcf:tests/test_guardrails.py:aws-access-token:50
+
+# False positive: fake search-API keys in a test fixture of commit a2ef529 (made-up values, never real keys). The
+# current test builds its fake keys at runtime (tests/test_web_search.py), so only this commit still holds the literals.
+a2ef5296bd0c40d5b1ddd708facd3810391cb2a4:tests/test_web_search.py:generic-api-key:131
+a2ef5296bd0c40d5b1ddd708facd3810391cb2a4:tests/test_web_search.py:generic-api-key:144
