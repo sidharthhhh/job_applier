@@ -31,6 +31,11 @@ A multi-platform job search automation suite. It finds jobs that fit your profil
 ## 🆕 What's New
 
 **New platforms & features**
+- **Every platform follows your profile; nothing about any field is built in:**
+  - LinkedIn, Naukri, Remote Radar and Company Intel take their search terms, title filters and job keywords from the profile's own `YOUR_ROLE` titles (and `TARGET_ROLE_KEYWORDS`) unless you set them. A support specialist or data analyst profile works without copying anyone's DevOps lists.
+  - Remote Radar asks two new optional questions: `RR_BOARD_CATEGORIES` (which category of each job board to search, e.g. `remotive:devops`, `wwr:remote-customer-support-jobs`) and `RR_EXCLUDE_UNLESS` (words that keep an excluded title). See the questions in `profiles/_template/profile.env.example`.
+  - Words of your own titles are never filtered out: a support profile keeps "Customer Support" jobs, a team lead keeps "Lead" titles.
+- **All saved logins live in one folder, `session/`:** LinkedIn per profile, `session/naukri/`, `session/wellfound/`. It is created by the first login you save.
 - **Wellfound scraping follows your profile:**
   - `--profile <name>` searches only that person's role pages. Without `WELLFOUND_ROLE_SLUGS`, pages are built from the profile's own `YOUR_ROLE` and `TARGET_ROLE_KEYWORDS` titles. Nothing about any field (DevOps, support, analytics…) is built in.
   - **Answer a few questions in `profile.env`** instead of anything being hard-coded: your job titles, "any software/tech job?" (`WF_ANY_TECH_JOB`), co-founder posts, equity-only/unpaid, volunteer, internships and contract jobs. Unanswered questions use sensible defaults: no co-founder, equity-only, volunteer or intern posts, and contract jobs allowed.
@@ -49,20 +54,20 @@ A multi-platform job search automation suite. It finds jobs that fit your profil
   - **Everything else** goes to the AI in one request per form, limited to the options offered.
   - **No more blanket answers:** no "Yes" in text boxes, no ticking every skill, and a yes/no question that can't be decided truthfully is left unanswered instead of guessed.
 - **Naukri automator** (`--naukri`): native 1-click apply that answers screening chatbots and forms from your profile (CTC, notice period, experience per skill, location…), detects Naukri's real daily-limit notice, and keeps one saved login per profile.
-- **Remote Radar** (`--remote-radar`): DevOps/Cloud/SRE jobs from 8 public job boards, keeping only roles open worldwide or to India. Supports `--sources`, `--title`, `--open` and `--k8s`, and writes a separate CSV per run type.
+- **Remote Radar** (`--remote-radar`): worldwide remote/contract jobs in your field from 8 public job boards, keeping only roles open worldwide or to India. Supports `--sources`, `--title`, `--open` and `--k8s`, and writes a separate CSV per run type.
 - **Company Intel** (`--company-intel`): researches companies from YC, Wellfound and the job boards (merged per company) or from your own list, collecting founders with LinkedIn/X/GitHub, public emails, socials, funding mentions, open jobs, plus **company & product information** and **AI outreach** (one personalised email per company to a founder or company inbox, never repeated, 30 s+ gaps): products and features, pricing, open-source projects, and an AI summary of what they build and how you fit.
 - **Kubernetes mode** (`--k8s`) for LinkedIn, Naukri and Remote Radar, with an "immediate joiner" line added to emails only in this mode.
 - **No API key? Assisted mode:** use your ChatGPT / Claude / Gemini account by copy-paste (`--ai assisted`), with one paste for up to 10 outreach emails (`--assisted-batch`). See [No API key? Start here](#-no-api-key-start-here).
 - **Claude & ChatGPT** join Bedrock, Gemini, Grok and Ollama. Switch each provider on or off with `ENABLE_<NAME>`, or pick them per run with `--ai claude,openai`. See [AI Provider Setup](#-ai-provider--fallback-setup).
 - **Multiple tracks per person:** e.g. `sidharth` (DevOps) and `sidharth_fullstack` (backend/Node.js/system design) sharing one history.
-- **Docker + CI/CD:** non-root Playwright image with Xvfb, a Compose stack with authenticated MongoDB, and GitHub Actions for lint, 748 tests, gitleaks, Trivy, a signed GHCR release, and Dependabot.
+- **Docker + CI/CD:** non-root Playwright image with Xvfb, a Compose stack with authenticated MongoDB, and GitHub Actions for lint, type checks, 771 tests, gitleaks, Trivy, a signed GHCR release, and Dependabot.
 - **AI guardrails everywhere:** untrusted job/company text can't steer the AI, and unsafe AI output (secrets, placeholders, injected text, stray contact details) never reaches an email or an application form. See [Security](#-security--best-practices).
 - **MIT `LICENSE`** with ownership details.
 
 **Fixes that change behaviour**
 - **No repeat emails, ever.** Previously Wellfound never marked leads as sent, and platforms didn't share their send history, so recruiters could be emailed again. Now one guard in the mailer checks every platform and profile, plus a global ledger. Stale "pending" leads were repaired. `EMAIL_RECONTACT_DAYS` re-enables follow-ups if you want them.
 - **Wellfound applies only to your roles.** The old filter matched any keyword anywhere in the description and accepted ~42% of all jobs, including Sales, Support and Director posts. Now the job **title** decides (`WF_TITLE_KEYWORDS`), with seniority and non-engineering titles excluded, and scraping saves only matching jobs.
-- **Remote Radar targets DevOps/Cloud**, not AI/ML: per-board DevOps filters plus title checks, and country locks written in the title are respected.
+- **Remote Radar keeps only your titles:** a job's title must be one of yours, and country locks written in the title are respected. The built-in DevOps lists are gone: if you relied on them, put your lists in your profile (`RR_TITLE_KEYWORDS`, `RR_EXCLUDE_TITLE_KEYWORDS`, `RR_BOARD_CATEGORIES`; the DevOps example is in `.env.example`).
 - **Naukri finds more jobs.** The cap now applies per keyword; it used to be one shared budget across all keywords.
 - **Wellfound emails use the selected profile's** sender, name and pitch (they used to always use the default `.env`).
 - **Playwright version has one source of truth** (`requirements.txt`); CI builds on the matching browser image.
@@ -112,7 +117,7 @@ A multi-platform job search automation suite. It finds jobs that fit your profil
 - **Native auto-apply with status tracking:** `applied`, `external_ats`, `ineligible`, `not_available`, `already_applied`, `failed` (retry with `--retry-failed`). Naukri detects its real daily-limit notice and stops cleanly.
 - **Deliverability:** RFC-compliant multipart emails, spam-word checks, DNS MX verification and human-like send delays. The duplicate guard is enforced inside the mailer and refuses to send if the send history can't be checked.
 - **Company Intel:** builds research profiles from open, official sources only. Emails are only those companies publish; nothing is guessed.
-- **Production-ready:** pinned dependencies, 748 tests, a multi-stage non-root Docker image with Xvfb, a Compose stack with authenticated MongoDB, and SHA-pinned GitHub Actions with gitleaks, Trivy, SBOM, provenance and cosign signing.
+- **Production-ready:** pinned dependencies, 771 tests, ruff + mypy, a multi-stage non-root Docker image with Xvfb, a Compose stack with authenticated MongoDB, and SHA-pinned GitHub Actions with gitleaks, Trivy, SBOM, provenance and cosign signing.
 
 ---
 
@@ -147,13 +152,14 @@ A multi-platform job search automation suite. It finds jobs that fit your profil
 ├── .github/dependabot.yml
 │
 │   Your data (gitignored; in this folder or in JOB_APPLIER_HOME):
+├── .env                        # You create it: copy of .env.example
 ├── profiles/
 │   ├── _template/profile.env.example   # Copy to profiles/<name>/profile.env (the template is tracked)
-│   └── <name>/profile.env              # Your profiles
-├── session/                    # Saved logins: LinkedIn (one folder per profile), naukri/, wellfound/
-├── assets/                     # Resumes
-├── exports/                    # CSV/JSON outputs
-└── logs/                       # One log file per run, secrets masked
+│   └── <name>/profile.env              # You create these: one per person / job track
+├── assets/                     # You add your resume here (the folder itself is in the repo)
+├── session/                    # Created by the first saved login: LinkedIn (per profile), naukri/, wellfound/
+├── exports/                    # Created by the first run that exports (CSV/JSON)
+└── logs/                       # Created by the first run: one log file per run, secrets masked
 ```
 
 ---
@@ -161,13 +167,15 @@ A multi-platform job search automation suite. It finds jobs that fit your profil
 ## 🛠️ Prerequisites
 
 1. **Python 3.12+**
-2. **MongoDB:** local at `mongodb://localhost:27017` (e.g. `docker run -d --name mongodb -p 27017:27017 mongo:9.0`), MongoDB Atlas, or the bundled `compose.yaml`.
+2. **MongoDB:** local at `mongodb://localhost:27017` (e.g. `docker run -d --name mongodb -p 27017:27017 mongo:9.0`), MongoDB Atlas, or the bundled `compose.yaml`. Databases and collections are created automatically.
 3. **Playwright Chromium:** `python -m playwright install chromium`. Rerun it whenever the Playwright version in `requirements.txt` changes.
 4. **AI provider (at least one):**
    - **Google Gemini:** API key from [Google AI Studio](https://aistudio.google.com/).
    - **AWS Bedrock:** a Bedrock API key (`AWS_BEARER_TOKEN_BEDROCK`) with model access.
    - **GroqCloud / xAI:** a Groq key (`gsk_...`) or an xAI Grok key.
+   - **Claude / ChatGPT:** an Anthropic (`ANTHROPIC_API_KEY`) or OpenAI (`OPENAI_API_KEY`) key, switched on with `ENABLE_CLAUDE` / `ENABLE_OPENAI`.
    - **Ollama:** a local instance, e.g. `ollama run gemma3:27b`.
+   - **No key at all:** assisted mode uses your ChatGPT / Claude / Gemini account by copy-paste (see [No API key? Start here](#-no-api-key-start-here)).
 5. **Gmail SMTP App Password:** a 16-character App Password from [Google App Passwords](https://myaccount.google.com/apppasswords).
 6. *(Optional)* **Docker** for the containerised setup.
 
@@ -197,8 +205,13 @@ python -m playwright install chromium
 copy .env.example .env                                     # shared settings: AI keys, MongoDB, defaults
 mkdir profiles\myname
 copy profiles\_template\profile.env.example profiles\myname\profile.env   # your identity, roles, SMTP, screening answers
+copy C:\path\to\your_resume.pdf assets\resume.pdf          # RESUME_PATH=assets/resume.pdf (each profile can name its own file)
 ```
 Run every command with `--profile myname`. If you leave out `--profile`, the root `.env` is used as the default profile.
+
+In your profile, set at least `YOUR_NAME`, `YOUR_ROLE` (your job titles, e.g. `Data Analyst | Support Specialist`), `SMTP_EMAIL` and `SMTP_PASSWORD`. Search terms and filters for every platform are derived from `YOUR_ROLE`. Naukri auto-apply also needs the screening answers (see [Candidate Profile Setup](#-candidate-profile-setup)); everything else in the template is optional.
+
+**No other folders to create.** `session/` (saved logins), `logs/` and `exports/` are created automatically the first time a login is saved or a run writes output, and MongoDB creates its databases on first use.
 
 ### 3. First run (safe)
 
@@ -402,7 +415,7 @@ Settings (`.env` or `profile.env`): `ENABLE_ASSISTED`, `ASSISTED_SITE=chatgpt|cl
 
 ## 🔑 One-Time Login Session Setup
 
-Saved session cookies allow the automator to run completely headlessly without re-prompting for logins or 2FA.
+Saved session cookies allow the automator to run completely headlessly without re-prompting for logins or 2FA. Every login is saved under `session/` (created by the first login you save), one set per profile. To log a profile out, delete its files there; run the login script again to save a fresh login.
 
 ### LinkedIn Session
 ```powershell
@@ -412,6 +425,7 @@ python scripts/linkedin_login.py
 # For a specific profile:
 python scripts/linkedin_login.py --profile devops
 ```
+*Saved to `session/cookies.json` (default profile) or `session/<profile>/`, together with that profile's browser data (`chrome_profile/`).*
 
 ### Wellfound Session
 ```powershell
@@ -430,7 +444,7 @@ python scripts/naukri_login.py --profile devops    # specific profile
 ```
 *A visible Chrome opens on the Naukri login page. Log in (OTP if asked); cookies are saved automatically to `session/naukri/naukri_cookies_<profile>.json`.*
 
-Remote Radar needs no login (public job APIs).
+Remote Radar and Company Intel need no login (public job APIs and websites).
 
 ---
 
@@ -448,7 +462,7 @@ source .venv/bin/activate           # Linux / macOS
 
 # 2. Make sure MongoDB is running (otherwise you get "ServerSelectionTimeoutError ... localhost:27017")
 docker start mongodb                                    # existing container
-docker run -d --name mongodb -p 27017:27017 mongo:latest # first time only
+docker run -d --name mongodb -p 27017:27017 mongo:9.0   # first time only
 docker update --restart unless-stopped mongodb          # optional: auto-start with Docker
 
 # 3. See every available flag
