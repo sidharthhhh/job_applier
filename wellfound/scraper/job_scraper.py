@@ -16,6 +16,9 @@ import json
 import time
 import random
 import re
+from collections import Counter
+from typing import Callable
+
 from playwright.sync_api import Page
 
 WELLFOUND_BASE = "https://wellfound.com"
@@ -160,18 +163,36 @@ def _parse_apollo_state(page: Page) -> list[dict]:
 
 # ─── Paginated Role Scraper ───────────────────────────────────────
 
+def _fill_experience(job: dict) -> None:
+    """Parse experience from the description when Wellfound didn't give it (the profile filter needs it)."""
+    if job.get("min_exp", 0) == 0 and job.get("max_exp", 99) == 99 and job.get("description"):
+        job["min_exp"], job["max_exp"] = _parse_experience(job["description"])
+
+
+def _new_stats() -> dict:
+    return {"pages": 0, "listings": 0, "kept": 0, "skipped": Counter()}
+
+
 def _scrape_role_pages(
     page: Page,
     slug: str,
     max_pages: int = 3,
     location_slug: str = "",
+    keep: Callable[[dict], tuple[bool, str]] | None = None,
+    seen_ids: set | None = None,
+    stats: dict | None = None,
 ) -> list[dict]:
     """
     Scrape multiple pages of a role listing.
     Supports global worldwide feed (/role/r/<slug>) as well as remote-specific feed (/role/l/remote/<slug>).
+
+    keep(job) -> (ok, reason): the profile's broad role check, applied WHILE scraping. A Wellfound page also
+    lists the startups' other openings (sales, design…): those are dropped here. Every page is still read:
+    saving a few extra jobs is fine, missing one of yours is not.
     """
     all_jobs: list[dict] = []
-    seen_ids: set        = set()
+    seen_ids = set() if seen_ids is None else seen_ids
+    stats = _new_stats() if stats is None else stats
 
     loc = (location_slug or "").strip().lower()
 
@@ -202,11 +223,29 @@ def _scrape_role_pages(
                 jobs = _parse_apollo_state(page)
                 new  = [j for j in jobs if j["job_id"] not in seen_ids]
                 seen_ids.update(j["job_id"] for j in new)
-                all_jobs.extend(new)
-                print(f"[WF Scraper]   → {len(new)} jobs on page {pg} ({len(all_jobs)} total)")
+                stats["pages"] += 1
+                stats["listings"] += len(new)
+                kept = []
+                for j in new:
+                    j["role_slug"] = slug
+                    _fill_experience(j)
+                    ok, reason = keep(j) if keep else (True, "")
+                    if ok:
+                        kept.append(j)
+                    else:
+                        stats["skipped"][reason] += 1
+                stats["kept"] += len(kept)
+                all_jobs.extend(kept)
+                if keep:
+                    print(f"[WF Scraper]   → {len(new)} listings on page {pg}, "
+                          f"{len(kept)} match your profile ({len(all_jobs)} kept)")
+                else:
+                    print(f"[WF Scraper]   → {len(new)} jobs on page {pg} ({len(all_jobs)} total)")
 
-                if not new:
-                    break   # no more pages for this URL prefix
+                # An empty page = no more pages. A page of jobs already seen (on another role page or the
+                # worldwide feed) is NOT the end: later pages can still hold new ones, so keep going.
+                if not jobs:
+                    break
 
             except Exception as e:
                 print(f"[WF Scraper]   Page {pg} error: {e}")
@@ -224,37 +263,38 @@ def scrape_wellfound_jobs(
     role_slugs: list[str],
     location_slug: str = "worldwide",
     max_per_role: int = 60,      # jobs per role (3 pages × 20)
+    keep: Callable[[dict], tuple[bool, str]] | None = None,
+    stats: dict | None = None,
 ) -> list[dict]:
     """
     Scrape Wellfound jobs for all given role slugs.
     Returns deduplicated list of job dicts with full descriptions.
+
+    keep: the profile filter (see _scrape_role_pages); None keeps every listing (--all-roles).
+    stats: optional dict filled with pages / listings / kept / skipped-reason counts.
     """
     all_jobs: list[dict] = []
     seen_ids: set        = set()
+    stats = _new_stats() if stats is None else stats
+    for k, v in _new_stats().items():
+        stats.setdefault(k, v)
 
     for slug in role_slugs:
         print(f"\n[WF Scraper] Scraping role: '{slug}' | Location: '{location_slug or 'worldwide'}'")
 
-        # Scrape up to 3 pages per role
+        # Scrape up to 3 pages per role (deduplicated across roles through the shared seen_ids)
         max_pages = max(1, min(3, max_per_role // 20))
-        jobs      = _scrape_role_pages(page, slug, max_pages=max_pages, location_slug=location_slug)
+        jobs      = _scrape_role_pages(page, slug, max_pages=max_pages, location_slug=location_slug,
+                                       keep=keep, seen_ids=seen_ids, stats=stats)
+        all_jobs.extend(jobs)
 
-        # Deduplicate globally
-        new_count = 0
-        for j in jobs:
-            jid = j.get("job_id", "")
-            if jid and jid not in seen_ids:
-                seen_ids.add(jid)
-                j["role_slug"] = slug
-                # Parse exp from description if API didn't return it
-                if j["min_exp"] == 0 and j["max_exp"] == 99 and j.get("description"):
-                    j["min_exp"], j["max_exp"] = _parse_experience(j["description"])
-                all_jobs.append(j)
-                new_count += 1
-
-        status = "📌" if new_count else "⚠️ "
-        print(f"[WF Scraper] {status} {new_count} unique jobs added from '{slug}'")
+        status = "📌" if jobs else "⚠️ "
+        print(f"[WF Scraper] {status} {len(jobs)} {'matching' if keep else 'unique'} jobs added from '{slug}'")
         time.sleep(random.uniform(2, 3))
 
-    print(f"\n[WF Scraper] Total: {len(all_jobs)} jobs across {len(role_slugs)} roles")
+    if keep:
+        print(f"\n[WF Scraper] Total: {len(all_jobs)} jobs for your profile, from {stats['listings']} listings "
+              f"on {stats['pages']} pages across {len(role_slugs)} roles")
+    else:
+        print(f"\n[WF Scraper] Total: {len(all_jobs)} jobs across {len(role_slugs)} roles")
     return all_jobs

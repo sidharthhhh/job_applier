@@ -33,13 +33,19 @@ class WellfoundMongoHandler:
         self.sent.create_index([("email", ASCENDING), ("sent_at", ASCENDING)])
 
     # ── Jobs ─────────────────────────────────────────────────────
-    def save_job(self, job: dict) -> bool:
-        """Save scraped job. Returns True if new, False if duplicate."""
+    def save_job(self, job: dict, profile: str | None = None) -> bool:
+        """Save scraped job. Returns True if new, False if duplicate.
+        profile: tags the job with the profile it was scraped for ("scraped_for"), so profiles that share a
+        database (e.g. sidharth + sidharth_fullstack) can tell whose search found it."""
         try:
             doc = {**job, "scraped_at": datetime.utcnow()}
+            if profile:
+                doc["scraped_for"] = [profile]
             self.jobs.insert_one(doc)
             return True
         except DuplicateKeyError:
+            if profile and job.get("job_id"):
+                self.jobs.update_one({"job_id": job["job_id"]}, {"$addToSet": {"scraped_for": profile}})
             return False
         except Exception as e:
             print(f"[WF MongoDB] save_job error: {e}")

@@ -82,6 +82,65 @@ def test_wellfound_devops_profile_without_slugs_never_gets_root_slugs(new_person
         W.load_profile("ops2")
         assert "root-person-only-slug" not in W.ROLE_SLUGS
         assert "devops-engineer" in W.ROLE_SLUGS
+        # only pages from the person's own search, never the broad backend / AI / data pages
+        for other in ("backend-engineer", "data-engineer", "machine-learning-engineer", "full-stack-engineer"):
+            assert other not in W.ROLE_SLUGS
+    finally:
+        for k, v in saved.items():
+            setattr(W, k, v)
+
+
+PROFILES = {
+    # own titles (YOUR_ROLE) first, then job titles from TARGET_ROLE_KEYWORDS; skills are not pages
+    "k8s3": ("Kubernetes Engineer | Platform Engineer", "TARGET_ROLE_KEYWORDS=kubernetes,site reliability engineer,terraform",
+             ["kubernetes-engineer", "platform-engineer", "site-reliability-engineer"]),
+    "sec3": ("Cloud Security Engineer", "", ["cloud-security-engineer"]),
+    "cs3": ("Customer Success Manager | Remote", "TARGET_ROLE_KEYWORDS=account manager,customer support,excel,sql",
+            ["customer-success-manager", "account-manager"]),
+    "own3": ("Data Analyst", "WELLFOUND_ROLE_SLUGS=business-analyst,data-analyst", ["business-analyst", "data-analyst"]),
+    "cap3": ("Data Analyst | Business Analyst | Product Analyst", "WF_MAX_ROLE_PAGES=2", ["data-analyst", "business-analyst"]),
+}
+
+
+@pytest.mark.parametrize("name", list(PROFILES))
+def test_wellfound_role_pages_come_from_the_profiles_own_search(new_person, name):
+    from wellfound.config import WellfoundConfig as W
+    from wellfound.role_filter import searched_roles
+
+    role, extra, pages = PROFILES[name]
+    (Path(config_mod.PROFILES_DIR) / name).mkdir()
+    (Path(config_mod.PROFILES_DIR) / name / "profile.env").write_text(f"YOUR_NAME=C\nYOUR_ROLE={role}\n{extra}\n",
+                                                                      encoding="utf-8")
+    saved = {k: v for k, v in vars(W).items() if k.isupper() or k == "PROFILE_NAME"}
+    try:
+        W.ROLE_SLUGS = ["devops-engineer"]                     # left over from the previous person
+        W.load_profile(name)
+        assert W.ROLE_SLUGS == pages
+        roles = searched_roles(W.search_terms())
+        assert roles and roles <= {"engineer", "manager", "analyst"}
+        assert ("engineer" in roles) == (name in ("k8s3", "sec3"))     # nobody gets a role they don't search for
+    finally:
+        for k, v in saved.items():
+            setattr(W, k, v)
+
+
+def test_wellfound_answers_come_from_the_profile_only(new_person):
+    from wellfound.config import WellfoundConfig as W
+
+    prof = Path(config_mod.PROFILES_DIR) / "dev4"
+    prof.mkdir()
+    (prof / "profile.env").write_text("YOUR_NAME=D\nYOUR_ROLE=Software Developer\nWF_ANY_TECH_JOB=Yes\n"
+                                      "WF_INTERNSHIPS=y\nWF_CONTRACT_JOBS=no\nWF_TECH_EXCEPT=support, qa\n",
+                                      encoding="utf-8")
+    saved = {k: v for k, v in vars(W).items() if k.isupper() or k == "PROFILE_NAME"}
+    try:
+        W.COFOUNDER_JOBS = W.EQUITY_ONLY_JOBS = W.VOLUNTEER_JOBS = True     # the previous person's answers
+        W.load_profile("dev4")
+        assert W.ANY_TECH_JOB and W.INTERNSHIPS and not W.CONTRACT_JOBS
+        assert W.TECH_EXCEPT == ["support", "qa"]
+        assert not W.COFOUNDER_JOBS and not W.EQUITY_ONLY_JOBS and not W.VOLUNTEER_JOBS    # unanswered → default
+        assert W.allow() == {"cofounder": False, "equity_only": False, "volunteer": False, "internship": True,
+                             "contract": False}
     finally:
         for k, v in saved.items():
             setattr(W, k, v)

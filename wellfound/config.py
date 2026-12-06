@@ -5,6 +5,7 @@ Reads from the shared .env at the project root.
 """
 
 import os
+import re
 from pathlib import Path
 from dotenv import dotenv_values
 
@@ -20,6 +21,12 @@ def _getenv(key: str, default: str = "") -> str:
         return os.environ[key]
     val = _FILE_ENV.get(key)
     return default if val is None else val
+
+
+def _yes(value: str | None, default: bool) -> bool:
+    """A yes/no answer to a profile question; left empty → the default."""
+    value = (value or "").strip().lower()
+    return default if not value else value in ("true", "1", "yes", "y", "on")
 
 
 def _bool(key: str, default: bool = True) -> bool:
@@ -42,38 +49,36 @@ class WellfoundConfig:
     PASSWORD = _getenv("WELLFOUND_PASSWORD", "")
 
     # ── Job Search Settings ──────────────────────────────────────
-    # Role slugs from wellfound.com/role/<slug>
-    DEFAULT_ROLE_SLUGS = (
-        "devops-engineer,site-reliability-engineer,cloud-engineer,"
-        "infrastructure-engineer,platform-engineer,devsecops-engineer,"
-        "systems-engineer,release-engineer,cloud-architect,"
-        "software-engineer,backend-engineer,full-stack-engineer,"
-        "python-developer,golang-developer,distributed-systems-engineer,"
-        "api-engineer,ai-engineer,generative-ai-engineer,"
-        "ai-infrastructure-engineer,mlops-engineer,llm-engineer,"
-        "machine-learning-engineer,applied-ai-engineer,data-engineer"
-    )
-    ROLE_SLUGS: list[str] = _list("WELLFOUND_ROLE_SLUGS", DEFAULT_ROLE_SLUGS)
+    # Everything here comes from the person's own settings: nothing about any field (DevOps or other) is built in.
+    # Role pages from wellfound.com/role/<slug>. Empty → built from the person's search (see role_pages_from_search).
+    ROLE_SLUGS: list[str] = _list("WELLFOUND_ROLE_SLUGS", "")
+    # Most role pages built from a search (each page costs a few minutes of scraping)
+    MAX_ROLE_PAGES: int = _int("WF_MAX_ROLE_PAGES", 12)
     # Location slug: "worldwide", "remote", or specific country/city e.g. "india"
     LOCATION_SLUG: str = _getenv("WELLFOUND_LOCATION", "worldwide")
 
     # ── Filters ──────────────────────────────────────────────────
     MAX_TARGET_EXPERIENCE: float = float(_getenv("MAX_TARGET_EXPERIENCE", "3"))
-    TARGET_ROLE_KEYWORDS: list[str] = _list(
-        "TARGET_ROLE_KEYWORDS",
-        "devops,sre,site reliability,cloud engineer,platform engineer,"
-        "infrastructure engineer,devsecops,kubernetes,docker,terraform,"
-        "ansible,ci/cd,prometheus,grafana,aws,gcp,azure,linux,bash,"
-        "software engineer,backend engineer,full stack,python developer,"
-        "golang,microservices,fastapi,rest api,redis,postgresql,"
-        "generative ai,genai,llm,ai engineer,ai infrastructure,"
-        "mlops,llmops,machine learning,langchain,rag,vector database"
-    )
+    # The person's search (filled from the root Config loaded for them: TARGET_ROLE_KEYWORDS + YOUR_ROLE titles)
+    TARGET_ROLE_KEYWORDS: list[str] = _list("TARGET_ROLE_KEYWORDS", "")
+    ROLE_PHRASES: list[str] = []
 
     # Job TITLE must contain one of these (whole words). Empty → derived from ROLE_SLUGS.
     TITLE_KEYWORDS: list[str] = _list("WF_TITLE_KEYWORDS", "")
-    # Titles containing these are never applied to (added to the built-in seniority / non-engineering list)
+    # Titles containing these are never applied to (on top of seniority words when you target <= 3 years)
     EXCLUDE_TITLE_KEYWORDS: list[str] = _list("WF_EXCLUDE_TITLE_KEYWORDS", "") or _list("EXCLUDE_TITLE_KEYWORDS", "")
+
+    # ── Your answers (the questions in profile.env) ─────────────
+    # Also apply to any software/tech job (engineer, developer, programmer, architect, SRE, DevOps titles)?
+    ANY_TECH_JOB: bool = _yes(_getenv("WF_ANY_TECH_JOB"), False)
+    # More title words that don't count as tech for ANY_TECH_JOB (added to role_filter.DEFAULT_TECH_EXCEPT)
+    TECH_EXCEPT: list[str] = _list("WF_TECH_EXCEPT", "")
+    # Kinds of post: yes = apply to them too. Defaults: role_filter.POST_KINDS
+    COFOUNDER_JOBS: bool = _yes(_getenv("WF_COFOUNDER_JOBS"), False)
+    EQUITY_ONLY_JOBS: bool = _yes(_getenv("WF_EQUITY_ONLY_JOBS"), False)
+    VOLUNTEER_JOBS: bool = _yes(_getenv("WF_VOLUNTEER_JOBS"), False)
+    INTERNSHIPS: bool = _yes(_getenv("WF_INTERNSHIPS"), False)
+    CONTRACT_JOBS: bool = _yes(_getenv("WF_CONTRACT_JOBS"), True)
 
     # ── Pipeline Mode ────────────────────────────────────────────
     # true  = Full: scrape → filter → auto-apply + email → send
@@ -175,18 +180,26 @@ class WellfoundConfig:
         cls.EMAIL = ps("WELLFOUND_EMAIL")
         cls.PASSWORD = ps("WELLFOUND_PASSWORD")
         cls.LOCATION_SLUG = ps("WELLFOUND_LOCATION", "worldwide")
-        slugs = ps("WELLFOUND_ROLE_SLUGS")
-        if slugs:
-            cls.ROLE_SLUGS = [x.strip() for x in slugs.split(",") if x.strip()]
-        elif not _Base.is_devops_track() and _Base.role_phrases():
-            # no slugs configured → Wellfound role pages from the profile's own titles ("data analyst" → data-analyst)
-            cls.ROLE_SLUGS = [ph.replace(" ", "-") for ph in _Base.role_phrases()]
-        else:
-            # built-in list — never the default person's root .env slugs
-            cls.ROLE_SLUGS = [x.strip() for x in cls.DEFAULT_ROLE_SLUGS.split(",") if x.strip()]
+        cls.ROLE_PHRASES = list(_Base.role_phrases())
+        try:
+            cls.MAX_ROLE_PAGES = int(ps("WF_MAX_ROLE_PAGES", "12"))
+        except ValueError:
+            cls.MAX_ROLE_PAGES = 12
+        # Role pages: the profile's WELLFOUND_ROLE_SLUGS, else built from ITS OWN search. Never the default
+        # person's root .env pages and never a built-in list.
+        own_slugs = [x.strip() for x in ps("WELLFOUND_ROLE_SLUGS").split(",") if x.strip()]
+        cls.ROLE_SLUGS = own_slugs or cls.role_pages_from_search()
         cls.TITLE_KEYWORDS = [x.strip() for x in ps("WF_TITLE_KEYWORDS").split(",") if x.strip()]
         cls.EXCLUDE_TITLE_KEYWORDS = [x.strip() for x in
                                       (ps("WF_EXCLUDE_TITLE_KEYWORDS") or ps("EXCLUDE_TITLE_KEYWORDS")).split(",") if x.strip()]
+        # The profile's own answers (never the default person's); unanswered → the defaults
+        cls.ANY_TECH_JOB = _yes(ps("WF_ANY_TECH_JOB"), False)
+        cls.TECH_EXCEPT = [x.strip() for x in ps("WF_TECH_EXCEPT").split(",") if x.strip()]
+        cls.COFOUNDER_JOBS = _yes(ps("WF_COFOUNDER_JOBS"), False)
+        cls.EQUITY_ONLY_JOBS = _yes(ps("WF_EQUITY_ONLY_JOBS"), False)
+        cls.VOLUNTEER_JOBS = _yes(ps("WF_VOLUNTEER_JOBS"), False)
+        cls.INTERNSHIPS = _yes(ps("WF_INTERNSHIPS"), False)
+        cls.CONTRACT_JOBS = _yes(ps("WF_CONTRACT_JOBS"), True)
         if vals.get("WF_JOBS_COLLECTION"):
             cls.WF_JOBS_COLLECTION = str(vals["WF_JOBS_COLLECTION"]).strip()
         if vals.get("WF_APPLIED_COLLECTION"):
@@ -216,6 +229,48 @@ class WellfoundConfig:
         print(f"[Config] 🗄️ Database: {cls.MONGO_DB} | Resume: {cls.RESUME_PATH}")
 
     @classmethod
+    def role_pages_from_search(cls) -> list[str]:
+        """
+        Wellfound role pages built from the person's own search: their YOUR_ROLE titles, then the job titles
+        in TARGET_ROLE_KEYWORDS ("site reliability engineer", "customer success manager"). Skills and single
+        words ("kubernetes", "excel") are not titles and are skipped. Nothing built in.
+        """
+        from wellfound.role_filter import ends_with_role
+        titles = list(cls.ROLE_PHRASES) + [k for k in cls.TARGET_ROLE_KEYWORDS if ends_with_role(k)]
+        slugs = [re.sub(r"[^a-z0-9]+", "-", title.lower()).strip("-") for title in titles]
+        return list(dict.fromkeys(s for s in slugs if s))[:max(1, cls.MAX_ROLE_PAGES)]
+
+    @classmethod
+    def use_default_search(cls, base) -> None:
+        """No --profile: the default person's search from the root .env (base = the root Config, loaded)."""
+        cls.TARGET_ROLE_KEYWORDS = list(base.TARGET_ROLE_KEYWORDS)
+        cls.ROLE_PHRASES = list(base.role_phrases())
+        if not cls.ROLE_SLUGS:
+            cls.ROLE_SLUGS = cls.role_pages_from_search()
+
+    @classmethod
+    def allow(cls) -> dict[str, bool]:
+        """Your yes/no answers per kind of post (role_filter.POST_KINDS)."""
+        return {"cofounder": cls.COFOUNDER_JOBS, "equity_only": cls.EQUITY_ONLY_JOBS,
+                "volunteer": cls.VOLUNTEER_JOBS, "internship": cls.INTERNSHIPS, "contract": cls.CONTRACT_JOBS}
+
+    @classmethod
+    def answers_line(cls) -> str:
+        """'any tech job: no · co-founder: no · equity-only: no · volunteer: no · internships: no · contract: yes'"""
+        yn = {True: "yes", False: "no"}
+        a = cls.allow()
+        return (f"any tech job: {yn[cls.ANY_TECH_JOB]} · co-founder: {yn[a['cofounder']]} · "
+                f"equity-only: {yn[a['equity_only']]} · volunteer: {yn[a['volunteer']]} · "
+                f"internships: {yn[a['internship']]} · contract: {yn[a['contract']]}")
+
+    @classmethod
+    def search_terms(cls) -> list[str]:
+        """Everything this person searches for: title keywords, role pages, YOUR_ROLE titles, TARGET_ROLE_KEYWORDS."""
+        terms = (list(cls.TITLE_KEYWORDS) + [s.replace("-", " ") for s in cls.ROLE_SLUGS]
+                 + list(cls.ROLE_PHRASES) + list(cls.TARGET_ROLE_KEYWORDS))
+        return list(dict.fromkeys(x.strip() for x in terms if x and x.strip()))
+
+    @classmethod
     def display(cls, apply_only: bool = False, scrape_only: bool = False, limit: int | None = None, dry_run: bool = False):
         if scrape_only:
             mode = "🔍 SCRAPE-ONLY (Scrape Wellfound ➜ Save to MongoDB)"
@@ -235,7 +290,11 @@ class WellfoundConfig:
             print("  Dry Run Mode     : 🧪 YES (Simulate applications without submitting)")
         print(f"  Profile          : {cls.PROFILE_NAME}")
         print(f"  Candidate        : {cls.YOUR_NAME} ({cls.YOUR_ROLE})")
-        print(f"  Role Slugs       : {cls.ROLE_SLUGS[:3]}... ({len(cls.ROLE_SLUGS)} total)")
+        print(f"  Role Pages       : {cls.ROLE_SLUGS[:3]}... ({len(cls.ROLE_SLUGS)} total)")
+        from wellfound.role_filter import searched_roles
+        roles = sorted(searched_roles(cls.search_terms()))
+        print(f"  Roles You Search : {', '.join(roles) if roles else '(any — your search names no role)'}")
+        print(f"  Your Answers     : {cls.answers_line()}")
         print(f"  Location         : {cls.LOCATION_SLUG}")
         print(f"  Auto Apply       : {'✅ Yes' if cls.AUTO_APPLY else '❌ No'}")
         print(f"  Max Applies/Run  : {max_app}")

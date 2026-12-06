@@ -1,2 +1,6 @@
 # False positive: README comment naming key prefixes ("gsk_..." / "xai-..."), not a real key
 6b1c88828c9aeef9ca491f9f04cb21b7085e9dbe:README.md:generic-api-key:284
+
+# False positive: test fixture in an old commit (AKIA + the letters A..P, not a real key). The current test builds
+# its fake keys at runtime (tests/test_guardrails.py), so only this historical commit still holds the literal.
+f6278b17fdc538beadc9682a817c2c05e6e9ebcf:tests/test_guardrails.py:aws-access-token:50

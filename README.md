@@ -31,6 +31,12 @@ A multi-platform job search automation suite. It finds jobs that fit your profil
 ## 🆕 What's New
 
 **New platforms & features**
+- **Wellfound scraping follows your profile:**
+  - `--profile <name>` searches only that person's role pages. Without `WELLFOUND_ROLE_SLUGS`, pages are built from the profile's own `YOUR_ROLE` and `TARGET_ROLE_KEYWORDS` titles. Nothing about any field (DevOps, support, analytics…) is built in.
+  - **Answer a few questions in `profile.env`** instead of anything being hard-coded: your job titles, "any software/tech job?" (`WF_ANY_TECH_JOB`), co-founder posts, equity-only/unpaid, volunteer, internships and contract jobs. Unanswered questions use sensible defaults: no co-founder, equity-only, volunteer or intern posts, and contract jobs allowed.
+  - **Scrape broadly, apply strictly:** every listing that is one of your roles is saved, so extra jobs are fine. Only jobs that fit **all** your answers are applied to. Each startup's other openings (sales, design…) are never saved.
+  - **Only the roles you search for:** a title must be for a role your own search names (engineer, analyst, manager, specialist…). A DevOps engineer never gets "DevOps Recruiter", and an operations analyst never gets "Security Operations Engineer". To include a role, add it to your search.
+  - Saved jobs remember which profile's search found them (`scraped_for`). See [Only your roles are scraped and applied to](#only-your-roles-are-scraped-and-applied-to).
 - **LinkedIn runs survive a stop and never repeat a search:**
   - Posts **and** emails are saved to MongoDB after **every** search query, so stopping mid-run (Ctrl+C or closing the window) loses at most the query in progress.
   - Finished queries are remembered in MongoDB (`scrape_query_state`), so a restart skips queries searched in the last `LINKEDIN_QUERY_COOLDOWN_HOURS` (default 12) and resumes where it stopped. `--rescrape` searches everything again, and `--status` shows the progress.
@@ -267,7 +273,7 @@ Every Naukri screening answer (CTC, notice days, experience per skill, contacts,
 |---|---|
 | **The root `.env` belongs to the default person only** | A named profile never inherits identity, contact details, SMTP/Naukri/Wellfound logins, or search keywords from the root `.env`. If your profile leaves `YOUR_MOBILE` out, it stays empty; it never becomes someone else's number. Shared infrastructure (MongoDB URI, AI keys) still comes from the root. |
 | **Own database by default** | Without `MONGO_DB`, a profile uses `job_applier_<profile>`, so its send history, applications and outreach are its own. Only point profiles of the **same person** at one database. |
-| **Defaults follow your role** | If a profile doesn't set `NAUKRI_KEYWORDS`, `RR_*`, `CI_*` or `WELLFOUND_ROLE_SLUGS`, they're derived from its own `YOUR_ROLE` and `TARGET_ROLE_KEYWORDS`. For example, "Business & Data Analyst \| Customer Operations & Support Specialist" searches business analyst, data analyst, support specialist, customer support… The built-in DevOps lists are used only when the profile's **primary** role is DevOps/Cloud/Platform. Your own field is never in the exclusion list (e.g. "data analyst" isn't excluded for an analyst). |
+| **Defaults follow your role** | If a profile doesn't set `NAUKRI_KEYWORDS`, `RR_*`, `CI_*` or `WELLFOUND_ROLE_SLUGS`, they're derived from its own `YOUR_ROLE` and `TARGET_ROLE_KEYWORDS`. For example, "Business & Data Analyst \| Customer Operations & Support Specialist" searches business analyst, data analyst, support specialist, customer support… Wellfound has no built-in list at all. For Naukri, Remote Radar and Company Intel, the built-in DevOps lists are used only when the profile's **primary** role is DevOps/Cloud/Platform. Your own field is never in the exclusion list (e.g. "data analyst" isn't excluded for an analyst). |
 | **Shared company data is re-checked per profile** | Company Intel records can be shared by two tracks of one person. Matching jobs are re-matched with the **sending** profile's keywords, and the AI's "why you fit" line is used only by the profile it was written for. |
 | **AI guardrails use your profile** | Secrets checked are the active profile's; Naukri answers may contain only that profile's own contact details; fallback templates use that profile's role and skills. |
 
@@ -613,20 +619,58 @@ python wellfound/main.py --profile devops
 ```
 
 #### Only your roles are scraped and applied to
-A Wellfound job counts as yours only when its **title** matches. Words in the description don't count; they used to make Sales or Support posts "relevant".
-1. The title contains one of your desired role words, `WF_TITLE_KEYWORDS`, as whole words. If you don't set them, they're derived from `WELLFOUND_ROLE_SLUGS` (e.g. `devops-engineer` → "devops").
-2. The title has no excluded word:
-   - seniority (senior/staff/lead/principal/head/director/manager/architect) when you target ≤3 years; "Junior"/"Associate" overrides it
-   - non-engineering roles (sales, support, recruiting, design, marketing, devrel, volunteer…)
-   - your `WF_EXCLUDE_TITLE_KEYWORDS` / `EXCLUDE_TITLE_KEYWORDS`
-   - words that are part of **your own** desired roles are never excluded, so a Customer Success profile can target "Customer Success Manager" and "Customer Support Specialist" while a DevOps profile still skips managers and support roles
+Nothing about any field is built in. Each profile answers a few questions in its `profile.env`; unanswered ones use the defaults below.
+
+| Question | Setting | Default |
+|---|---|---|
+| Which job titles can you do? | `WF_TITLE_KEYWORDS` | words from `WELLFOUND_ROLE_SLUGS` (`devops-engineer` → "devops") |
+| Also apply to **any** software/tech job? | `WF_ANY_TECH_JOB` | `no` |
+| Co-founder / founding-team posts? | `WF_COFOUNDER_JOBS` | `no` |
+| Equity-only or unpaid posts (no salary)? | `WF_EQUITY_ONLY_JOBS` | `no` |
+| Volunteer posts? | `WF_VOLUNTEER_JOBS` | `no` |
+| Internships (incl. trainee / apprentice)? | `WF_INTERNSHIPS` | `no` |
+| Contract / freelance jobs? | `WF_CONTRACT_JOBS` | `yes` |
+| Never apply to titles with these words | `EXCLUDE_TITLE_KEYWORDS` / `WF_EXCLUDE_TITLE_KEYWORDS` | your list |
+| Most years a job may ask for | `MAX_TARGET_EXPERIENCE` | 3 |
+
+Examples:
+- **DevOps engineer:** `WF_TITLE_KEYWORDS=devops,sre,site reliability,cloud engineer,infrastructure engineer,platform engineer,software engineer` and `WF_ANY_TECH_JOB=no`. Cloud, DevOps, SRE, infra and software-engineer jobs only.
+- **Software developer:** `WF_ANY_TECH_JOB=yes`. Every software/tech title counts: engineer, developer, programmer, architect, SRE, DevOps. Hardware, mechanical/electrical and sales-engineering titles ("Mechanical Engineer", "Sales Engineer", "Engineer II, Thermal Design") stay out. Add more such words with `WF_TECH_EXCEPT`. A title you list yourself in `WF_TITLE_KEYWORDS` always counts.
+
+**Saved while scraping (broad):** a job is saved when it's one of your roles, judged by its **title** (words in the description don't count):
+1. The title contains one of your `WF_TITLE_KEYWORDS` as whole words, or it's a tech title and `WF_ANY_TECH_JOB=yes`.
+2. The title is for a **role you search for**. The role is read from the title's main part, ignoring what follows a comma, dash or bracket ("Implementation Engineer, Customer Support" → engineer; "Software Engineer – AI Agents" → engineer). Your roles are the role words your own search terms end on: `WF_TITLE_KEYWORDS`, role pages, `YOUR_ROLE` and `TARGET_ROLE_KEYWORDS`.
+   - DevOps profile (`devops-engineer`, `site-reliability-engineer`…): engineer → "DevOps Recruiter" and "Cloud Infrastructure Evangelist" are skipped.
+   - Customer-success / analyst profile (`customer success manager`, `support specialist`, `business analyst`): manager, specialist, analyst → "Implementation Engineer, Customer Support" and "Security Operations Engineer" are skipped.
+   - A recruiter whose search is `technical recruiter` gets "DevOps Recruiter". The same title is judged only by whose search it is.
+   - A title that names no role word ("DevOps", "SRE") is judged by step 1 alone. If your search names no role at all, this step is skipped.
+
+**Applied to (strict):** a saved job is applied to only when it also fits all your answers:
+1. **Kind of post:** co-founder, equity-only/unpaid, volunteer, internship or contract, each allowed only if you answered yes. The kind comes from Wellfound's own job type (`cofounder`, `internship`, `contract`), the title ("Equity Only", "Volunteer", "Intern"), the pay (only an equity % and no salary = equity-only) and clear description phrases ("equity-only role", "unpaid internship", "no salary").
+2. **No excluded word:** your own exclusions, plus seniority words (senior/staff/lead/principal/head/director/manager/architect) when you target ≤3 years. "Junior"/"Associate" overrides seniority. Words that are part of **your own** titles are never excluded, so a Customer Success profile can target "Customer Success Manager".
 3. Minimum experience is ≤ `MAX_TARGET_EXPERIENCE`, and the job is remote if `WELLFOUND_LOCATION=remote`.
 
-Scraping saves **only** these jobs, including each company's Wellfound slug and one-line pitch (`company_slug`, `company_concept`), which Company Intel uses. `--status` shows your desired titles and how many backlog jobs match. `--all-roles` bypasses the filter.
+Every skipped job shows a reason that names the answer to change, e.g. `co-founder post (WF_COFOUNDER_JOBS=no)`. Change an answer and the next `--apply-only` run (or `WF_SCRAPE_MODE=false`) uses it on every job already saved, with no re-scrape. A full run applies to the jobs it just scraped.
+
+**Scraping is personalised too, not just applying.** With `--profile <name>`:
+- **Which pages:** the profile's `WELLFOUND_ROLE_SLUGS`. Without them, pages are built from its own search: its `YOUR_ROLE` titles first, then the job titles in `TARGET_ROLE_KEYWORDS` ("site reliability engineer" → `site-reliability-engineer`). Skills such as "kubernetes" or "excel" aren't titles, so they don't become pages. At most `WF_MAX_ROLE_PAGES` (default 12) pages are searched. Location works as before (`WELLFOUND_LOCATION`).
+- **What's kept:** the broad check runs **while scraping**. Each startup's other openings (sales, design…) shown on the page are dropped on the spot. Every page is still read, so none of your jobs are missed. The run ends with "N/M listings are your roles — saved; K fit all your answers" and the top reasons the rest were skipped.
+- **Who it was for:** saved jobs are tagged with the profile (`scraped_for`), which helps when profiles share a database (e.g. `sidharth` and `sidharth_fullstack`). `--status` shows how many were scraped for this profile.
+- Without `--profile`, the root `.env` search is used, and the run says so.
+
+Saved jobs include each company's Wellfound slug and one-line pitch (`company_slug`, `company_concept`), which Company Intel uses. `--status` shows your desired titles, the roles you search for, your answers and how many backlog jobs match. `--all-roles` bypasses the filter.
 ```env
 # profiles/<name>/profile.env
-WELLFOUND_ROLE_SLUGS=devops-engineer,site-reliability-engineer,cloud-engineer,platform-engineer
-WF_TITLE_KEYWORDS=devops,sre,site reliability,platform engineer,cloud engineer,infrastructure engineer,kubernetes,mlops
+WELLFOUND_ROLE_SLUGS=devops-engineer,site-reliability-engineer,cloud-engineer,platform-engineer,software-engineer
+WF_TITLE_KEYWORDS=devops,sre,site reliability,platform engineer,cloud engineer,infrastructure engineer,software engineer
+WF_ANY_TECH_JOB=no          # yes = every software/tech job counts too
+WF_COFOUNDER_JOBS=no
+WF_EQUITY_ONLY_JOBS=no
+WF_VOLUNTEER_JOBS=no
+WF_INTERNSHIPS=no
+WF_CONTRACT_JOBS=yes
+# WF_TECH_EXCEPT=support    # more titles that don't count as tech (added to the defaults)
+# WF_MAX_ROLE_PAGES=12      # cap on role pages built from your search when WELLFOUND_ROLE_SLUGS is empty
 ```
 
 #### How application questions are answered

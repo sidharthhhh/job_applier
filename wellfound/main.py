@@ -29,6 +29,7 @@ import argparse
 import sys
 import time
 import random
+from collections import Counter
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -109,19 +110,43 @@ def desired_title_keywords() -> list[str]:
     return Config.TITLE_KEYWORDS or title_keywords_from_slugs(Config.ROLE_SLUGS)
 
 
+def _role_rules() -> dict:
+    return dict(title_keywords=desired_title_keywords(), search_terms=Config.search_terms(),
+                any_tech=Config.ANY_TECH_JOB, tech_except=Config.TECH_EXCEPT or None)
+
+
+def is_role_for_profile(job: dict) -> tuple[bool, str]:
+    """
+    Is this one of YOUR roles? The broad check used WHILE SCRAPING: the title only (your titles / tech jobs,
+    the role you search for). Extra jobs saved are fine — only is_job_relevant() decides what is applied to.
+    """
+    from wellfound.role_filter import role_match
+    return role_match(job, **_role_rules())
+
+
 def is_job_relevant(job: dict) -> tuple[bool, str]:
     """
-    Is this one of YOUR roles? Decided by the job TITLE (desired role words, no seniority /
-    non-engineering words), experience and remote preference. Returns (is_relevant, reason).
+    Should we APPLY? Your role (is_role_for_profile) plus every answer in your profile: kinds of post
+    (co-founder, equity-only, volunteer, internship, contract), exclusions, seniority, experience, remote.
+    Returns (is_relevant, reason).
     """
     from wellfound.role_filter import is_desired_job
     return is_desired_job(
         job,
-        title_keywords=desired_title_keywords(),
         exclude=Config.EXCLUDE_TITLE_KEYWORDS,
         max_experience=Config.MAX_TARGET_EXPERIENCE,
         remote_only=Config.LOCATION_SLUG.lower() in ("remote", "worldwide_remote"),
+        allow=Config.allow(),
+        **_role_rules(),
     )
+
+
+def print_skip_summary(skipped, top: int = 4, label: str = "Not your profile") -> None:
+    """Why listings were skipped (the most common reasons)."""
+    if not skipped:
+        return
+    parts = [f"{reason} ({count})" for reason, count in skipped.most_common(top)]
+    print(f"[Filter] 🚫 {label}: {sum(skipped.values())} — " + "; ".join(parts))
 
 
 # ── Status Inspection ─────────────────────────────────────────────
@@ -147,7 +172,6 @@ def print_status_report(cooldown_days: int = 30):
     unapplied = db.get_jobs_not_applied(cooldown_days)
     relevant = [j for j in unapplied if is_job_relevant(j)[0]]
 
-    from collections import Counter
     applied_breakdown = Counter(d.get("status", "unknown") for d in db.applied.find({}, {"status": 1}))
 
     print(f"\n  👤 Candidate Profile         : '{Config.PROFILE_NAME}' ({Config.YOUR_NAME} | {Config.YOUR_ROLE})")
@@ -156,8 +180,13 @@ def print_status_report(cooldown_days: int = 30):
     print(f"  🎯 Target Role Slugs         : {', '.join(Config.ROLE_SLUGS[:4])} ({len(Config.ROLE_SLUGS)} total)")
     titles = desired_title_keywords()
     print(f"  🏷️  Desired Job Titles        : {', '.join(titles[:8])}{'…' if len(titles) > 8 else ''} ({len(titles)})")
+    from wellfound.role_filter import searched_roles
+    roles = sorted(searched_roles(Config.search_terms()))
+    print(f"  🧭 Roles You Search For      : {', '.join(roles) if roles else '(any: your search names no role)'}")
+    print(f"  ✅ Your Answers              : {Config.answers_line()}")
     print("  ──────────────────────────────────────────")
     print(f"  📦 Total Scraped Jobs in DB  : {stats['total_jobs_scraped']}")
+    print(f"     • scraped for this profile: {db.jobs.count_documents({'scraped_for': Config.PROFILE_NAME})}")
     print(f"  📋 Total History Records      : {stats['total_applied']}")
     for st, count in sorted(applied_breakdown.items()):
         print(f"     • {st:<18}: {count}")
@@ -285,6 +314,12 @@ def run_pipeline(args=None):
     # load the SAME profile there, otherwise emails would go out with the default .env identity.
     from config import Config as BaseConfig
     BaseConfig.load(getattr(args, "profile", None))
+    if (getattr(args, "profile", None) or "default").strip().lower() == "default":
+        # the default person's own search (root .env): role pages from it when WELLFOUND_ROLE_SLUGS isn't set
+        Config.use_default_search(BaseConfig)
+        if not getattr(args, "status", False):
+            print(f"[Config] ℹ️  No --profile: using the root .env search ({len(Config.ROLE_SLUGS)} role pages). "
+                  "Pass --profile <name> to search that person's roles.")
 
     cooldown_days = args.cooldown if getattr(args, "cooldown", None) is not None else Config.APPLY_COOLDOWN_DAYS
     max_applies = args.limit if getattr(args, "limit", None) is not None else Config.MAX_APPLIES_PER_DAY
@@ -361,30 +396,46 @@ def run_pipeline(args=None):
     # ── STEP 1: Job Discovery (Scrape or Direct Unapplied Backlog) ─
     if scrape_mode:
         print_step(1, "SCRAPE WELLFOUND JOB LISTINGS")
+        if not Config.ROLE_SLUGS:
+            print(f"[Scrape] ⚠️  Profile '{Config.PROFILE_NAME}' has no Wellfound role pages to search: set "
+                  "WELLFOUND_ROLE_SLUGS, or job titles in YOUR_ROLE / TARGET_ROLE_KEYWORDS (e.g. 'devops engineer').")
+        if all_roles:
+            print(f"[Scrape] 🌐 --all-roles: every listing on {len(Config.ROLE_SLUGS)} role pages is kept")
+        else:
+            print(f"[Scrape] 👤 Profile '{Config.PROFILE_NAME}': searching {len(Config.ROLE_SLUGS)} role pages "
+                  f"({', '.join(Config.ROLE_SLUGS[:5])}{'…' if len(Config.ROLE_SLUGS) > 5 else ''})")
+            extra = " + any tech job" if Config.ANY_TECH_JOB else ""
+            print(f"[Scrape] 🎯 Saving your roles: {', '.join(desired_title_keywords()[:8])}…{extra}")
+            print(f"[Scrape] ✅ Applying only to jobs that fit your answers: {Config.answers_line()}")
         playwright, browser, context, page = get_authenticated_browser(
             Config.EMAIL, Config.PASSWORD, headless, profile=Config.PROFILE_NAME
         )
+        scrape_stats: dict = {}
         try:
+            # The broad role check runs WHILE scraping (unless --all-roles): other roles' posts are never saved.
+            # Your other answers (co-founder, equity-only, seniority, experience…) are applied in step 2.
             all_jobs = scrape_wellfound_jobs(
                 page,
                 role_slugs=Config.ROLE_SLUGS,
                 location_slug=Config.LOCATION_SLUG,
+                keep=None if all_roles else is_role_for_profile,
+                stats=scrape_stats,
             )
         finally:
             browser.close()
             playwright.stop()
 
+        if not all_roles and scrape_stats.get("listings"):
+            fit = sum(1 for j in all_jobs if is_job_relevant(j)[0])
+            print(f"[Filter] 🎯 {len(all_jobs)}/{scrape_stats['listings']} listings are your roles — saved; "
+                  f"{fit} fit all your answers and can be applied to")
+            print_skip_summary(scrape_stats.get("skipped"))
         if not all_jobs:
-            print("[Pipeline] ⚠️  No jobs scraped — falling back to MongoDB backlog...")
+            why = "No new jobs for your profile" if scrape_stats.get("listings") else "No jobs scraped"
+            print(f"[Pipeline] ⚠️  {why} — falling back to MongoDB backlog...")
             all_jobs = list(db.jobs.find({}))
         else:
-            # Keep only YOUR roles (unless --all-roles): unwanted posts are never saved or applied to
-            if not all_roles:
-                scraped_total = len(all_jobs)
-                all_jobs = [j for j in all_jobs if is_job_relevant(j)[0]]
-                print(f"[Filter] 🎯 {len(all_jobs)}/{scraped_total} scraped jobs are your roles "
-                      f"({', '.join(desired_title_keywords()[:6])}…) — only these are saved")
-            new_jobs = sum(1 for j in all_jobs if db.save_job(j))
+            new_jobs = sum(1 for j in all_jobs if db.save_job(j, profile=Config.PROFILE_NAME))
             print(f"[Pipeline] 💾 {new_jobs} new jobs saved ({len(all_jobs) - new_jobs} duplicates)")
 
         if scrape_only:
@@ -414,14 +465,15 @@ def run_pipeline(args=None):
         relevant = all_jobs
         print(f"[Filter] 🌐 --all-roles enabled: Bypassing keyword filter ({len(relevant)} jobs queued)")
     else:
-        skipped = 0
+        skip_reasons: Counter = Counter()
         for j in all_jobs:
             ok, reason = is_job_relevant(j)
             if ok:
                 relevant.append(j)
             else:
-                skipped += 1
-        print(f"[Filter] 🎯 {len(relevant)} jobs match your profile keywords ({skipped} skipped)")
+                skip_reasons[reason] += 1
+        print(f"[Filter] 🎯 {len(relevant)} jobs fit your roles and answers ({sum(skip_reasons.values())} skipped)")
+        print_skip_summary(skip_reasons, label="Not applying")
 
     # Check already-applied status for clarity
     applied_cutoff_aware = datetime.now(timezone.utc) - timedelta(days=cooldown_days)
