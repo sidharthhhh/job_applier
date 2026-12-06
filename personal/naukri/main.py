@@ -82,6 +82,7 @@ def is_job_relevant(job: dict, target_keywords: list[str], max_exp: float) -> bo
 
     if max_exp <= 3.0:
         senior = ["senior", "sr.", "sr", "lead", "principal", "staff", "director", "vp", "head of", "chief", "architect", "manager"]
+        senior = [w for w in senior if w not in BaseConfig.own_title_words()]   # e.g. a manager's own "manager"
         junior = ["junior", "jr", "intern", "associate", "entry", "fresher", "trainee"]
         has_jun = any(re.search(r"\b" + re.escape(i) + r"\b", title_lower) for i in junior)
         has_sen = any(re.search(r"\b" + re.escape(i) + r"\b", title_lower) for i in senior)

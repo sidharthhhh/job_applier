@@ -1,7 +1,7 @@
 """
 Multi-person safety: every module must follow the ACTIVE profile.
   · a named profile never inherits the default person's root .env (identity, logins, keywords)
-  · a profile that sets no module keywords gets defaults derived from ITS OWN role, not DevOps
+  · a profile that sets no module keywords gets defaults derived from ITS OWN role: nothing about a field is built in
   · company records shared between tracks never leak one profile's AI "fit" or job matches into another
 Uses temporary .env / profile files only.
 """
@@ -170,9 +170,60 @@ def test_naukri_and_remote_radar_use_own_role_not_root_devops(new_person):
     assert "data analyst" in NaukriConfig.KEYWORDS
     assert "devops" not in RemoteRadarConfig.SEARCH_KEYWORDS
     assert "data analyst" in RemoteRadarConfig.TITLE_KEYWORDS
-    # the default AI/data exclusion list must not block the person's own field
-    assert "data analyst" not in RemoteRadarConfig.EXCLUDE_TITLE_KEYWORDS
-    assert "machine learning" in RemoteRadarConfig.EXCLUDE_TITLE_KEYWORDS
+    # no built-in exclusion list or board categories: those are the profile's own answers
+    assert RemoteRadarConfig.EXCLUDE_TITLE_KEYWORDS == [] and RemoteRadarConfig.EXCLUDE_UNLESS == []
+    assert RemoteRadarConfig.BOARD_CATEGORIES == {}
+
+
+def test_root_devops_person_gets_lists_from_own_role_too(new_person):
+    """The default (root .env) person is not special: a DevOps title gives DevOps terms, nothing more."""
+    from engine.discovery.config import RemoteRadarConfig
+    from engine.research.config import CompanyIntelConfig
+    from personal.naukri.config import NaukriConfig
+
+    Config.load()
+    assert Config.TARGET_ROLE_KEYWORDS == ["devops engineer", "cloud engineer"]
+    assert Config.LINKEDIN_SEARCH_QUERIES == ['hiring "Devops Engineer" email', 'hiring "Cloud Engineer" email']
+    NaukriConfig.load()
+    assert NaukriConfig.KEYWORDS == ["devops engineer", "sre"]                # its own NAUKRI_KEYWORDS
+    RemoteRadarConfig.load()
+    assert RemoteRadarConfig.TITLE_KEYWORDS == ["devops engineer", "cloud engineer"]
+    assert RemoteRadarConfig.SEARCH_KEYWORDS == ["devops", "kubernetes"]      # its own RR_SEARCH_KEYWORDS
+    assert RemoteRadarConfig.EXCLUDE_TITLE_KEYWORDS == []
+    CompanyIntelConfig.load()
+    assert CompanyIntelConfig.COMPANY_KEYWORDS == []
+    assert CompanyIntelConfig.JOB_KEYWORDS == ["devops engineer", "cloud engineer"]
+
+
+def test_profile_without_a_role_gets_no_made_up_keywords(new_person):
+    from engine.discovery.config import RemoteRadarConfig
+    from personal.naukri.config import NaukriConfig
+
+    prof = Path(config_mod.PROFILES_DIR) / "norole"
+    prof.mkdir()
+    (prof / "profile.env").write_text("YOUR_NAME=N\n", encoding="utf-8")
+    NaukriConfig.load("norole")
+    RemoteRadarConfig.load("norole")
+    assert Config.TARGET_ROLE_KEYWORDS == [] and Config.LINKEDIN_SEARCH_QUERIES == []
+    assert NaukriConfig.KEYWORDS == [] and RemoteRadarConfig.TITLE_KEYWORDS == []
+
+
+def test_board_categories_are_read_per_profile(new_person):
+    from engine.discovery.config import RemoteRadarConfig
+    from engine.research.config import CompanyIntelConfig
+
+    with open(Path(config_mod.ROOT_ENV_PATH), "a", encoding="utf-8") as f:
+        f.write("RR_BOARD_CATEGORIES=remotive:devops,remoteok:devops\n")       # the root person's answer
+    RemoteRadarConfig.load("newperson")
+    assert RemoteRadarConfig.BOARD_CATEGORIES == {}
+    with open(Path(config_mod.PROFILES_DIR) / "newperson" / "profile.env", "a", encoding="utf-8") as f:
+        f.write("RR_BOARD_CATEGORIES=remotive:customer-service,wwr:remote-customer-support-jobs\n")
+    RemoteRadarConfig.load("newperson")
+    CompanyIntelConfig.load("newperson")
+    expected = {"remotive": ["customer-service"], "wwr": ["remote-customer-support-jobs"]}
+    assert RemoteRadarConfig.BOARD_CATEGORIES == CompanyIntelConfig.BOARD_CATEGORIES == expected
+    RemoteRadarConfig.load()
+    assert RemoteRadarConfig.BOARD_CATEGORIES == {"remotive": ["devops"], "remoteok": ["devops"]}
 
 
 def test_company_intel_uses_own_role(new_person):
@@ -247,21 +298,16 @@ def test_importing_a_platform_config_keeps_the_loaded_person(new_person):
 
 
 # ── role derivation ───────────────────────────────────────────
-def test_role_phrases_and_track(monkeypatch):
+def test_role_phrases_and_own_title_words(monkeypatch):
     monkeypatch.setattr(Config, "YOUR_ROLE", "Business & Data Analyst | Customer Operations & Support Specialist")
     assert Config.role_phrases() == ["business analyst", "data analyst", "customer operations specialist",
                                      "support specialist"]
-    assert not Config.is_devops_track()
+    assert Config.own_title_words() == {"business", "data", "analyst", "customer", "operations", "support",
+                                        "specialist"}
     monkeypatch.setattr(Config, "YOUR_ROLE", "DevOps & Cloud Engineer | Platform & AI/MLOps Infrastructure")
-    assert Config.is_devops_track()
-    monkeypatch.setattr(Config, "YOUR_ROLE", "Backend & Cloud Engineer | Node.js, Distributed Systems")
-    assert not Config.is_devops_track()           # primary role decides, not a secondary word
-    for not_devops in ("Salesforce Cloud Consultant", "Platform Product Manager", "Cloud Sales Executive"):
-        monkeypatch.setattr(Config, "YOUR_ROLE", not_devops)
-        assert not Config.is_devops_track(), not_devops
-    for devops in ("Site Reliability Engineer", "Cloud Architect", "Kubernetes Administrator", "SRE"):
-        monkeypatch.setattr(Config, "YOUR_ROLE", devops)
-        assert Config.is_devops_track(), devops
+    assert Config.role_phrases() == ["devops engineer", "cloud engineer"]    # skill segments are not titles
+    monkeypatch.setattr(Config, "YOUR_ROLE", "")
+    assert Config.role_phrases() == [] and Config.own_title_words() == set()
 
 
 # ── load_dotenv must never leak the root person into os.environ ──

@@ -39,12 +39,13 @@ class JobTargeting:
 
     @classmethod
     def _load_targeting(cls, s: ProfileEnv) -> None:
-        """Runs after the candidate part: role keywords default to the profile's own YOUR_ROLE."""
+        """
+        Runs after the candidate part. Nothing about any field is built in: what the profile leaves out is
+        derived from its own job titles in YOUR_ROLE (e.g. "data analyst", "support specialist").
+        """
         # ─── LINKEDIN SEARCH QUERIES ────────────────────────
-        raw_queries = s.personal("LINKEDIN_SEARCH_QUERIES") or s.personal(
-            "LINKEDIN_HASHTAGS",
-            '#devops #hiring,#sre #hiring,#cloudengineer #hiring,hiring "DevOps Engineer" email',
-        )
+        own_queries = ",".join(f'hiring "{phrase.title()}" email' for phrase in cls.role_phrases())
+        raw_queries = s.personal("LINKEDIN_SEARCH_QUERIES") or s.personal("LINKEDIN_HASHTAGS", own_queries)
         cls.LINKEDIN_SEARCH_QUERIES = [q.strip() for q in raw_queries.split(",") if q.strip()]
         cls.LINKEDIN_HASHTAGS = cls.LINKEDIN_SEARCH_QUERIES
         cls.LINKEDIN_SCRAPE_DAYS = int(s.get("LINKEDIN_SCRAPE_DAYS", "7") or "7")
@@ -61,12 +62,7 @@ class JobTargeting:
 
         cls.MAX_TARGET_EXPERIENCE = float(s.personal("MAX_TARGET_EXPERIENCE", "3") or "3")
 
-        # Not set by the profile → derived from its own YOUR_ROLE (e.g. "data analyst, support specialist");
-        # the DevOps list is only the default for DevOps-titled or role-less profiles.
-        default_keywords = "devops,sre,cloud engineer,kubernetes,aws,terraform,docker"
-        if s.profile != "default" and cls.role_phrases() and not cls.is_devops_track():
-            default_keywords = ",".join(cls.role_phrases())
-        raw_keywords = s.personal("TARGET_ROLE_KEYWORDS", default_keywords)
+        raw_keywords = s.personal("TARGET_ROLE_KEYWORDS", ",".join(cls.role_phrases()))
         cls.TARGET_ROLE_KEYWORDS = [
             kw.strip().rstrip(".,;").lower()
             for kw in raw_keywords.split(",")
@@ -118,19 +114,15 @@ class JobTargeting:
         if cls.KUBERNETES_KEYWORDS:
             cls.TARGET_ROLE_KEYWORDS = list(cls.KUBERNETES_KEYWORDS)
 
-    # ── Profile-derived role terms (used as defaults by Naukri / Remote Radar / Company Intel) ──
-    # Every module falls back to the ACTIVE profile's own role, so a new profile (any field — support,
-    # analytics, backend, DevOps…) works without copying DevOps defaults. Module settings still win.
+    # ── Profile-derived role terms (the defaults of LinkedIn, Naukri, Remote Radar and Company Intel) ──
+    # Every module falls back to the ACTIVE profile's own role, so a profile in any field (support, analytics,
+    # backend, DevOps…) works without copying anyone's lists. A module's own settings still win.
     _WORK_MODE_TERMS = {"remote", "work from home", "wfh", "anywhere", "distributed", "global", "worldwide",
                         "hybrid", "onsite", "on-site", "contract", "freelance", "full time", "full-time",
                         "part time", "part-time", "immediate joiner", "india"}
     _ROLE_NOUNS = ("engineer", "developer", "analyst", "specialist", "manager", "designer", "scientist", "architect",
                    "consultant", "associate", "executive", "administrator", "representative", "coordinator",
                    "writer", "marketer", "recruiter", "accountant", "agent", "officer", "strategist", "lead")
-    # Only infra-ENGINEERING titles: "Cloud Sales Executive" or "Platform Product Manager" are not DevOps.
-    _DEVOPS_TRACK_RE = (r"\b(?:devops|devsecops|mlops|sre|site reliability|kubernetes|k8s|"
-                        r"(?:platform|infrastructure|infra|cloud|systems?|reliability|production|release|build)"
-                        r" (?:engineer|engineering|architect|administrator|operations|ops|specialist))\b")
 
     @classmethod
     def role_phrases(cls) -> list[str]:
@@ -169,16 +161,10 @@ class JobTargeting:
         return (phrases + multi + single)[:limit]
 
     @classmethod
-    def is_devops_track(cls) -> bool:
-        """
-        True when the profile's PRIMARY role (first phrase of YOUR_ROLE) is DevOps/Cloud/Platform.
-        Only then do modules fall back to their built-in DevOps keyword lists. No role at all → True (legacy default).
-        """
-        phrases = cls.role_phrases()
-        if not phrases:
-            return not (cls.YOUR_ROLE or "").strip() or cls.YOUR_ROLE.strip() == "Professional" or \
-                bool(_re.search(cls._DEVOPS_TRACK_RE, cls.YOUR_ROLE.lower()))
-        return bool(_re.search(cls._DEVOPS_TRACK_RE, phrases[0]))
+    def own_title_words(cls) -> set[str]:
+        """Every word of the profile's own job titles (YOUR_ROLE). The built-in off-target and seniority word lists
+        skip these: a support profile keeps "Customer Support" jobs, a manager keeps "Manager" titles."""
+        return {word for phrase in cls.role_phrases() for word in phrase.split()}
 
     @classmethod
     def get_linkedin_date_filter(cls) -> str:

@@ -158,7 +158,7 @@ def test_region_locked_board_jobs_are_ignored(monkeypatch):
     import engine.discovery.scraper.feed_fetcher as ff
     from engine.research.sources import board_companies
 
-    monkeypatch.setattr(ff, "fetch_all_remote_feeds", lambda sources, keywords=None: [
+    monkeypatch.setattr(ff, "fetch_all_remote_feeds", lambda sources, keywords=None, categories=None: [
         {"company": "USOnly Inc", "title": "DevOps Engineer", "apply_url": "u1", "source": "Remotive", "eligible": False},
         {"company": "Open Co", "title": "DevOps Engineer", "apply_url": "u2", "source": "Remotive", "eligible": True},
     ])

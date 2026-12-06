@@ -2,7 +2,7 @@
 engine/discovery/main.py
 ─────────────────────────────────────────────────────────────────
 Global Remote, Contract & Freelance Radar
-Fetch Public APIs → Filter (AI/ML + Exp + Worldwide/India) →
+Fetch Public APIs → Filter (your own titles + Exp + Worldwide/India) →
   1) AI Cold Email Founders/Recruiters (MX verified + Resume PDF)
   2) Export Contract/Freelance Apply Links → exports/remote_contract_jobs.csv
 
@@ -58,6 +58,18 @@ _TITLE_GEO_LOCK = re.compile(
 )
 
 
+_NON_TARGET_TITLES = (
+    "account executive", "corporate counsel", "counsel", "executive assistant",
+    "renewals manager", "revenue operations", "region head", "audio transcription",
+    "sales", "recruiter", "talent acquisition", "marketing", "customer support",
+    "technical support", "product support", "campus ambassador", "legal",
+)
+_SENIOR_TITLE_TERMS = (
+    "senior", "sr.", "sr ", "lead", "principal", "staff",
+    "director", "vp", "head of", "architect", "founding", "manager",
+)
+
+
 def _word_in(term: str, text: str) -> bool:
     term = term.strip().lower()
     if not term:
@@ -83,28 +95,28 @@ def is_remote_job_relevant(job: dict) -> tuple[bool, str]:
     ) and not re.search(r"\b(?:we['’]?re|we are|is)\s+hiring\b|\bjoin\s+(?:our|us)\b", full_text):
         return False, f"Candidate self-promo post excluded: {title}"
 
-    # Title guard: require engineering/AI/data role and skip sales/legal/support/raters
+    # Titles that are rarely anyone's target (sales/legal/support/raters), minus any with a word of the
+    # profile's own titles: a support profile keeps "Customer Support", a sales profile keeps "Sales"
+    own_words = BaseConfig.own_title_words()
     non_target_titles = [
-        "account executive", "corporate counsel", "counsel", "executive assistant",
-        "renewals manager", "revenue operations", "region head", "audio transcription",
-        "sales", "recruiter", "talent acquisition", "marketing", "customer support",
-        "technical support", "product support", "campus ambassador", "legal",
+        t for t in _NON_TARGET_TITLES if not any(word in own_words for word in t.split())
     ]
     # Country lock written in the title, e.g. "(Remote, UK)", "| USA |", "Remote Eligible in Bulgaria"
     if _TITLE_GEO_LOCK.search(title_low) and not re.search(r"\b(?:india|apac|asia|worldwide|anywhere|global)\b", title_low):
         return False, f"Geo restricted in title: {title}"
 
     if any(nt in title_low for nt in non_target_titles):
-        return False, f"Non-engineering title excluded: {title}"
+        return False, f"Off-target title excluded: {title}"
 
-    # Title must name a DevOps / Cloud / SRE / Platform / Infra role (RR_TITLE_KEYWORDS)
+    # Title must name one of the profile's own roles (RR_TITLE_KEYWORDS, else its YOUR_ROLE titles)
     title_norm = re.sub(r"[/_\-&|,()]+", " ", title_low)
     if not any(_word_in(t, title_norm) for t in Config.TITLE_KEYWORDS):
-        return False, f"Not a DevOps/Cloud title: {title}"
-    # AI/ML/data titles excluded unless also an infra role ("ML Platform Engineer", "MLOps/Infra")
-    if any(t in title_low for t in Config.EXCLUDE_TITLE_KEYWORDS) and not re.search(
-            r"\b(?:devops|sre|platform|infrastructure|infra|mlops|reliability|kubernetes)\b", title_norm):
-        return False, f"AI/ML/data title excluded: {title}"
+        return False, f"Not one of your titles (RR_TITLE_KEYWORDS): {title}"
+    # RR_EXCLUDE_TITLE_KEYWORDS, unless the title also has a word of RR_EXCLUDE_UNLESS
+    # (e.g. exclude "machine learning" unless "platform": "ML Platform Engineer" stays)
+    if any(t in title_low for t in Config.EXCLUDE_TITLE_KEYWORDS) and not any(
+            _word_in(t, title_norm) for t in Config.EXCLUDE_UNLESS):
+        return False, f"Excluded title (RR_EXCLUDE_TITLE_KEYWORDS): {title}"
 
     matched = [
         kw for kw in Config.TARGET_ROLE_KEYWORDS
@@ -121,10 +133,8 @@ def is_remote_job_relevant(job: dict) -> tuple[bool, str]:
         return False, "Not a DevOps/SRE/Platform/Cloud/K8s role"
 
     if Config.MAX_TARGET_EXPERIENCE <= 3.0:
-        senior_terms = [
-            "senior", "sr.", "sr ", "lead", "principal", "staff",
-            "director", "vp", "head of", "architect", "founding", "manager",
-        ]
+        # minus words of the profile's own titles (a "Team Lead" profile keeps "Lead" titles)
+        senior_terms = [t for t in _SENIOR_TITLE_TERMS if not any(word in own_words for word in t.split())]
         junior_terms = ["junior", "jr", "intern", "associate", "entry", "fresher", "new grad"]
         title_and_loc = f"{title_low} {loc_low}"
         has_jun = any(re.search(r"\b" + re.escape(t) + r"\b", title_low) for t in junior_terms)
@@ -233,7 +243,8 @@ def run_pipeline(args=None):
     # ── STEP 1: Fetch Global APIs / Load Backlog ─────────────────
     if Config.SCRAPE_MODE:
         log.info("\n[Step 1] Fetching Worldwide Remote, Contract & Freelance APIs...")
-        all_jobs = fetch_all_remote_feeds(Config.SOURCES, keywords=Config.SEARCH_KEYWORDS)
+        all_jobs = fetch_all_remote_feeds(Config.SOURCES, keywords=Config.SEARCH_KEYWORDS,
+                                          categories=Config.BOARD_CATEGORIES)
         eligible_fetched = [j for j in all_jobs if is_remote_job_relevant(j)[0]]
         new_saved = sum(1 for j in eligible_fetched if db.save_job(j))
         filtered_out = len(all_jobs) - len(eligible_fetched)

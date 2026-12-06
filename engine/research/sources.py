@@ -125,12 +125,13 @@ def wellfound_companies(wf_jobs_collection) -> list[dict]:
     return group_by_company(rows)
 
 
-def board_companies(sources: list[str], keywords: list[str] | None = None) -> list[dict]:
+def board_companies(sources: list[str], keywords: list[str] | None = None,
+                    categories: dict[str, list[str]] | None = None) -> list[dict]:
     """Companies hiring on remote job boards (Himalayas, WeWorkRemotely, Remotive, Jobicy, RemoteOK, …)."""
     from engine.discovery.scraper.feed_fetcher import fetch_all_remote_feeds
 
     rows = []
-    for j in fetch_all_remote_feeds(sources, keywords=keywords):
+    for j in fetch_all_remote_feeds(sources, keywords=keywords, categories=categories):
         # skip jobs Remote Radar already found region-locked (e.g. "US only") — not open to you
         if not j.get("company") or j.get("eligible") is False:
             continue

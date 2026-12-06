@@ -38,10 +38,7 @@ def _int(raw: str, default: int) -> int:
         return default
 
 
-DEFAULT_KEYWORDS = (
-    "devops engineer,site reliability engineer,cloud engineer,platform engineer,"
-    "kubernetes engineer,aws devops engineer,sre"
-)
+# Only for the explicit --kubernetes mode; normal runs search the profile's own job titles
 DEFAULT_K8S_KEYWORDS = (
     "kubernetes engineer,kubernetes administrator,kubernetes devops engineer,"
     "devops engineer kubernetes,sre kubernetes,platform engineer kubernetes,"
@@ -118,9 +115,8 @@ class NaukriConfig:
         if kubernetes:
             cls.KEYWORDS = _list(ps("NAUKRI_KUBERNETES_KEYWORDS", DEFAULT_K8S_KEYWORDS))
         else:
-            # NAUKRI_KEYWORDS > DevOps defaults (DevOps profiles) > the active profile's own role phrases
-            fallback = DEFAULT_KEYWORDS if BaseConfig.is_devops_track() else ",".join(BaseConfig.search_terms(10))
-            cls.KEYWORDS = _list(ps("NAUKRI_KEYWORDS", fallback or DEFAULT_KEYWORDS))
+            # NAUKRI_KEYWORDS > the active profile's own job titles (YOUR_ROLE) and TARGET_ROLE_KEYWORDS
+            cls.KEYWORDS = _list(ps("NAUKRI_KEYWORDS", ",".join(BaseConfig.search_terms(10))))
         cls.LOCATIONS = _list(ps("NAUKRI_LOCATIONS", ""))
         cls.FRESHNESS_DAYS = _int(s("NAUKRI_FRESHNESS_DAYS", "15"), 15)
         cls.MAX_TARGET_EXPERIENCE = float(
@@ -180,7 +176,7 @@ class NaukriConfig:
             log.info("  Role Focus       : ☸️  KUBERNETES ONLY (--kubernetes)")
         if cls.DRY_RUN:
             log.info("  Dry Run          : 🧪 YES (no applications, no emails)")
-        log.info(f"  Keywords         : {', '.join(cls.KEYWORDS)}")
+        log.info(f"  Keywords         : {', '.join(cls.KEYWORDS) or '⚠️ none: set YOUR_ROLE or NAUKRI_KEYWORDS'}")
         log.info(f"  Locations        : {loc_display}")
         log.info(f"  Freshness Filter : {fresh_display}")
         log.info(f"  Target Max Exp   : <= {cls.MAX_TARGET_EXPERIENCE} years")

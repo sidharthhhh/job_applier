@@ -240,7 +240,8 @@ LINKEDIN_SEARCH_QUERIES="#devops #hiring,hiring \"DevOps Engineer\" email"
 WELLFOUND_ROLE_SLUGS=devops-engineer,site-reliability-engineer,platform-engineer
 WF_TITLE_KEYWORDS=devops,sre,site reliability,platform engineer,cloud engineer   # Wellfound: title must match
 NAUKRI_KEYWORDS=devops engineer,aws devops engineer,site reliability engineer,terraform,grafana
-# RR_TITLE_KEYWORDS=devops,sre,platform,cloud     # Remote Radar title filter (DevOps/Cloud by default)
+# RR_TITLE_KEYWORDS=devops,sre,platform,cloud     # Remote Radar title filter (left out → your YOUR_ROLE titles)
+# RR_BOARD_CATEGORIES=remotive:devops,remoteok:devops,wwr:remote-devops-sysadmin-jobs   # board categories
 
 # ── Database & outbound email ─────────────────────────────
 MONGO_DB=job_applier_candidate        # profiles of the SAME person should share one DB (no duplicate applies/emails)
@@ -281,7 +282,7 @@ Every Naukri screening answer (CTC, notice days, experience per skill, contacts,
 |---|---|
 | **The root `.env` belongs to the default person only** | A named profile never inherits identity, contact details, SMTP/Naukri/Wellfound logins, or search keywords from the root `.env`. If your profile leaves `YOUR_MOBILE` out, it stays empty; it never becomes someone else's number. Shared infrastructure (MongoDB URI, AI keys) still comes from the root. |
 | **Own database by default** | Without `MONGO_DB`, a profile uses `job_applier_<profile>`, so its send history, applications and outreach are its own. Only point profiles of the **same person** at one database. |
-| **Defaults follow your role** | If a profile doesn't set `NAUKRI_KEYWORDS`, `RR_*`, `CI_*` or `WELLFOUND_ROLE_SLUGS`, they're derived from its own `YOUR_ROLE` and `TARGET_ROLE_KEYWORDS`. For example, "Business & Data Analyst \| Customer Operations & Support Specialist" searches business analyst, data analyst, support specialist, customer support… Wellfound has no built-in list at all. For Naukri, Remote Radar and Company Intel, the built-in DevOps lists are used only when the profile's **primary** role is DevOps/Cloud/Platform. Your own field is never in the exclusion list (e.g. "data analyst" isn't excluded for an analyst). |
+| **Defaults follow your role** | Nothing about any field is built in. If a profile doesn't set `TARGET_ROLE_KEYWORDS`, `LINKEDIN_SEARCH_QUERIES`, `NAUKRI_KEYWORDS`, `RR_*`, `CI_*` or `WELLFOUND_ROLE_SLUGS`, they're derived from its own `YOUR_ROLE` (and `TARGET_ROLE_KEYWORDS`). This applies to the default person too. For example, "Business & Data Analyst \| Customer Operations & Support Specialist" searches business analyst, data analyst, support specialist, customer support… Exclusion lists (`RR_EXCLUDE_TITLE_KEYWORDS`) and board categories (`RR_BOARD_CATEGORIES`) are empty unless the profile answers them (see the questions in `profiles/_template/profile.env.example`). Words of your own titles are never filtered out: a support profile keeps "Customer Support" jobs, a team lead keeps "Lead" titles. |
 | **Shared company data is re-checked per profile** | Company Intel records can be shared by two tracks of one person. Matching jobs are re-matched with the **sending** profile's keywords, and the AI's "why you fit" line is used only by the profile it was written for. |
 | **AI guardrails use your profile** | Secrets checked are the active profile's; Naukri answers may contain only that profile's own contact details; fallback templates use that profile's role and skills. |
 
@@ -753,7 +754,7 @@ python main.py --wellfound --profile devops --status
 
 ### 3. Naukri Automator (`--naukri`)
 
-Searches Naukri with `NAUKRI_KEYWORDS`, keeps jobs matching your keywords, seniority and `NAUKRI_MAX_TARGET_EXPERIENCE`, then:
+Searches Naukri with `NAUKRI_KEYWORDS` (left out → your `YOUR_ROLE` titles), keeps jobs matching your keywords, seniority and `NAUKRI_MAX_TARGET_EXPERIENCE`, then:
 1. Applies natively (1-click apply, then answers the screening chatbot/questionnaire **from your profile fields**).
 2. Saves recruiter emails found on job pages/descriptions.
 3. Verifies them via MX records, then drafts with your AI chain (Bedrock → Gemini → Grok) and sends with your resume attached.
@@ -794,7 +795,7 @@ python main.py --naukri --profile devops --status                  # DB stats & 
 
 ### 4. Global Remote / Contract Radar (`--remote-radar`)
 
-Pulls DevOps/Cloud roles from public remote-job APIs (`RR_SOURCES`: Himalayas, Remotive, Jobicy, RemoteOK, HN "Who is hiring", WeWorkRemotely, Working Nomads, Arbeitnow). It keeps worldwide-eligible roles that match your keywords and experience (contract/freelance first) and exports all links to `exports/remote_contract_jobs.csv` (`exports/remote_contract_jobs_k8s.csv` with `--k8s`). Then it cold-emails any founder/recruiter emails found, after MX verification. No login needed.
+Pulls roles in your field from public remote-job APIs (`RR_SOURCES`: Himalayas, Remotive, Jobicy, RemoteOK, HN "Who is hiring", WeWorkRemotely, Working Nomads, Arbeitnow). It keeps worldwide-eligible roles that match your keywords and experience (contract/freelance first) and exports all links to `exports/remote_contract_jobs.csv` (`exports/remote_contract_jobs_k8s.csv` with `--k8s`). Then it cold-emails any founder/recruiter emails found, after MX verification. No login needed.
 
 ```powershell
 python main.py --remote-radar --profile devops --dry-run           # fetch + CSV + preview emails
@@ -811,9 +812,9 @@ python main.py --remote-radar --profile devops --title devops --scrape-only  # o
 python main.py --remote-radar --profile devops --status            # saved jobs, found emails, sends (fetches and sends nothing)
 ```
 
-Jobs restricted to a region (US-only, EU-only…) and senior/staff/lead titles are filtered out when `RR_MAX_TARGET_EXPERIENCE <= 3`. Remote Radar is **DevOps / Cloud / SRE / Platform focused**, separately from your LinkedIn keywords. Each board is queried with its DevOps filter (Jobicy `industry=devops`, RemoteOK `tag=devops/kubernetes/aws/cloud`, WeWorkRemotely DevOps/SysAdmin feed, Remotive `devops`, Himalayas search). A job must have a DevOps/Cloud/Infra word in its **title** (`RR_TITLE_KEYWORDS`). AI/ML/data titles are rejected unless they are also infra roles, e.g. "ML Platform Engineer" (`RR_EXCLUDE_TITLE_KEYWORDS`). Manager-level titles and country locks written in the title ("Remote, UK", "Eligible in Bulgaria") are skipped. Description keywords: `RR_TARGET_ROLE_KEYWORDS`. A `--k8s` run is a narrower view: it never deletes the jobs your normal runs saved.
+Jobs restricted to a region (US-only, EU-only…) and senior/staff/lead titles are filtered out when `RR_MAX_TARGET_EXPERIENCE <= 3` (a word of your own titles never counts as senior: a "Team Lead" profile keeps lead roles). Nothing about any field is built in: every list below is your profile's answer, and when left out it comes from your `YOUR_ROLE` titles (and `TARGET_ROLE_KEYWORDS`). A job must have one of your titles in its **title** (`RR_TITLE_KEYWORDS`) and one of `RR_TARGET_ROLE_KEYWORDS` in its title or description. `RR_EXCLUDE_TITLE_KEYWORDS` rejects titles, unless they also have a word of `RR_EXCLUDE_UNLESS` (e.g. a DevOps profile rejects "machine learning" unless "platform", so "Machine Learning Platform Engineer" stays). Boards with categories are queried with yours (`RR_BOARD_CATEGORIES`, e.g. `remotive:devops,jobicy-industry:devops,remoteok:kubernetes,wwr:remote-devops-sysadmin-jobs`; prefixes `remotive:`, `jobicy-industry:`, `jobicy:`, `remoteok:`, `wwr:`). Without them, each board gives its latest listings in every field and the title filter keeps yours. Manager-level titles and country locks written in the title ("Remote, UK", "Eligible in Bulgaria") are skipped. Sales, legal and support titles are skipped too, unless they share a word with your own titles (a support specialist keeps "Customer Support" jobs). A `--k8s` run is a narrower view: it never deletes the jobs your normal runs saved.
 
-`--sources` limits a run to specific boards (`himalayas, remotive, jobicy, remoteok, hn_hiring, weworkremotely, workingnomads, arbeitnow`) and exports to `exports/remote_contract_jobs_<sources>.csv`. Boards with search (Himalayas) are queried with `RR_SEARCH_KEYWORDS` (default: devops, kubernetes, site reliability, cloud engineer, platform engineer; `--k8s` uses `RR_KUBERNETES_SEARCH_KEYWORDS`). Himalayas jobs count only if open worldwide or to India.
+`--sources` limits a run to specific boards (`himalayas, remotive, jobicy, remoteok, hn_hiring, weworkremotely, workingnomads, arbeitnow`) and exports to `exports/remote_contract_jobs_<sources>.csv`. Boards with search (Himalayas) are queried with `RR_SEARCH_KEYWORDS` (default: your `YOUR_ROLE` titles; `--k8s` uses `RR_KUBERNETES_SEARCH_KEYWORDS`). Himalayas jobs count only if open worldwide or to India.
 
 > **Applying on Himalayas:** Himalayas has no single native form, because its Apply button goes to each company's own site (Greenhouse, Lever, Workday...), and its pages block bots (Cloudflare). Remote Radar finds and filters the jobs, gives you the apply links (console + CSV), and emails any recruiter addresses it finds. You submit the application on the company site.
 
@@ -876,7 +877,7 @@ python main.py --company-intel --status                                    # sto
 python main.py --company-intel --export-only                               # export everything stored
 ```
 
-Settings (optional, in your profile env): `CI_SOURCE` (yc/wellfound/boards/all), `CI_BOARDS`, `CI_BOARD_SEARCH_KEYWORDS`, `CI_COMPANY_KEYWORDS`, `CI_REGIONS`, `CI_LIMIT`, `CI_JOB_KEYWORDS`, `CI_MAX_TEAM_SIZE`, `CI_WORKERS`, `CI_MAX_PAGES_PER_SITE`, `CI_REFRESH_DAYS`, `CI_USE_WIKIDATA`, `CI_USE_GITHUB`, `CI_USE_FEEDS`, `CI_USE_HN`, `CI_AI_SUMMARY` (default `true`), and `GITHUB_TOKEN`. **Set a `GITHUB_TOKEN`** (a free personal access token with no scopes is enough): without it GitHub allows only 60 requests per hour, and with 2 per company (org + repos) the open-source/email lookups stop after ~30 companies.
+Settings (optional, in your profile env): `CI_SOURCE` (yc/wellfound/boards/all), `CI_BOARDS`, `CI_BOARD_SEARCH_KEYWORDS` (default: `RR_SEARCH_KEYWORDS`), `CI_BOARD_CATEGORIES` (default: `RR_BOARD_CATEGORIES`), `CI_COMPANY_KEYWORDS` (default: none, so any startup), `CI_REGIONS`, `CI_LIMIT`, `CI_JOB_KEYWORDS`, `CI_MAX_TEAM_SIZE`, `CI_WORKERS`, `CI_MAX_PAGES_PER_SITE`, `CI_REFRESH_DAYS`, `CI_USE_WIKIDATA`, `CI_USE_GITHUB`, `CI_USE_FEEDS`, `CI_USE_HN`, `CI_AI_SUMMARY` (default `true`), and `GITHUB_TOKEN`. **Set a `GITHUB_TOKEN`** (a free personal access token with no scopes is enough): without it GitHub allows only 60 requests per hour, and with 2 per company (org + repos) the open-source/email lookups stop after ~30 companies.
 
 #### ✉️ AI outreach to founders & companies (`--outreach`)
 Drafts emails to the companies you've researched: **one personalised email per company, never repeated**, written by your AI chain from the company's products, vision, recent updates and founders **and** your profile (role, experience, skills, `YOUR_PROJECTS`).

@@ -19,28 +19,6 @@ from engine.core.log import get_logger
 
 log = get_logger(__name__)
 
-# Remote Radar targets DevOps / Cloud / SRE / Platform roles (independent of the broad
-# LinkedIn TARGET_ROLE_KEYWORDS, which may include AI/ML terms).
-DEFAULT_RR_KEYWORDS = (
-    "devops,dev ops,sre,site reliability,platform engineer,platform engineering,cloud engineer,"
-    "cloud infrastructure,cloud operations,infrastructure engineer,kubernetes,k8s,docker,terraform,"
-    "ansible,helm,aws,gcp,azure,ci/cd,cicd,jenkins,github actions,gitlab ci,linux,sysadmin,"
-    "system administrator,devsecops,observability,prometheus,grafana,openshift,eks,aks,gke"
-)
-# A job TITLE must contain one of these (word match) to count as a DevOps/Cloud role
-DEFAULT_RR_TITLE_KEYWORDS = (
-    "devops,dev ops,devsecops,sre,site reliability,reliability,platform,cloud,infrastructure,infra,"
-    "kubernetes,k8s,openshift,sysadmin,system administrator,systems administrator,systems engineer,"
-    "build engineer,release engineer,deployment engineer,aws,azure,gcp,linux,observability,"
-    "production engineer,operations engineer"
-)
-# AI/ML/data titles are rejected unless the title is also clearly an infra role (e.g. "ML Platform Engineer")
-DEFAULT_RR_EXCLUDE_TITLE = (
-    "machine learning,ml engineer,ai engineer,ai/ml,ml/ai,data scientist,data science,deep learning,"
-    "llm,nlp,computer vision,genai,generative ai,ai researcher,research scientist,data analyst,"
-    "data engineer,prompt engineer,ai trainer,ai tutor"
-)
-
 DEFAULT_SOURCES = "himalayas,remotive,jobicy,remoteok,hn_hiring,weworkremotely,workingnomads,arbeitnow"
 
 
@@ -52,6 +30,32 @@ def _bool(raw: str, default: bool) -> bool:
     if raw is None or str(raw).strip() == "":
         return default
     return str(raw).strip().lower() in ("true", "1", "yes")
+
+
+# The boards whose API has categories, and the prefix a profile uses for each in RR_BOARD_CATEGORIES
+BOARD_CATEGORY_PREFIXES = {
+    "remotive": "Remotive category (remotive.com/api/remote-jobs/categories), e.g. remotive:customer-service",
+    "jobicy-industry": "Jobicy industry, e.g. jobicy-industry:supporting",
+    "jobicy": "Jobicy tag, e.g. jobicy:python",
+    "remoteok": "RemoteOK tag, e.g. remoteok:support",
+    "wwr": "We Work Remotely category feed, e.g. wwr:remote-customer-support-jobs",
+}
+
+
+def parse_board_categories(raw: str) -> dict[str, list[str]]:
+    """
+    "remotive:customer-service,remoteok:support" → {"remotive": ["customer-service"], "remoteok": ["support"]}.
+    A board left out gets one general request (latest listings in every field). Unknown prefixes are skipped.
+    """
+    out: dict[str, list[str]] = {}
+    for entry in _list(raw):
+        board, _, value = (x.strip() for x in entry.partition(":"))
+        if board.lower() not in BOARD_CATEGORY_PREFIXES or not value:
+            log.warning(f"[Config] RR_BOARD_CATEGORIES: '{entry}' ignored (use one of "
+                        f"{', '.join(p + ':<name>' for p in BOARD_CATEGORY_PREFIXES)})")
+            continue
+        out.setdefault(board.lower(), []).append(value)
+    return out
 
 
 class RemoteRadarConfig:
@@ -67,6 +71,8 @@ class RemoteRadarConfig:
     SEARCH_KEYWORDS: list[str] = []
     TITLE_KEYWORDS: list[str] = []
     EXCLUDE_TITLE_KEYWORDS: list[str] = []
+    EXCLUDE_UNLESS: list[str] = []
+    BOARD_CATEGORIES: dict[str, list[str]] = {}
 
     YOUR_NAME: str = ""
     YOUR_ROLE: str = ""
@@ -103,33 +109,23 @@ class RemoteRadarConfig:
         cls.KUBERNETES_MODE = kubernetes
         cls.SEND_EMAILS = True
         cls.MAX_TARGET_EXPERIENCE = float(s("RR_MAX_TARGET_EXPERIENCE", str(BaseConfig.MAX_TARGET_EXPERIENCE)))
-        # RR_* settings > DevOps defaults (DevOps profiles) > the active profile's own role terms
-        devops = kubernetes or BaseConfig.is_devops_track()
+        # Nothing about any field is built in: RR_* settings > the active profile's own role terms (YOUR_ROLE,
+        # TARGET_ROLE_KEYWORDS). Only the explicit --kubernetes mode has its own lists.
         own_terms = ",".join(BaseConfig.role_terms())
         if kubernetes:
             cls.TARGET_ROLE_KEYWORDS = list(BaseConfig.TARGET_ROLE_KEYWORDS)  # K8s keywords
         else:
-            cls.TARGET_ROLE_KEYWORDS = [k.lower() for k in _list(ps("RR_TARGET_ROLE_KEYWORDS",
-                                                                   DEFAULT_RR_KEYWORDS if devops else own_terms))]
-        cls.TITLE_KEYWORDS = [k.lower() for k in _list(ps("RR_TITLE_KEYWORDS",
-                                                         DEFAULT_RR_TITLE_KEYWORDS if devops else own_terms))]
-        excludes = [k.lower() for k in _list(ps("RR_EXCLUDE_TITLE_KEYWORDS", DEFAULT_RR_EXCLUDE_TITLE))]
-        if not devops and not ps("RR_EXCLUDE_TITLE_KEYWORDS"):
-            # never exclude the profile's own field (e.g. "data analyst" for an analyst profile)
-            import re
+            cls.TARGET_ROLE_KEYWORDS = [k.lower() for k in _list(ps("RR_TARGET_ROLE_KEYWORDS", own_terms))]
+        # A job TITLE must contain one of these (word match)
+        cls.TITLE_KEYWORDS = [k.lower() for k in _list(ps("RR_TITLE_KEYWORDS", own_terms))]
+        # Titles with one of these words are rejected, unless they also have one of RR_EXCLUDE_UNLESS
+        # (e.g. exclude "machine learning" unless "platform": "ML Platform Engineer" stays)
+        cls.EXCLUDE_TITLE_KEYWORDS = [k.lower() for k in _list(ps("RR_EXCLUDE_TITLE_KEYWORDS", ""))]
+        cls.EXCLUDE_UNLESS = [k.lower() for k in _list(ps("RR_EXCLUDE_UNLESS", ""))]
+        cls.BOARD_CATEGORIES = parse_board_categories(ps("RR_BOARD_CATEGORIES", ""))
 
-            def _overlaps(a: str, b: str) -> bool:   # whole words, so "ai" never matches inside "maintainer"
-                return bool(re.search(rf"\b{re.escape(a)}\b", b) or re.search(rf"\b{re.escape(b)}\b", a))
-
-            mine = BaseConfig.role_terms()
-            excludes = [x for x in excludes if not any(_overlaps(x, t) for t in mine)]
-        cls.EXCLUDE_TITLE_KEYWORDS = excludes
-
-        default_search = (
-            "kubernetes,k8s,openshift,platform engineer kubernetes,devops kubernetes" if kubernetes
-            else "devops,kubernetes,site reliability,cloud engineer,platform engineer" if devops
-            else ",".join(BaseConfig.search_terms(8))
-        )
+        default_search = ("kubernetes,k8s,openshift,platform engineer kubernetes,devops kubernetes" if kubernetes
+                          else ",".join(BaseConfig.search_terms(8)))
         key = "RR_KUBERNETES_SEARCH_KEYWORDS" if kubernetes else "RR_SEARCH_KEYWORDS"
         cls.SEARCH_KEYWORDS = _list(ps(key, default_search))
 
@@ -150,7 +146,11 @@ class RemoteRadarConfig:
         log.info("=" * 55)
         log.info(f"  Active Profile   : {cls.PROFILE_NAME}")
         log.info(f"  Sources          : {', '.join(cls.SOURCES)}")
-        log.info(f"  Search Keywords  : {', '.join(cls.SEARCH_KEYWORDS)}")
+        log.info(f"  Search Keywords  : {', '.join(cls.SEARCH_KEYWORDS) or '⚠️ none: set YOUR_ROLE or RR_SEARCH_KEYWORDS'}")
+        if not cls.TITLE_KEYWORDS:
+            log.warning("  Title Keywords   : ⚠️ none: set YOUR_ROLE or RR_TITLE_KEYWORDS (no title can match)")
+        cats = "; ".join(f"{b}: {', '.join(v)}" for b, v in cls.BOARD_CATEGORIES.items())
+        log.info(f"  Board categories : {cats or 'none (latest listings of every field)'}")
         log.info(f"  Mode             : {'🟢 Live API Fetch' if cls.SCRAPE_MODE else '🟡 MongoDB Backlog'}")
         if cls.KUBERNETES_MODE:
             log.info("  Role Focus       : ☸️  KUBERNETES ONLY (--kubernetes)")

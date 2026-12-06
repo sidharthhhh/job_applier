@@ -217,7 +217,7 @@ def collect_companies(client, db, args) -> list[dict]:
             log.error(f"[CLI ERROR] Unknown job board(s): {', '.join(unknown)}. Available: {', '.join(FETCHERS)}")
             sys.exit(2)
         log.info(f"[Company Intel]   Fetching remote job boards: {', '.join(boards)}")
-        bc = board_companies(boards, keywords=Config.BOARD_SEARCH_KEYWORDS)
+        bc = board_companies(boards, keywords=Config.BOARD_SEARCH_KEYWORDS, categories=Config.BOARD_CATEGORIES)
         log.info(f"[Company Intel]   Boards: {len(bc)} companies")
         hiring_groups.append(bc)
     # Wellfound / board companies: keep only those hiring for YOUR roles, most relevant openings first

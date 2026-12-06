@@ -1,10 +1,10 @@
 """
 engine/discovery/scraper/feed_fetcher.py
-Fetches worldwide remote, contract, and freelance DevOps / Cloud / SRE jobs from public APIs.
-Each board is queried with its DevOps/infra filter where the API supports one:
-  Himalayas (q= search), Remotive (devops/software-dev), Jobicy (industry/tag=devops),
-  RemoteOK (tag=devops/kubernetes/sysadmin/aws/cloud), WeWorkRemotely (DevOps/SysAdmin feed),
-  Working Nomads, Arbeitnow, HN "Who is hiring?".
+Fetches worldwide remote, contract, and freelance jobs from public APIs, for any field.
+Nothing about a field is built in: Himalayas searches the profile's own search terms, and the boards with
+categories (Remotive, Jobicy, RemoteOK, WeWorkRemotely) use the categories the profile chose in
+RR_BOARD_CATEGORIES, or else one general request each. Working Nomads, Arbeitnow and HN "Who is hiring?"
+always give their latest listings. The Remote Radar filter then keeps only the profile's own titles.
 """
 
 import hashlib
@@ -12,6 +12,7 @@ import html
 import re
 import xml.etree.ElementTree as ET
 from datetime import UTC
+from urllib.parse import quote
 
 import requests
 
@@ -24,7 +25,10 @@ log = get_logger(__name__)
 HEADERS = {"User-Agent": "JobRadar/1.0"}
 
 # Search terms for boards that support keyword search (set per run from the profile / --k8s)
-SEARCH_KEYWORDS: list[str] = ["devops", "kubernetes", "site reliability", "cloud engineer", "platform engineer"]
+SEARCH_KEYWORDS: list[str] = []
+# Board categories chosen by the profile (RR_BOARD_CATEGORIES), e.g. {"remotive": ["customer-support"]};
+# a board without any gets one general request (its latest listings in every field)
+BOARD_CATEGORIES: dict[str, list[str]] = {}
 
 # Indicators that a role is open to a candidate in India / Worldwide
 GLOBAL_ACCEPT_TERMS = (
@@ -141,7 +145,6 @@ def fetch_himalayas() -> list[dict]:
     jobs = []
     seen = set()
     # NOTE: Himalayas search uses `q=` (`keyword=` is silently ignored). Max 20 per page.
-    from urllib.parse import quote
     endpoints = ["https://himalayas.app/jobs/api?limit=20"]
     for kw in SEARCH_KEYWORDS:
         for offset in (0, 20):
@@ -187,10 +190,8 @@ def fetch_himalayas() -> list[dict]:
 def fetch_remotive() -> list[dict]:
     jobs = []
     seen = set()
-    urls = [
-        "https://remotive.com/api/remote-jobs?category=devops&limit=50",
-        "https://remotive.com/api/remote-jobs?category=software-dev&limit=50",
-    ]
+    urls = [f"https://remotive.com/api/remote-jobs?category={quote(c)}&limit=50"
+            for c in BOARD_CATEGORIES.get("remotive", [])] or ["https://remotive.com/api/remote-jobs?limit=50"]
     for url in urls:
         try:
             r = requests.get(url, headers=HEADERS, timeout=15)
@@ -221,12 +222,9 @@ def fetch_remotive() -> list[dict]:
 def fetch_jobicy() -> list[dict]:
     jobs = []
     seen = set()
-    urls = [
-        "https://jobicy.com/api/v2/remote-jobs?count=50&industry=devops",
-        "https://jobicy.com/api/v2/remote-jobs?count=50&tag=devops",
-        "https://jobicy.com/api/v2/remote-jobs?count=50&tag=kubernetes",
-        "https://jobicy.com/api/v2/remote-jobs?count=50&tag=aws",
-    ]
+    base = "https://jobicy.com/api/v2/remote-jobs?count=50"
+    urls = ([f"{base}&industry={quote(i)}" for i in BOARD_CATEGORIES.get("jobicy-industry", [])]
+            + [f"{base}&tag={quote(t)}" for t in BOARD_CATEGORIES.get("jobicy", [])]) or [base]
     for url in urls:
       try:
         r = requests.get(url, headers=HEADERS, timeout=15)
@@ -257,9 +255,11 @@ def fetch_jobicy() -> list[dict]:
 def fetch_remoteok() -> list[dict]:
     jobs = []
     seen = set()
-    for tag in ("devops", "kubernetes", "sysadmin", "aws", "cloud"):
+    urls = [f"https://remoteok.com/api?tag={quote(t)}"
+            for t in BOARD_CATEGORIES.get("remoteok", [])] or ["https://remoteok.com/api"]
+    for url in urls:
       try:
-        r = requests.get(f"https://remoteok.com/api?tag={tag}", headers=HEADERS, timeout=15)
+        r = requests.get(url, headers=HEADERS, timeout=15)
         if r.status_code == 200:
             data = r.json()
             for item in data[1:] if isinstance(data, list) else []:
@@ -348,16 +348,14 @@ def fetch_hn_hiring() -> list[dict]:
 
 
 def fetch_weworkremotely() -> list[dict]:
-    """Fetch remote programming & engineering listings from We Work Remotely RSS."""
+    """Fetch listings from We Work Remotely RSS: the profile's category feeds, or the all-jobs feed."""
     jobs: list[dict] = []
     seen = set()
-    for feed in ("remote-devops-sysadmin-jobs", "remote-programming-jobs"):
+    urls = [f"https://weworkremotely.com/categories/{quote(feed)}.rss"
+            for feed in BOARD_CATEGORIES.get("wwr", [])] or ["https://weworkremotely.com/remote-jobs.rss"]
+    for url in urls:
       try:
-        r = requests.get(
-            f"https://weworkremotely.com/categories/{feed}.rss",
-            headers=HEADERS,
-            timeout=20,
-        )
+        r = requests.get(url, headers=HEADERS, timeout=20)
         r.raise_for_status()
         root = ET.fromstring(r.content)
         for item in root.findall("./channel/item")[:120]:
@@ -466,10 +464,15 @@ FETCHERS = {
 }
 
 
-def fetch_all_remote_feeds(sources: list[str], keywords: list[str] | None = None) -> list[dict]:
-    global SEARCH_KEYWORDS
-    if keywords:
-        SEARCH_KEYWORDS = [k for k in keywords if k.strip()]
+def fetch_all_remote_feeds(sources: list[str], keywords: list[str] | None = None,
+                           categories: dict[str, list[str]] | None = None) -> list[dict]:
+    """
+    Latest listings from each board in `sources`. `keywords` are the search terms (Himalayas);
+    `categories` the board categories per board (see BOARD_CATEGORIES). Both come from the profile.
+    """
+    global SEARCH_KEYWORDS, BOARD_CATEGORIES
+    SEARCH_KEYWORDS = [k for k in (keywords or []) if k.strip()]
+    BOARD_CATEGORIES = {board: list(values) for board, values in (categories or {}).items()}
     all_jobs: list[dict] = []
     for src in sources:
         fn = FETCHERS.get(src.lower().strip())

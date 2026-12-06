@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from engine.core.config import Config as BaseConfig
 from engine.core.log import get_logger
+from engine.discovery.config import parse_board_categories
 
 log = get_logger(__name__)
 
@@ -29,18 +30,7 @@ def _bool(raw: str, default: bool) -> bool:
     return str(raw).strip().lower() in ("1", "true", "yes")
 
 
-# YC tags/industries/one-liner terms that mark an infra / DevOps / backend company
-DEFAULT_COMPANY_KEYWORDS = (
-    "devops,infrastructure,developer tools,kubernetes,observability,monitoring,ci/cd,sre,"
-    "cloud computing,cloud infrastructure,platform engineering,devsecops,containers,serverless,"
-    "databases,data engineering,open source,infrastructure as code,ai infrastructure"
-)
 DEFAULT_BOARDS = "himalayas,weworkremotely,remotive,jobicy,remoteok,workingnomads,arbeitnow,hn_hiring"
-# Job titles worth showing from company job boards
-DEFAULT_JOB_KEYWORDS = (
-    "devops,sre,site reliability,platform engineer,infrastructure,cloud,kubernetes,backend,software engineer,"
-    "full stack,node,python,golang,observability,security engineer,data engineer"
-)
 
 
 class CompanyIntelConfig:
@@ -55,6 +45,7 @@ class CompanyIntelConfig:
     MAX_JOB_EXPERIENCE: float = 3.0
     BOARDS: list[str] = []                  # remote job boards used by --source boards/all
     BOARD_SEARCH_KEYWORDS: list[str] = []   # search terms for boards that support search (Himalayas)
+    BOARD_CATEGORIES: dict[str, list[str]] = {}  # categories of Remotive/Jobicy/RemoteOK/WWR (RR_BOARD_CATEGORIES)
 
     MAX_PAGES_PER_SITE: int = 10
     REQUEST_TIMEOUT: int = 15
@@ -98,21 +89,19 @@ class CompanyIntelConfig:
         ps = BaseConfig.profile_setting  # per-person keys: never from root .env
         cls.PROFILE_NAME = BaseConfig.PROFILE_NAME
         cls.SOURCE = s("CI_SOURCE", "yc").lower()
-        # CI_* settings > DevOps defaults (DevOps profiles) > the active profile's own role terms.
-        # Non-DevOps profiles get no YC industry filter: every startup hires support / analysts / backend.
-        devops = BaseConfig.is_devops_track()
-        cls.COMPANY_KEYWORDS = [k.lower() for k in _list(ps("CI_COMPANY_KEYWORDS", DEFAULT_COMPANY_KEYWORDS if devops else ""))]
+        # Nothing about any field is built in: CI_* settings > the active profile's own role terms.
+        # No CI_COMPANY_KEYWORDS → no YC industry filter (every startup hires support / analysts / engineers).
+        cls.COMPANY_KEYWORDS = [k.lower() for k in _list(ps("CI_COMPANY_KEYWORDS", ""))]
         cls.REGIONS = _list(s("CI_REGIONS", "Remote,Fully Remote,India,South Asia"))
         cls.MAX_TEAM_SIZE = _int(s("CI_MAX_TEAM_SIZE", "0"), 0)
         cls.ONLY_HIRING = _bool(s("CI_ONLY_HIRING"), True)
         cls.LIMIT = _int(s("CI_LIMIT", "25"), 25)
-        cls.JOB_KEYWORDS = [k.lower() for k in _list(ps("CI_JOB_KEYWORDS",
-                                                       DEFAULT_JOB_KEYWORDS if devops else ",".join(BaseConfig.role_terms())))]
+        cls.JOB_KEYWORDS = [k.lower() for k in _list(ps("CI_JOB_KEYWORDS", ",".join(BaseConfig.role_terms())))]
         cls.MAX_JOB_EXPERIENCE = float(s("CI_MAX_JOB_EXPERIENCE", str(BaseConfig.MAX_TARGET_EXPERIENCE)))
         cls.BOARDS = [b.lower() for b in _list(s("CI_BOARDS", s("RR_SOURCES", DEFAULT_BOARDS)))]
         cls.BOARD_SEARCH_KEYWORDS = _list(ps("CI_BOARD_SEARCH_KEYWORDS", ps("RR_SEARCH_KEYWORDS",
-            "devops,kubernetes,site reliability,cloud engineer,platform engineer" if devops
-            else ",".join(BaseConfig.search_terms(8)))))
+                                                                     ",".join(BaseConfig.search_terms(8)))))
+        cls.BOARD_CATEGORIES = parse_board_categories(ps("CI_BOARD_CATEGORIES", ps("RR_BOARD_CATEGORIES", "")))
         cls.MAX_PAGES_PER_SITE = _int(s("CI_MAX_PAGES_PER_SITE", "10"), 10)
         cls.AI_SUMMARY = _bool(s("CI_AI_SUMMARY"), True)
         cls.CANDIDATE_ROLE = BaseConfig.YOUR_ROLE
@@ -151,7 +140,8 @@ class CompanyIntelConfig:
             log.info(f"  Regions          : {', '.join(cls.REGIONS) or 'any'}")
             log.info(f"  Hiring only      : {cls.ONLY_HIRING} | Max team size: {cls.MAX_TEAM_SIZE or 'any'}")
         log.info(f"  Companies/run    : {cls.LIMIT} | Workers: {cls.WORKERS} | Pages/site: {cls.MAX_PAGES_PER_SITE}")
-        log.info(f"  Job keywords     : {', '.join(cls.JOB_KEYWORDS[:8])}{'…' if len(cls.JOB_KEYWORDS) > 8 else ''}")
+        log.info(f"  Job keywords     : {', '.join(cls.JOB_KEYWORDS[:8])}{'…' if len(cls.JOB_KEYWORDS) > 8 else ''}"
+                 f"{'⚠️ none: set YOUR_ROLE or CI_JOB_KEYWORDS' if not cls.JOB_KEYWORDS else ''}")
         log.info(f"  Wikidata/GitHub  : {cls.USE_WIKIDATA}/{cls.USE_GITHUB} | MX check: {cls.VERIFY_EMAIL_MX} "
                  f"| AI summary: {cls.AI_SUMMARY}")
         log.info(f"  MongoDB          : {cls.MONGO_DB}.{cls.COLLECTION}")
