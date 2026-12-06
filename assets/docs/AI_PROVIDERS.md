@@ -24,8 +24,8 @@ A provider that's switched on but has no key is skipped. **Order:** `AI_PROVIDER
 **Pick providers for one run** with `--ai` (exact order; listing a provider turns it on for that run):
 
 ```bash
-python main.py --profile sidharth --ai claude,openai                     # LinkedIn: Claude, then ChatGPT
-python main.py --naukri --profile sidharth --ai chatgpt,gemini           # aliases: chatgpt=openai, anthropic=claude
+python main.py --profile myname --ai claude,openai                     # LinkedIn: Claude, then ChatGPT
+python main.py --naukri --profile myname --ai chatgpt,gemini           # aliases: chatgpt=openai, anthropic=claude
 python main.py --company-intel --outreach --dry-run --ai claude          # Claude only (then templates)
 ```
 
@@ -78,7 +78,7 @@ You don't need a paid AI API. Pick one:
 |---|---|---|
 | **Gemini free key** (recommended) | Free (daily limits) | https://aistudio.google.com/apikey → `GEMINI_API_KEY=...` and `AI_PROVIDER=gemini`. Takes 2 minutes, no card needed. |
 | **Groq free key** | Free (rate limits) | https://console.groq.com/keys → `GROK_API_KEY=gsk_...` |
-| **Ollama** (offline) | Free | Install from https://ollama.com, then `ollama pull gemma3:12b` (needs ~8–16 GB RAM) |
+| **Ollama** (offline) | Free | Windows/macOS: the installer from https://ollama.com; Linux: `curl -fsSL https://ollama.com/install.sh \| sh`. Then `ollama pull gemma3:12b` (needs ~8–16 GB RAM) |
 | **Assisted mode** | Your existing ChatGPT / Claude / Gemini account | `--ai assisted` (see below) |
 
 If no AI is available, the run prints these options once and uses your profile templates.
@@ -89,18 +89,20 @@ The app builds each prompt from your profile and the job or company research in 
 
 ```bash
 # one email at a time (press Enter after copying each answer)
-python main.py --remote-radar --profile sidharth --ai assisted --dry-run
-python main.py --profile sidharth --ai gemini,assisted                   # LinkedIn: free Gemini API first, you only when it fails
-python main.py --naukri --profile sidharth --ai assisted --assisted-site claude
+python main.py --remote-radar --profile myname --ai assisted --dry-run
+python main.py --profile myname --ai gemini,assisted                   # LinkedIn: free Gemini API first, you only when it fails
+python main.py --naukri --profile myname --ai assisted --assisted-site claude
 
 # Company Intel outreach in batches: ONE paste for up to 10 companies
-python main.py --company-intel --profile sidharth --outreach --assisted-batch export --limit 10
+python main.py --company-intel --profile myname --outreach --assisted-batch export --limit 10
 #   → paste the copied pack into a NEW chat, send, copy the whole JSON answer, then:
-python main.py --company-intel --profile sidharth --outreach --assisted-batch import             # reads the clipboard
-python main.py --company-intel --profile sidharth --outreach --assisted-batch import --answers answer.json
-python main.py --company-intel --profile sidharth --outreach --review      # approve / edit / reject them
-python main.py --company-intel --profile sidharth --outreach --send        # send ONLY the approved ones
+python main.py --company-intel --profile myname --outreach --assisted-batch import             # reads the clipboard
+python main.py --company-intel --profile myname --outreach --assisted-batch import --answers answer.json
+python main.py --company-intel --profile myname --outreach --review      # approve / edit / reject them
+python main.py --company-intel --profile myname --outreach --send        # send ONLY the approved ones
 ```
+
+**Clipboard:** works out of the box on Windows and macOS. On Linux, install `xclip` (X11) or `wl-clipboard` (Wayland), e.g. `sudo apt install xclip`; without one, the app writes the prompt to a file and tells you where, and you can paste answers into the terminal with **p**.
 
 While waiting for an answer, you can press **Enter** (read the clipboard), **p** (paste the answer into the terminal and finish with `END`), **s** (skip; the next provider or template is used) or **q** (stop assisted mode for this run).
 

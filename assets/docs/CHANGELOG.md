@@ -6,6 +6,8 @@ Recent features and fixes that change behaviour.
 
 ## 🆕 New platforms & features
 
+- **Setup for Windows, macOS and Linux:** [Getting started](GETTING_STARTED.md) now walks through installing Python, Git, Docker and Chrome on each system, then MongoDB (Docker, native or Atlas), your settings, a first safe run and your logins, with a troubleshooting table per system. The MongoDB Docker command now keeps data in a named volume, restarts with Docker and listens on `127.0.0.1` only.
+- **`.env.example` is field-neutral:** search queries, keywords and Wellfound role pages are examples you switch on, so a fresh `.env` searches for your `YOUR_ROLE` titles instead of DevOps ones. Your existing `.env` is not changed. The profile template's resume path is now `assets/resume.pdf`, matching the setup guide, and `EMAIL_RECONTACT_DAYS` plus the Company Intel source switches are documented.
 - **Ready for contributors:** a [Contributing guide](../../CONTRIBUTING.md), a code of conduct, a security policy, issue and pull-request templates, and `python scripts/dev_setup.py`, which creates a safe sandbox: a `.env` in preview mode (`DRY_RUN=true`) and a fake `dev` profile with its own database, so nothing real is sent. CI now runs on every pull request, and `.github/rulesets/` holds the branch and tag protection rules.
 - **Every platform follows your profile; nothing about any field is built in:**
   - LinkedIn, Naukri, Remote Radar and Company Intel take their search terms, title filters and job keywords from the profile's own `YOUR_ROLE` titles (and `TARGET_ROLE_KEYWORDS`) unless you set them. A support specialist or data analyst profile works without copying anyone's DevOps lists.
@@ -35,7 +37,7 @@ Recent features and fixes that change behaviour.
 - **Kubernetes mode** (`--k8s`) for LinkedIn, Naukri and Remote Radar, with an "immediate joiner" line added to emails only in this mode.
 - **No API key? Assisted mode:** use your ChatGPT / Claude / Gemini account by copy-paste (`--ai assisted`), with one paste for up to 10 outreach emails (`--assisted-batch`). See [No API key? Start here](AI_PROVIDERS.md#-no-api-key-start-here).
 - **Claude & ChatGPT** join Bedrock, Gemini, Grok and Ollama. Switch each provider on or off with `ENABLE_<NAME>`, or pick them per run with `--ai claude,openai`. See [AI Provider Setup](AI_PROVIDERS.md).
-- **Multiple tracks per person:** e.g. `sidharth` (DevOps) and `sidharth_fullstack` (backend/Node.js/system design) sharing one history.
+- **Multiple tracks per person:** e.g. `myname` (DevOps) and `myname_fullstack` (backend/Node.js/system design) sharing one history.
 - **Docker + CI/CD:** non-root Playwright image with Xvfb, a Compose stack with authenticated MongoDB, and GitHub Actions for lint, type checks, 770+ tests, gitleaks, Trivy, a signed GHCR release, and Dependabot.
 - **AI guardrails everywhere:** untrusted job/company text can't steer the AI, and unsafe AI output (secrets, placeholders, injected text, stray contact details) never reaches an email or an application form. See [Security](SECURITY_AND_PRIVACY.md).
 - **MIT `LICENSE`** with ownership details.

@@ -67,7 +67,7 @@ Every Naukri screening answer (CTC, notice days, experience per skill, contacts,
 
 ## 👥 Several people or job tracks
 
-**Two tracks, one person:** create one profile per job track and point both at the same `MONGO_DB`. For example, `sidharth` (DevOps/Cloud) and `sidharth_fullstack` (backend/Node.js/system design) each get their own role, skills, pitch and targets. Application history, email cooldowns and the no-repeat guard are shared, so no company or recruiter is contacted twice. Saved logins (`session/<profile>/cookies.json`, `session/naukri/naukri_cookies_<profile>.json`) can be copied between them.
+**Two tracks, one person:** create one profile per job track and point both at the same `MONGO_DB`. For example, `myname` (DevOps/Cloud) and `myname_fullstack` (backend/Node.js/system design) each get their own role, skills, pitch and targets. Application history, email cooldowns and the no-repeat guard are shared, so no company or recruiter is contacted twice. Saved logins (`session/<profile>/cookies.json`, `session/naukri/naukri_cookies_<profile>.json`) can be copied between them.
 
 **Adding a new person:** copy `profiles/_template`, fill in `YOUR_ROLE`, `TARGET_ROLE_KEYWORDS`, the identity fields and logins. The rules that keep people apart:
 

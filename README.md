@@ -60,32 +60,52 @@ flowchart LR
 
 ## ⚡ Quick start
 
-**You need:** Python 3.12+, MongoDB (one Docker command below, or a free Atlas cluster), a Gmail [App Password](https://myaccount.google.com/apppasswords), and one AI key ([Gemini's is free](https://aistudio.google.com/apikey)) or none at all.
+Works on **Windows, macOS and Linux**. **You need:** Python 3.12 or 3.13, Git, MongoDB (one Docker command below, or a free Atlas cluster), a Gmail [App Password](https://myaccount.google.com/apppasswords), and one AI key ([Gemini's is free](https://aistudio.google.com/apikey)) or none at all. New to these? **[Getting started](assets/docs/GETTING_STARTED.md)** shows how to install each one on your system.
 
-```powershell
-# 1. Install
-git clone https://github.com/sidharthhhh/job_applier.git
-cd job_applier
-python -m venv .venv
-.\.venv\Scripts\Activate.ps1                 # Linux / macOS: source .venv/bin/activate
+**1. Install** (macOS / Linux)
+
+```bash
+git clone https://github.com/sidharthhhh/job_applier.git && cd job_applier
+python3 --version                            # needs 3.12 or 3.13 (otherwise use python3.12 below)
+python3 -m venv .venv && source .venv/bin/activate
 pip install -e .
-python -m playwright install chromium
-
-# 2. Start MongoDB
-docker run -d --name mongodb -p 27017:27017 mongo:9.0
-
-# 3. Your settings, your profile, your resume
-copy .env.example .env
-mkdir profiles\myname
-copy profiles\_template\profile.env.example profiles\myname\profile.env
-copy C:\path\to\your_resume.pdf assets\resume.pdf
-
-# 4. Check your email login, then preview a run: nothing is sent
-job-applier --profile myname --test-smtp
-job-applier --profile myname --dry-run
+python -m playwright install chromium        # Linux: add --with-deps
 ```
 
-In `profiles/myname/profile.env`, set at least `YOUR_NAME`, `YOUR_ROLE` (your job titles), `SMTP_EMAIL` and `SMTP_PASSWORD`. Then save a login for each site you'll use: `python scripts/linkedin_login.py --profile myname` (also `wellfound_login.py` and `naukri_login.py`). Folders like `session/`, `logs/` and `exports/` are created for you.
+**1. Install** (Windows, PowerShell)
+
+```powershell
+git clone https://github.com/sidharthhhh/job_applier.git; cd job_applier
+py -3.12 -m venv .venv; .\.venv\Scripts\Activate.ps1
+pip install -e .
+python -m playwright install chromium
+```
+
+**2. Start MongoDB** (any system, with Docker)
+
+```shell
+docker run -d --name mongodb -p 127.0.0.1:27017:27017 -v mongodb-data:/data/db --restart unless-stopped mongo:9.0
+```
+
+**3. Your settings, your profile, your resume**
+
+```bash
+cp .env.example .env                       # Windows: copy .env.example .env
+mkdir -p profiles/myname                   # Windows: mkdir profiles\myname
+cp profiles/_template/profile.env.example profiles/myname/profile.env
+cp ~/Documents/resume.pdf assets/resume.pdf
+```
+
+In `profiles/myname/profile.env`, set at least `YOUR_NAME`, `YOUR_ROLE` (your job titles), `SMTP_EMAIL` and `SMTP_PASSWORD`; put your AI key in `.env`.
+
+**4. Check your email login, then preview: nothing is sent**
+
+```shell
+job-applier --profile myname --test-smtp
+job-applier --remote-radar --profile myname --dry-run
+```
+
+For LinkedIn, Wellfound and Naukri, save each login once (a browser window opens): `python scripts/linkedin_login.py --profile myname`, likewise `wellfound_login.py` and `naukri_login.py`. Folders like `session/`, `logs/` and `exports/` are created for you.
 
 👉 The full walkthrough is in **[Getting started](assets/docs/GETTING_STARTED.md)**.
 
@@ -138,11 +158,13 @@ Details in **[Security & privacy](assets/docs/SECURITY_AND_PRIVACY.md)**.
 
 Contributions are welcome, from a typo fix to a new job board! Fork the repo, branch from `main` and open a pull request. One command sets up a safe sandbox: a `.env` in preview mode and a fake `dev` profile, so nothing real is ever sent.
 
-```bash
+```shell
 pip install -e . -r requirements-dev.txt
 python scripts/dev_setup.py
 job-applier --profile dev --dry-run
-ruff check . && mypy && pytest        # the checks CI runs
+ruff check .                          # the checks CI runs: lint,
+mypy                                  # types,
+pytest                                # tests
 ```
 
 👉 Start with the **[Contributing guide](CONTRIBUTING.md)**: setup, how `.env` and `profile.env` work, the ground rules and the review process. Please also read the [Code of conduct](.github/CODE_OF_CONDUCT.md), and report security issues privately as described in the [Security policy](.github/SECURITY.md).

@@ -103,13 +103,14 @@ def main(argv: list[str] | None = None) -> int:
     if mongo_reachable(uri):
         log.info("  ✓ MongoDB is reachable")
     else:
-        log.warning("  ⚠️ MongoDB is not reachable. Start one with:  docker run -d --name mongodb -p 27017:27017 mongo:9.0")
+        log.warning("  ⚠️ MongoDB is not reachable. Start one with:\n     "
+                    "docker run -d --name mongodb -p 127.0.0.1:27017:27017 -v mongodb-data:/data/db --restart unless-stopped mongo:9.0")
         log.info("     (the tests that need it are skipped without it; everything else still runs)")
 
     log.info("\nNext steps:")
     log.info("  job-applier --profile dev --dry-run              # LinkedIn preview with the fake profile")
     log.info("  job-applier --remote-radar --profile dev --dry-run")
-    log.info("  ruff check . && mypy && pytest                    # the checks CI runs")
+    log.info("  ruff check .   then   mypy   then   pytest       # the checks CI runs")
     return 0
 
 

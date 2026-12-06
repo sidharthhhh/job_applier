@@ -11,7 +11,7 @@ Requires a saved Naukri session (`python scripts/naukri_login.py --profile devop
 
 **How many jobs:** every keyword in `NAUKRI_KEYWORDS` is a separate search. `NAUKRI_PAGES_PER_SEARCH` sets how many result pages each search reads, and `NAUKRI_MAX_POSTS_PER_KEYWORD` caps jobs **per keyword** (each keyword gets its own budget). `NAUKRI_FRESHNESS_DAYS` sets how recent jobs must be. A wide setup (~28 keywords × 5 pages × 30 days) collects many more jobs but takes 20–30 minutes to scrape. Applying is still capped by `NAUKRI_MAX_APPLIES_PER_DAY` and by Naukri's own daily limit.
 
-```powershell
+```shell
 python main.py --naukri --profile devops --dry-run                 # 1. preview: scrape + filter (saves jobs to DB), list jobs it WOULD apply to, preview emails
 python main.py --naukri --profile devops                           # 2. full run
 python main.py --naukri --profile devops --limit 15                # cap applications this run

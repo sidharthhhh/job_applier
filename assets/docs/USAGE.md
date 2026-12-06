@@ -9,15 +9,13 @@ Everyday commands for every platform, the rules they share, and a daily routine.
 
 ## Before every run
 
-```powershell
-# 1. Activate the virtual environment
-.venv\Scripts\activate              # Windows (PowerShell)
-source .venv/bin/activate           # Linux / macOS
+```shell
+# 1. Activate the project environment (in every new terminal, from the project folder)
+source .venv/bin/activate           # macOS / Linux
+.\.venv\Scripts\Activate.ps1        # Windows (PowerShell)
 
 # 2. Make sure MongoDB is running (otherwise you get "ServerSelectionTimeoutError ... localhost:27017")
-docker start mongodb                                    # existing container
-docker run -d --name mongodb -p 27017:27017 mongo:9.0   # first time only
-docker update --restart unless-stopped mongodb          # optional: auto-start with Docker
+docker start mongodb                # the container from Getting started, step 3
 
 # 3. See every available flag
 job-applier --help                      # = python main.py --help (every platform's flags)
@@ -27,15 +25,15 @@ python -m engine.discovery.main --help
 python -m engine.research.main --help
 ```
 
-**One entry point, one platform per run:** `python main.py` = LinkedIn, `--wellfound`, `--naukri`, `--remote-radar`. `--profile`, `--dry-run`, `--k8s`, `--limit` and similar flags work with every platform that supports them.
+**One entry point, one platform per run:** `python main.py` = LinkedIn, `--wellfound`, `--naukri`, `--remote-radar`, `--company-intel`. `--profile`, `--dry-run`, `--k8s`, `--limit` and similar flags work with every platform that supports them.
 
 ## 🤝 Rules every platform shares
 
 - LinkedIn, Naukri and Remote Radar emails use the same AI writer and signature, and say where the job was seen (LinkedIn, Naukri.com, Remotive...).
-- **No repeat emails, ever:** an address emailed once by *any* platform or profile (LinkedIn, Wellfound, Naukri, Remote Radar; `sidharth` and `sidharth_fullstack` share the history) is never emailed again. The check happens in the mailer itself against every platform's send history, plus a global `email_send_ledger`, case-insensitive. If MongoDB is unreachable, nothing is sent. To allow a follow-up after N days, set `EMAIL_RECONTACT_DAYS=N` (default `0` = never).
+- **No repeat emails, ever:** an address emailed once by *any* platform or profile (LinkedIn, Wellfound, Naukri, Remote Radar; `myname` and `myname_fullstack` share the history) is never emailed again. The check happens in the mailer itself against every platform's send history, plus a global `email_send_ledger`, case-insensitive. If MongoDB is unreachable, nothing is sent. To allow a follow-up after N days, set `EMAIL_RECONTACT_DAYS=N` (default `0` = never).
 - LinkedIn, Naukri and Remote Radar count `MAX_EMAILS_PER_DAY` per platform per day, across runs (Wellfound caps each run). `--limit` only lowers it for one run.
 - `--k8s` is always opt-in. Without it, nothing Kubernetes-specific (queries, strict filter, "immediate joiner" line) is applied.
-- Output is UTF-8, so `python main.py ... > run.log` works on Windows.
+- Output is UTF-8 on every system, so `python main.py ... > run.log` works on Windows too.
 
 ## ⚡ Command cheat sheet
 
@@ -78,7 +76,7 @@ python -m engine.research.main --help
 
 ## 🔑 Login session tools
 
-```powershell
+```shell
 python scripts/linkedin_login.py                          # LinkedIn, default profile
 python scripts/linkedin_login.py --profile devops         # LinkedIn, named profile
 python scripts/wellfound_login.py                  # Wellfound, default profile
@@ -90,9 +88,8 @@ python scripts/naukri_login.py --profile devops    # Naukri, named profile
 
 ## 📅 Recommended daily routine
 
-```powershell
-docker start mongodb
-.venv\Scripts\activate
+```shell
+# first: activate .venv and start MongoDB (see "Before every run")
 
 # LinkedIn — Kubernetes roles, immediate joiner
 python main.py --profile devops --status            # queries already searched today, pending emails

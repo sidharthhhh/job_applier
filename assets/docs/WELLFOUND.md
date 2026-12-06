@@ -6,7 +6,7 @@ You can also run it from the root: `python main.py --wellfound ...` (or `python 
 
 ## Full Scrape & Apply Pipeline
 Scrapes fresh listings, saves to MongoDB, applies to matches, and cold-emails recruiters:
-```powershell
+```shell
 python main.py --wellfound --profile devops
 ```
 
@@ -47,7 +47,7 @@ Every skipped job shows a reason that names the answer to change, e.g. `co-found
 **Scraping is personalised too, not just applying.** With `--profile <name>`:
 - **Which pages:** the profile's `WELLFOUND_ROLE_SLUGS`. Without them, pages are built from its own search: its `YOUR_ROLE` titles first, then the job titles in `TARGET_ROLE_KEYWORDS` ("site reliability engineer" → `site-reliability-engineer`). Skills such as "kubernetes" or "excel" aren't titles, so they don't become pages. At most `WF_MAX_ROLE_PAGES` (default 12) pages are searched. Location works as before (`WELLFOUND_LOCATION`).
 - **What's kept:** the broad check runs **while scraping**. Each startup's other openings (sales, design…) shown on the page are dropped on the spot. Every page is still read, so none of your jobs are missed. The run ends with "N/M listings are your roles — saved; K fit all your answers" and the top reasons the rest were skipped.
-- **Who it was for:** saved jobs are tagged with the profile (`scraped_for`), which helps when profiles share a database (e.g. `sidharth` and `sidharth_fullstack`). `--status` shows how many were scraped for this profile.
+- **Who it was for:** saved jobs are tagged with the profile (`scraped_for`), which helps when profiles share a database (e.g. `myname` and `myname_fullstack`). `--status` shows how many were scraped for this profile.
 - Without `--profile`, the root `.env` search is used, and the run says so.
 
 Saved jobs include each company's Wellfound slug and one-line pitch (`company_slug`, `company_concept`), which Company Intel uses. `--status` shows your desired titles, the roles you search for, your answers and how many backlog jobs match. `--all-roles` bypasses the filter.
@@ -80,12 +80,12 @@ Many companies add their own questions to the apply form. Each question is read 
 Searchable dropdowns (e.g. location pickers) are left to the site's default. `--dry-run` prints every question with its answer and where it came from (`[rule]`, `[ai]`, `[fallback]`, `[missing]`), so you can check real forms before anything is submitted.
 
 ## Scrape Fresh Jobs Only
-```powershell
+```shell
 python main.py --wellfound --profile devops --scrape-only
 ```
 
 ## Direct Backlog Apply (Skip Scraping)
-```powershell
+```shell
 python main.py --wellfound --profile devops --apply-only               # up to daily limit (default 40)
 python main.py --wellfound --profile devops --apply-only --limit 15    # custom batch size
 python main.py --wellfound --profile devops --apply-only --no-email    # apply, no cold emails
@@ -94,23 +94,23 @@ python main.py --wellfound --profile devops --apply-only --headed      # watch t
 ```
 
 ## Dry-Run Application Preview
-```powershell
+```shell
 python main.py --wellfound --profile devops --apply-only --dry-run --limit 3
 ```
 
 ## Re-attempt Failed Applications
 Failed jobs and jobs without an apply button are skipped by default:
-```powershell
+```shell
 python main.py --wellfound --profile devops --apply-only --retry-failed
 ```
 
 ## Cooldown Override
-```powershell
+```shell
 python main.py --wellfound --profile devops --apply-only --cooldown 14
 ```
 
 ## Database & Queue Status
-```powershell
+```shell
 python main.py --wellfound --profile devops --status
 ```
 

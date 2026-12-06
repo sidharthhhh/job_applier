@@ -4,7 +4,7 @@
 
 Pulls roles in your field from public remote-job APIs (`RR_SOURCES`: Himalayas, Remotive, Jobicy, RemoteOK, HN "Who is hiring", WeWorkRemotely, Working Nomads, Arbeitnow). It keeps worldwide-eligible roles that match your keywords and experience (contract/freelance first) and exports all links to `exports/remote_contract_jobs.csv` (`exports/remote_contract_jobs_k8s.csv` with `--k8s`). Then it cold-emails any founder/recruiter emails found, after MX verification. No login needed.
 
-```powershell
+```shell
 python main.py --remote-radar --profile devops --dry-run           # fetch + CSV + preview emails
 python main.py --remote-radar --profile devops                     # fetch + CSV + send emails
 python main.py --remote-radar --profile devops --limit 5           # max 5 emails this run (daily MAX_EMAILS_PER_DAY still applies)

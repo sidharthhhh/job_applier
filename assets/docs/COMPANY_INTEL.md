@@ -40,19 +40,19 @@ For each company it collects:
 
 Polite by design: obeys `robots.txt`, 1 request/second per site, at most 8 pages per site, identifies itself, and works in parallel across companies. Results are saved to MongoDB (`company_profiles`, one document per domain; website lookups are cached in `company_domain_cache`, and misses are retried after 3 days) and exported to `exports/company_intel_*.csv` (opens in Excel; includes `tagline`, `overview`, `products`, `key_features`, `pricing_model`, `plans`, `price_points`, `open_source`, `target_customers`, `use_cases`, `tech_keywords`, `candidate_fit`) + `.json` (full detail).
 
-```powershell
-python main.py --company-intel --profile sidharth                          # 25 hiring YC infra/DevOps startups (remote/India)
-python main.py --company-intel --profile sidharth --source wellfound      # startups from your scraped Wellfound jobs
-python main.py --company-intel --profile sidharth --source boards         # companies hiring on Himalayas, WWR, Remotive…
-python main.py --company-intel --profile sidharth --source boards --sources himalayas,weworkremotely
-python main.py --company-intel --profile sidharth --source all --limit 100  # everything, merged per company
-python main.py --company-intel --profile sidharth --limit 100              # more companies
-python main.py --company-intel --profile sidharth --keywords devops,kubernetes,observability --regions Remote,India
-python main.py --company-intel --profile sidharth --all-companies          # include YC companies not currently hiring
+```shell
+python main.py --company-intel --profile myname                          # 25 hiring YC infra/DevOps startups (remote/India)
+python main.py --company-intel --profile myname --source wellfound      # startups from your scraped Wellfound jobs
+python main.py --company-intel --profile myname --source boards         # companies hiring on Himalayas, WWR, Remotive…
+python main.py --company-intel --profile myname --source boards --sources himalayas,weworkremotely
+python main.py --company-intel --profile myname --source all --limit 100  # everything, merged per company
+python main.py --company-intel --profile myname --limit 100              # more companies
+python main.py --company-intel --profile myname --keywords devops,kubernetes,observability --regions Remote,India
+python main.py --company-intel --profile myname --all-companies          # include YC companies not currently hiring
 python main.py --company-intel --domain posthog.com --domain supabase.com  # specific companies
 python main.py --company-intel --domains-file companies.txt                # your own list (one domain per line)
-python main.py --company-intel --profile sidharth --refresh                # re-research ones done in the last 14 days
-python main.py --company-intel --profile sidharth --no-ai                  # skip the AI company & product summary
+python main.py --company-intel --profile myname --refresh                # re-research ones done in the last 14 days
+python main.py --company-intel --profile myname --no-ai                  # skip the AI company & product summary
 python main.py --company-intel --status                                    # stored counts
 python main.py --company-intel --export-only                               # export everything stored
 ```
@@ -67,12 +67,12 @@ Drafts emails to the companies you've researched: **one personalised email per c
 2. **`--outreach --review`** shows each draft in full: **a**pprove, **e**dit (opens in your text editor: Notepad on Windows, `$EDITOR` elsewhere; the edited text is re-checked), **r**eject (not drafted again unless `--redraft`), **s**kip, or **q**uit.
 3. **`--outreach --send`** sends **only** approved drafts.
 
-A draft changed after approval, approved more than 14 days ago, or no longer passing the safety checks goes back to the review queue instead of being sent. Drafting skips companies that are waiting for review, approved or rejected, so each run drafts new ones. Your other profile (e.g. `sidharth_fullstack`) never overwrites a draft that is waiting for your review. If `EDITOR` is VS Code, Cursor or Sublime, it is told to wait for you to close the file. Drafts imported from `--assisted-batch` need review too.
+A draft changed after approval, approved more than 14 days ago, or no longer passing the safety checks goes back to the review queue instead of being sent. Drafting skips companies that are waiting for review, approved or rejected, so each run drafts new ones. Your other profile (e.g. `myname_fullstack`) never overwrites a draft that is waiting for your review. If `EDITOR` is VS Code, Cursor or Sublime, it is told to wait for you to close the file. Drafts imported from `--assisted-batch` need review too.
 
-```powershell
-python main.py --company-intel --profile sidharth --outreach --limit 5             # 1. AI drafts (nothing is sent)
-python main.py --company-intel --profile sidharth --outreach --review             # 2. approve / edit / reject each draft
-python main.py --company-intel --profile sidharth --outreach --redraft            # rewrite drafts (incl. rejected ones)
+```shell
+python main.py --company-intel --profile myname --outreach --limit 5             # 1. AI drafts (nothing is sent)
+python main.py --company-intel --profile myname --outreach --review             # 2. approve / edit / reject each draft
+python main.py --company-intel --profile myname --outreach --redraft            # rewrite drafts (incl. rejected ones)
 ```
 
 | Stage | What happens |

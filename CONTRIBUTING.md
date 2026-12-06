@@ -43,7 +43,10 @@ These keep users safe and the code easy to work on. Pull requests that break the
 
 ## Set up your development environment
 
-**You need:** Python 3.12 or 3.13, Git, and Docker (for MongoDB) or a MongoDB you can reach.
+**You need:** Python 3.12 or 3.13, Git, and Docker (for MongoDB) or a MongoDB you can reach. Windows, macOS and
+Linux all work: [Getting started → Install the tools](assets/docs/GETTING_STARTED.md#1-install-the-tools) shows how
+to install each one on your system, and [its troubleshooting table](assets/docs/GETTING_STARTED.md#-troubleshooting)
+covers the usual snags.
 
 ```bash
 # 1. Fork the repo on GitHub, then clone your fork
@@ -52,14 +55,14 @@ cd job_applier
 git remote add upstream https://github.com/sidharthhhh/job_applier.git
 
 # 2. Virtual environment and dependencies
-python -m venv .venv
+python3 -m venv .venv                      # Windows: py -3.12 -m venv .venv
 source .venv/bin/activate                  # Windows (PowerShell): .\.venv\Scripts\Activate.ps1
 pip install -e .                           # the app + the `job-applier` command
 pip install -r requirements-dev.txt        # pytest, ruff, mypy
-python -m playwright install chromium      # browser for the scrapers and the browser tests
+python -m playwright install chromium      # browser for the scrapers and the browser tests (Linux: --with-deps)
 
 # 3. MongoDB (skip if you already run one)
-docker run -d --name mongodb -p 27017:27017 mongo:9.0
+docker run -d --name mongodb -p 127.0.0.1:27017:27017 -v mongodb-data:/data/db --restart unless-stopped mongo:9.0
 
 # 4. A safe sandbox: .env with DRY_RUN=true and a fake "dev" profile (never overwrites your files)
 python scripts/dev_setup.py
@@ -148,7 +151,7 @@ pytest              # the test suite
 **Every branch of this repository is protected:** only maintainers can push, and `main` changes only through a
 pull request with green CI that a maintainer reviews and merges. You don't need write access. Work in your fork:
 
-1. **Sync** your fork: `git fetch upstream && git switch main && git merge --ff-only upstream/main`
+1. **Sync** your fork: `git fetch upstream`, `git switch main`, then `git merge --ff-only upstream/main`
 2. **Branch** from `main` with a prefix: `feature/…`, `fix/…`, `docs/…` or `chore/…` (e.g. `fix/naukri-notice-period`)
 3. **Commit** small, focused changes. Write the subject in the imperative (≤ 72 characters,
    e.g. `Fix notice-period answer for "15 days"`) and use the body to explain **why**.
