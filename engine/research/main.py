@@ -264,7 +264,7 @@ def run_pipeline(args=None):
         from engine.core.config import Config as BaseConfig
         from engine.research.outreach.pipeline import run_outreach
 
-        profiles = list(db.col.find({"email_count": {"$gt": 0}}, {"_id": 0}).sort(
+        profiles: list[dict] = list(db.col.find({"email_count": {"$gt": 0}}, {"_id": 0}).sort(
             [("relevant_job_count", -1), ("email_count", -1)]))
         log.info(f"[Outreach] {len(profiles)} researched companies have public emails (profile: {BaseConfig.PROFILE_NAME})")
         run_outreach(Config, BaseConfig, db.client[Config.MONGO_DB], profiles,
@@ -333,7 +333,7 @@ def run_pipeline(args=None):
     log.info(f"[Company Intel] Researching {len(companies)} companies ({Config.WORKERS} in parallel)...")
     log.info("")
     started = datetime.now()
-    profiles: list[dict] = []
+    profiles = []
     unresolved, skipped_recent = [], 0
     with ThreadPoolExecutor(max_workers=Config.WORKERS) as pool:
         futures = {pool.submit(work, c): c for c in companies}

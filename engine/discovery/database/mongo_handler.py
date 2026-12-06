@@ -4,6 +4,7 @@ MongoDB persistence layer for the Global Remote / Contract / Freelance Radar.
 """
 
 from datetime import UTC, datetime, timedelta
+from typing import Any
 
 from pymongo import ASCENDING, MongoClient
 from pymongo.errors import DuplicateKeyError
@@ -15,7 +16,7 @@ log = get_logger(__name__)
 
 class RemoteRadarMongoHandler:
     def __init__(self, uri: str, db_name: str, jobs_col: str, emails_col: str, sent_col: str):
-        self.client = MongoClient(uri, serverSelectionTimeoutMS=5000)
+        self.client: MongoClient[dict[str, Any]] = MongoClient(uri, serverSelectionTimeoutMS=5000)
         self.db     = self.client[db_name]
         self.jobs   = self.db[jobs_col]
         self.emails = self.db[emails_col]

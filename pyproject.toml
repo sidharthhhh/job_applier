@@ -60,6 +60,16 @@ known-first-party = ["engine", "personal"]
 "personal/naukri/scraper/screening_form.py" = ["E501"]
 "personal/linkedin/scraper/linkedin_scraper.py" = ["E501"]
 
+# ── Mypy ────────────────────────────────────────────────────
+# Type checks for everything that ships or runs (tests are excluded: they patch and fake on purpose).
+# check_untyped_defs: the bodies of functions without annotations are checked too.
+[tool.mypy]
+python_version = "3.12"
+files = ["main.py", "engine", "personal", "scripts"]
+check_untyped_defs = true
+warn_unused_ignores = true
+warn_redundant_casts = true
+
 # ── Pytest ──────────────────────────────────────────────────
 [tool.pytest.ini_options]
 testpaths = ["tests"]

@@ -18,6 +18,8 @@ with sync_playwright() as p:
     time.sleep(3)
 
     apply_btn = page.query_selector("button:has-text('Apply')")
+    if apply_btn is None:
+        raise SystemExit("No Apply button on this page")
     apply_btn.evaluate("el => { el.click(); el.dispatchEvent(new MouseEvent('click', {bubbles:true, cancelable:true})); }")
     time.sleep(3)
 

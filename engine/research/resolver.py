@@ -137,10 +137,10 @@ class DomainResolver:
                 self._store(key, name, cand, "clearbit")
                 return cand, "clearbit"
 
-        cand = self._wikidata(name)
-        if cand:
-            self._store(key, name, cand, "wikidata")
-            return cand, "wikidata"
+        wiki = self._wikidata(name)
+        if wiki:
+            self._store(key, name, wiki, "wikidata")
+            return wiki, "wikidata"
 
         self._store(key, name, None, "not-found")
         return None, "not-found"

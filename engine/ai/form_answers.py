@@ -225,7 +225,8 @@ def rule_answer(q: dict, p: dict, job: dict) -> tuple[object, str] | None:
         if re.search(r"salary|compensation|\bctc\b|\bpay\b|rate expectation|expected (?:annual|monthly)", text):
             sal = p.get("expected_salary") or ""
             if kind == "number":
-                return (str(int(_num(sal))) if _num(sal) is not None else ""), "rule"
+                amount = _num(sal)
+                return (str(int(amount)) if amount is not None else ""), "rule"
             return (sal or "Open to discussion, in line with the role and market range"), "rule"
         if re.search(r"notice period|\bnotice\b|when can you (?:start|join)|start date|earliest (?:start|joining)"
                      r"|available to (?:start|join)|availability to (?:start|join)|\bjoining\b", text):

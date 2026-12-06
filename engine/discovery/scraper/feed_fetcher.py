@@ -288,7 +288,7 @@ def fetch_remoteok() -> list[dict]:
 
 
 def fetch_hn_hiring() -> list[dict]:
-    jobs = []
+    jobs: list[dict] = []
     try:
         r = requests.get(
             "https://hn.algolia.com/api/v1/search_by_date?tags=story,author_whoishiring&hitsPerPage=5",

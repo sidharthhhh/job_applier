@@ -6,6 +6,7 @@ Keeps genuine applied jobs, removes false positives so they can be applied to pr
 import json
 import re
 import time
+from typing import Any
 
 from playwright.sync_api import sync_playwright
 from pymongo import MongoClient
@@ -15,7 +16,7 @@ from personal.wellfound.session.session_manager import SESSION_FILE  # default p
 
 log = get_logger(__name__)
 
-client = MongoClient("mongodb://localhost:27017")
+client: MongoClient[dict[str, Any]] = MongoClient("mongodb://localhost:27017")
 db = client["linkedin_scraper"]
 col = db["wf_applied_jobs"]
 

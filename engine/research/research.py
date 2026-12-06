@@ -7,6 +7,7 @@ with job-board APIs, Wikidata and GitHub. Produces one merged, source-attributed
 from __future__ import annotations
 
 from datetime import UTC, datetime
+from typing import Any
 from urllib.parse import urlparse
 
 from engine.research import extractors as ex
@@ -115,14 +116,16 @@ def research_company(company: dict, client, cfg) -> dict:
                     queue.append((url, kind))
         if discovered.get("careers"):
             profile["careers_url"] = discovered["careers"][0]
-        page_urls = {kind: (discovered.get(kind) or [None])[0] for kind in ("product", "pricing", "docs", "customers")}
+        page_urls = {kind: next(iter(discovered.get(kind) or []), None) for kind in ("product", "pricing", "docs", "customers")}
         for url, kind in queue[: max(0, cfg.MAX_PAGES_PER_SITE - 1)]:
             got = client.get_page(url)
             # ignore redirects that leave the company's site (e.g. /discord → discord.com)
             if got and _same_site(got[0], domain):
                 pages.append((got[0], got[1], kind))
 
-    site_founders, emails, jsonld = [], {}, {}
+    site_founders: list[dict] = []
+    emails: dict[str, str] = {}
+    jsonld: dict[str, Any] = {}
     full_text = []
     page_texts: dict[str, str] = {}          # first page of each kind → text (for the AI summary)
     meta: dict = {}

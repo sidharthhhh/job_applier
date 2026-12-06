@@ -11,6 +11,7 @@ import threading
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import UTC, datetime, timedelta
+from typing import TypeGuard
 
 from engine.core.log import get_logger
 from engine.research.outreach.assisted_batch import export_pack, run_import
@@ -70,12 +71,12 @@ def plan(profiles: list[dict], store: OutreachStore, registry, cfg, limit: int, 
         why, rcpt = reason_to_skip(p)
         if why:
             skipped[why] = skipped.get(why, 0) + 1
-        else:
+        elif rcpt:
             chosen.append((p, rcpt))
     return chosen, skipped
 
 
-def _reusable(existing: dict | None, rcpt: dict, profile_name: str) -> bool:
+def _reusable(existing: dict | None, rcpt: dict, profile_name: str) -> TypeGuard[dict]:
     """A saved dry-run draft is reused only for the same address, the SAME candidate profile, and while fresh."""
     if not existing or existing.get("status") != "drafted" or not existing.get("subject"):
         return False

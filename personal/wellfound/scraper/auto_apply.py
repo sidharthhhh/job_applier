@@ -114,7 +114,7 @@ def _generate_intro_note(job: dict, your_name: str, your_role: str,
         from engine.core.config import Config as _Base
         ollama_on = "ollama" in _Base.ai_provider_chain()
         text, _ = generate_with_provider(prompt, max_tokens=150, temperature=0.7, purpose="intro_note")
-        if intro_note_is_safe(text, max_words):
+        if text and intro_note_is_safe(text, max_words):
             return text.strip()
     except Exception:
         pass

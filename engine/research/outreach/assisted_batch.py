@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from typing import Any
 
 from engine.core.log import get_logger
 from engine.research.outreach.drafts import finalize_body, validate_draft
@@ -88,8 +89,8 @@ def export_pack(pairs, c, export_dir, spam_words=None, copy_fn=None, open_fn=Non
     stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
     out = _assisted_dir(export_dir)
     header = PACK_RULES.format(spam_words=", ".join(spam_words[:20]), candidate=candidate_brief(c))
-    manifest = {"profile": profile_name, "created_at": datetime.now(UTC).isoformat(), "items": {}}
-    parts = []
+    manifest: dict[str, Any] = {"profile": profile_name, "created_at": datetime.now(UTC).isoformat(), "items": {}}
+    parts: list[str] = []
     for start in range(0, len(pairs), size):
         chunk = pairs[start: start + size]
         body = header
@@ -167,7 +168,7 @@ def import_pack(raw_answer: str, manifest_path, store: OutreachStore, c, compani
     if created < datetime.now(UTC) - timedelta(days=MANIFEST_MAX_AGE_DAYS):
         raise ValueError(f"this pack is older than {MANIFEST_MAX_AGE_DAYS} days — export a fresh one")
 
-    result = {"saved": [], "rejected": [], "ignored": [], "already_done": []}
+    result: dict[str, list] = {"saved": [], "rejected": [], "ignored": [], "already_done": []}
     seen = set()
     for item in parse_pack_answer(raw_answer):
         item_id = str(item.get("id") or "").strip().lower()

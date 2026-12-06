@@ -17,6 +17,7 @@ import argparse
 import json
 import os
 import sys
+from typing import Any
 
 from engine.core.config import Config
 from engine.core.log import get_logger
@@ -47,7 +48,7 @@ def export_via_playwright() -> bool:
         os.makedirs(profile_dir, exist_ok=True)
 
         with sync_playwright() as p:
-            launch_kwargs = {
+            launch_kwargs: dict[str, Any] = {
                 "user_data_dir": profile_dir,
                 "headless": False,
                 "args": ["--disable-blink-features=AutomationControlled", "--start-maximized"],

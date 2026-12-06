@@ -137,11 +137,11 @@ A multi-platform job search automation suite. It finds jobs that fit your profil
 │   └── naukri/                 # Scraper, auto-apply + screening-form solver, sessions
 ├── scripts/                    # linkedin_login.py, naukri_login.py, wellfound_login.py (save a login session)
 │   └── debug/                  # One-off Wellfound debugging tools
-├── tests/                      # 758 hermetic tests (MongoDB-backed ones use a throwaway DB)
+├── tests/                      # 759 hermetic tests (MongoDB-backed ones use a throwaway DB)
 │
 ├── requirements.txt            # Pinned runtime deps (Playwright version = Docker base image)
-├── requirements-dev.txt        # pytest, ruff
-├── pyproject.toml              # Package metadata, `job-applier` command, ruff & pytest config
+├── requirements-dev.txt        # pytest, ruff, mypy
+├── pyproject.toml              # Package metadata, `job-applier` command, ruff, mypy & pytest config
 ├── .env.example                # Every setting, documented
 ├── Dockerfile  compose.yaml  docker/entrypoint.sh  .dockerignore
 ├── .github/workflows/          # ci.yml (lint/test/scan/build) · release.yml (GHCR + signing)
@@ -1023,7 +1023,7 @@ The image is a batch job, so schedule it with your OS:
 
 | Workflow | Trigger | What it does |
 |---|---|---|
-| **CI** (`.github/workflows/ci.yml`) | Push to `feature/**`, `fix/**`, PRs to `main`, manual | 1. **gitleaks** secret scan of the full history<br>2. **ruff** lint + smoke test of every entry point + **pytest** (with a throwaway MongoDB service for the duplicate-email guard) on Python 3.12 & 3.13<br>3. **hadolint** Dockerfile lint<br>4. Image build (BuildKit + GitHub cache) + smoke tests: CLI starts, runs as non-root, Chromium launches headless & headed, **no secrets/personal files in the image**<br>5. **Trivy** CVE scan, uploaded to GitHub Security. Fails on fixable CRITICAL vulnerabilities. |
+| **CI** (`.github/workflows/ci.yml`) | Push to `feature/**`, `fix/**`, PRs to `main`, manual | 1. **gitleaks** secret scan of the full history<br>2. **ruff** lint + **mypy** type check + smoke test of every entry point + **pytest** (with a throwaway MongoDB service for the duplicate-email guard) on Python 3.12 & 3.13<br>3. **hadolint** Dockerfile lint<br>4. Image build (BuildKit + GitHub cache) + smoke tests: CLI starts, runs as non-root, Chromium launches headless & headed, **no secrets/personal files in the image**<br>5. **Trivy** CVE scan, uploaded to GitHub Security. Fails on fixable CRITICAL vulnerabilities. |
 | **Release** (`.github/workflows/release.yml`) | Push to `main`, tags `v*.*.*`, manual | Runs CI as a gate, then builds and pushes to **GHCR** with tags (`latest`, `main`, `sha-xxxx`, semver), attaches **SBOM + SLSA provenance**, and **signs the image with cosign** (keyless, GitHub OIDC). |
 | **Dependabot** (`.github/dependabot.yml`) | Weekly | Grouped update PRs for pip, the Docker base image, Compose images and GitHub Actions |
 
@@ -1047,6 +1047,7 @@ cosign verify ghcr.io/sidharthhhh/job_applier:latest \
 pip install -r requirements-dev.txt
 pip install -e .
 ruff check .
+mypy
 pytest
 ```
 

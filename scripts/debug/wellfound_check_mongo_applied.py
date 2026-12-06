@@ -1,13 +1,15 @@
 """
 Diagnostic script to check the contents of wf_applied_jobs in MongoDB.
 """
+from typing import Any
+
 from pymongo import MongoClient
 
 from engine.core.log import get_logger
 
 log = get_logger(__name__)
 
-client = MongoClient("mongodb://localhost:27017")
+client: MongoClient[dict[str, Any]] = MongoClient("mongodb://localhost:27017")
 db = client["linkedin_scraper"]
 col = db["wf_applied_jobs"]
 

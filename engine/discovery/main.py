@@ -299,7 +299,7 @@ def run_pipeline(args=None):
                 new_emails += 1
     log.info(f"\n[Step 3] 📧 {new_emails} new direct founder/recruiter emails saved")
 
-    verified = []
+    verified: list[dict] = []
     if Config.SEND_EMAILS:
         pending = db.get_pending_emails(Config.EMAIL_COOLDOWN_DAYS)
         # Never email an address already emailed by ANY platform/profile

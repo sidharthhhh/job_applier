@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
+from typing import Any
 
 from pymongo import ASCENDING, DESCENDING, MongoClient
 
@@ -13,7 +14,7 @@ log = get_logger(__name__)
 
 class CompanyIntelDB:
     def __init__(self, uri: str, db_name: str, collection: str = "company_profiles"):
-        self.client = MongoClient(uri, serverSelectionTimeoutMS=8000)
+        self.client: MongoClient[dict[str, Any]] = MongoClient(uri, serverSelectionTimeoutMS=8000)
         self.client.admin.command("ping")
         self.col = self.client[db_name][collection]
         self.col.create_index([("domain", ASCENDING)], unique=True)

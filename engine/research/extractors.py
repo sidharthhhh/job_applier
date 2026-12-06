@@ -9,6 +9,7 @@ from __future__ import annotations
 import html as html_lib
 import json
 import re
+from typing import Any
 from urllib.parse import urljoin, urlparse
 
 # ── Emails ──────────────────────────────────────────────────
@@ -391,9 +392,11 @@ def extract_jsonld_products(html: str) -> list[dict]:
             types = types if isinstance(types, list) else [types]
             if not any(t in _PRODUCT_TYPES for t in types if isinstance(t, str)) or not node.get("name"):
                 continue
-            offers = node.get("offers") or {}
+            offers: Any = node.get("offers") or {}
             offers = offers[0] if isinstance(offers, list) and offers else offers
-            price = offers.get("price") if isinstance(offers, dict) else None
+            if not isinstance(offers, dict):
+                offers = {}
+            price = offers.get("price")
             item = {
                 "name": str(node.get("name")).strip()[:120],
                 "description": (str(node.get("description") or "").strip()[:400]) or None,

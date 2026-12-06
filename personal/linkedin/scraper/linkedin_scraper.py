@@ -258,7 +258,7 @@ def scrape_posts_for_hashtag(page: Page, hashtag_query: str) -> list[dict]:
     except Exception:
         pass
 
-    posts_data    = []
+    posts_data: list[dict] = []
     seen_keys     = set()
     scroll_count  = 0
     max_scrolls   = (Config.MAX_POSTS_PER_SEARCH // 5) + 8

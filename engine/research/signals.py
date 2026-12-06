@@ -49,7 +49,7 @@ def _same_site(url: str, base: str) -> bool:
     return strip(a) == strip(b) or strip(a).endswith("." + strip(b)) or strip(b).endswith("." + strip(a))
 
 
-def _text(raw: str) -> str:
+def _text(raw: str | None) -> str:
     raw = re.sub(r"<!\[CDATA\[(.*?)\]\]>", r"\1", raw or "", flags=re.S)
     raw = re.sub(r"<[^>]+>", " ", raw)
     return re.sub(r"\s+", " ", htmllib.unescape(raw)).strip()

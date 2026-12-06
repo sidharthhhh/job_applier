@@ -145,6 +145,7 @@ class SMTPHandler:
 
     def _connect(self) -> smtplib.SMTP:
         """Authenticated SMTP connection (supports SSL on 465 and STARTTLS on 587)."""
+        server: smtplib.SMTP
         if self.smtp_port == 465:
             server = smtplib.SMTP_SSL(self.smtp_host, self.smtp_port, timeout=30)
             server.ehlo()
@@ -294,7 +295,8 @@ class SMTPHandler:
 
         except smtplib.SMTPResponseException as e:
             result["permanent_failure"] = e.smtp_code in (550, 551, 553)
-            result["error"] = f"({e.smtp_code}) {e.smtp_error}"
+            detail = e.smtp_error.decode(errors="ignore") if isinstance(e.smtp_error, bytes) else str(e.smtp_error)
+            result["error"] = f"({e.smtp_code}) {detail}"
             log.info(f"[Mailer] SMTP error for {to_email}: {result['error']}")
 
         except smtplib.SMTPException as e:

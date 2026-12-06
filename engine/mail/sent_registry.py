@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import os
 from datetime import UTC, datetime, timedelta
+from typing import Any
 
 from pymongo import ASCENDING, MongoClient
 from pymongo.errors import DuplicateKeyError, PyMongoError
@@ -47,7 +48,7 @@ class SentRegistry:
                     raw = "0"
             recontact_days = int(raw or 0)
         self.recontact_days = recontact_days
-        self._client = MongoClient(uri, serverSelectionTimeoutMS=8000)
+        self._client: MongoClient[dict[str, Any]] = MongoClient(uri, serverSelectionTimeoutMS=8000)
         names = [n for n in dict.fromkeys(db_names) if n]
         self._dbs = [self._client[n] for n in names]
         self._ledger = self._dbs[0][LEDGER_COLLECTION]

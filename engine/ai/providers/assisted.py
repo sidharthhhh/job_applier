@@ -20,6 +20,7 @@ import threading
 import webbrowser
 from datetime import datetime
 from pathlib import Path
+from typing import TypedDict
 
 from engine.ai import clipboard
 from engine.ai.guardrails import output_problems
@@ -39,13 +40,21 @@ FOOTER_TEXT = ("\n\nIMPORTANT: Reply with ONLY the requested output — no intro
 FOOTER_JSON = ("\n\nIMPORTANT: Reply with ONLY the JSON object — no introduction, no explanation and no code block.")
 
 _lock = threading.RLock()
-_state = {"count": 0, "stopped": False, "consented": False, "limit_notice": False, "run_dir": None}
+class _RunState(TypedDict):
+    count: int
+    stopped: bool
+    consented: bool
+    limit_notice: bool
+    run_dir: Path | None
+
+
+_state: _RunState = {"count": 0, "stopped": False, "consented": False, "limit_notice": False, "run_dir": None}
 
 
 def reset() -> None:
     """New run / tests."""
     with _lock:
-        _state.update(count=0, stopped=False, consented=False, limit_notice=False, run_dir=None)
+        _state.update({"count": 0, "stopped": False, "consented": False, "limit_notice": False, "run_dir": None})
 
 
 # ── Answer cleaning ─────────────────────────────────────────
@@ -92,9 +101,9 @@ def check_answer(text: str, purpose: str = "general") -> list[str]:
 
 # ── Interaction ─────────────────────────────────────────────
 def _run_dir() -> Path:
-    if _state["run_dir"] is None:
-        _state["run_dir"] = EXPORT_ROOT / datetime.now().strftime("%Y%m%d_%H%M%S")
     path = _state["run_dir"]
+    if path is None:
+        path = _state["run_dir"] = EXPORT_ROOT / datetime.now().strftime("%Y%m%d_%H%M%S")
     path.mkdir(parents=True, exist_ok=True)
     return path
 

@@ -351,7 +351,7 @@ def run_pipeline(args=None):
         sent_today = db.sent.count_documents({"sent_at": {"$gte": today}})
         email_quota = max(0, Config.MAX_EMAILS_PER_DAY - sent_today)
         log.info(f"[Email] 📊 Sent today: {sent_today}/{Config.MAX_EMAILS_PER_DAY} ({email_quota} remaining)")
-        verified = []
+        verified: list[dict] = []
         for item in pending_emails:
             if len(verified) >= email_quota:
                 break
@@ -381,7 +381,7 @@ def run_pipeline(args=None):
                 role = item.get("title", "") or Config.YOUR_ROLE
                 context_text = f"Job: {role} at {company} (Naukri)\n{item.get('post_text', '')}"
                 subject, body = generate_email_content(context_text, company, source="Naukri.com")
-                if dry_run:
+                if dry_run or mailer is None:          # no mailer only on dry runs (no SMTP → nothing to send)
                     log.info(f"\n[DryRun] [{idx}] To: {to} | Subject: {subject}")
                     log.info(f"[DryRun] {body[:220].replace(chr(10), ' ')}...")
                     continue
@@ -394,11 +394,11 @@ def run_pipeline(args=None):
                     emails_sent_count += 1
                     log.info(f"[Email] ✉️  Sent to {to}")
                 else:
-                    err = res.get("error") or ""
+                    error = res.get("error") or ""
                     if res.get("permanent_failure"):
-                        db.mark_email_invalid(to, err[:100])
-                    log.warning(f"[Email] ❌ Failed {to}: {err}")
-                    if "daily" in err.lower() or "auth" in err.lower():
+                        db.mark_email_invalid(to, error[:100])
+                    log.warning(f"[Email] ❌ Failed {to}: {error}")
+                    if "daily" in error.lower() or "auth" in error.lower():
                         break
                 if idx < len(verified):
                     mailer._human_send_delay()

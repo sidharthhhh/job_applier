@@ -5,6 +5,7 @@ Handles all MongoDB operations for the LinkedIn Scraper pipeline
 
 import hashlib
 from datetime import UTC, datetime, timedelta
+from typing import Any
 
 from pymongo import ASCENDING, DESCENDING, MongoClient
 from pymongo.errors import DuplicateKeyError, OperationFailure
@@ -22,7 +23,7 @@ def _utcnow() -> datetime:
 
 class MongoHandler:
     def __init__(self):
-        self.client = MongoClient(Config.MONGO_URI, serverSelectionTimeoutMS=5000)
+        self.client: MongoClient[dict[str, Any]] = MongoClient(Config.MONGO_URI, serverSelectionTimeoutMS=5000)
         self.client.admin.command("ping")
         self.db = self.client[Config.MONGO_DB]
 

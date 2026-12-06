@@ -140,7 +140,8 @@ def approved_items(store: OutreachStore, companies: dict[str, dict], c, registry
     if spam_check is None:
         from engine.ai.spam_check import check_spam_score as spam_check
     me = getattr(c, "PROFILE_NAME", "default")
-    ready, skipped = [], {}
+    ready: list[dict] = []
+    skipped: dict[str, int] = {}
 
     def skip(why, domain=None, **fields):
         skipped[why] = skipped.get(why, 0) + 1

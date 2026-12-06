@@ -39,7 +39,7 @@ SYSTEM_USERNAMES = {
 }
 
 # In-memory cache for verified domains so we don't query DNS repeatedly
-_DOMAIN_MX_CACHE = {}
+_DOMAIN_MX_CACHE: dict[str, bool] = {}
 
 
 def is_personal_email(email: str) -> bool:

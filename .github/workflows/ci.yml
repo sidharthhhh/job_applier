@@ -1,6 +1,6 @@
 # CI — runs on every push and pull request.
 #   1. Secret scan        (gitleaks: no API keys / personal data ever reach the repo)
-#   2. Lint + unit tests  (ruff + pytest on Python 3.12 and 3.13)
+#   2. Lint, types, tests (ruff + mypy + pytest on Python 3.12 and 3.13)
 #   3. Dockerfile lint    (hadolint)
 #   4. Image build        (buildx, cached) + smoke test (CLI + real Chromium launch under Xvfb)
 #   5. Vulnerability scan (Trivy → GitHub code scanning; fails on fixable CRITICAL CVEs)
@@ -83,6 +83,8 @@ jobs:
         run: python -m playwright install --with-deps chromium
       - name: Lint (ruff)
         run: ruff check . --output-format=github
+      - name: Type check (mypy)
+        run: mypy
       - name: Byte-compile all modules
         run: python -m compileall -q main.py engine personal scripts
       - name: Smoke test (every entry point starts)

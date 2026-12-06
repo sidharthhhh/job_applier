@@ -16,6 +16,7 @@ whole chain still declines, this provider returns None and the next provider in 
 from __future__ import annotations
 
 import threading
+from typing import Any
 
 import anthropic
 
@@ -49,7 +50,7 @@ def _get_client(cfg) -> anthropic.Anthropic:
     global _client
     with _lock:
         if _client is None:
-            kwargs = {"max_retries": 2, "timeout": 120.0}
+            kwargs: dict[str, Any] = {"max_retries": 2, "timeout": 120.0}
             if getattr(cfg, "ANTHROPIC_API_KEY", ""):
                 kwargs["api_key"] = cfg.ANTHROPIC_API_KEY
             # without a key, the SDK resolves ANTHROPIC_AUTH_TOKEN / an `ant auth login` profile itself
