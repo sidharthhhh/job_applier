@@ -146,17 +146,17 @@ pytest              # the test suite
 ## Branches, commits and pull requests
 
 **Every branch of this repository is protected:** only maintainers can push, and `main` changes only through a
-pull request that passes CI and is approved by a code owner. You don't need write access. Work in your fork:
+pull request with green CI that a maintainer reviews and merges. You don't need write access. Work in your fork:
 
 1. **Sync** your fork: `git fetch upstream && git switch main && git merge --ff-only upstream/main`
 2. **Branch** from `main` with a prefix: `feature/…`, `fix/…`, `docs/…` or `chore/…` (e.g. `fix/naukri-notice-period`)
 3. **Commit** small, focused changes. Write the subject in the imperative (≤ 72 characters,
    e.g. `Fix notice-period answer for "15 days"`) and use the body to explain **why**.
 4. **Push** to your fork and open a pull request **into `main`**. Fill in the template.
-5. **CI runs** once a maintainer approves the workflow run (GitHub asks for this on outside pull requests).
-   Every check must be green, on a branch that is up to date with `main`.
-6. **Review:** a code owner reviews; please resolve every conversation. New commits dismiss an earlier approval,
-   so the reviewer takes another look.
+5. **CI runs** once a maintainer approves the workflow run (GitHub asks for this on every outside pull request).
+   Every check must be green.
+6. **Review:** the maintainer (see [`CODEOWNERS`](.github/CODEOWNERS)) reviews; please answer and resolve every
+   conversation. Push fixes as new commits to the same branch.
 7. **Merge:** the maintainer squashes or rebases it in (history stays linear). Thank you! 🎉
 
 Keep pull requests to one logical change: a bug fix plus an unrelated refactor is easier to review as two.
