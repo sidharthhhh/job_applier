@@ -1,0 +1,49 @@
+[⬅ Back to README](../../README.md) · [All guides](README.md)
+
+# What's new
+
+Recent features and fixes that change behaviour.
+
+## 🆕 New platforms & features
+
+- **Every platform follows your profile; nothing about any field is built in:**
+  - LinkedIn, Naukri, Remote Radar and Company Intel take their search terms, title filters and job keywords from the profile's own `YOUR_ROLE` titles (and `TARGET_ROLE_KEYWORDS`) unless you set them. A support specialist or data analyst profile works without copying anyone's DevOps lists.
+  - Remote Radar asks two new optional questions: `RR_BOARD_CATEGORIES` (which category of each job board to search, e.g. `remotive:devops`, `wwr:remote-customer-support-jobs`) and `RR_EXCLUDE_UNLESS` (words that keep an excluded title). See the questions in `profiles/_template/profile.env.example`.
+  - Words of your own titles are never filtered out: a support profile keeps "Customer Support" jobs, a team lead keeps "Lead" titles.
+- **All saved logins live in one folder, `session/`:** LinkedIn per profile, `session/naukri/`, `session/wellfound/`. It is created by the first login you save.
+- **Wellfound scraping follows your profile:**
+  - `--profile <name>` searches only that person's role pages. Without `WELLFOUND_ROLE_SLUGS`, pages are built from the profile's own `YOUR_ROLE` and `TARGET_ROLE_KEYWORDS` titles. Nothing about any field (DevOps, support, analytics…) is built in.
+  - **Answer a few questions in `profile.env`** instead of anything being hard-coded: your job titles, "any software/tech job?" (`WF_ANY_TECH_JOB`), co-founder posts, equity-only/unpaid, volunteer, internships and contract jobs. Unanswered questions use sensible defaults: no co-founder, equity-only, volunteer or intern posts, and contract jobs allowed.
+  - **Scrape broadly, apply strictly:** every listing that is one of your roles is saved, so extra jobs are fine. Only jobs that fit **all** your answers are applied to. Each startup's other openings (sales, design…) are never saved.
+  - **Only the roles you search for:** a title must be for a role your own search names (engineer, analyst, manager, specialist…). A DevOps engineer never gets "DevOps Recruiter", and an operations analyst never gets "Security Operations Engineer". To include a role, add it to your search.
+  - Saved jobs remember which profile's search found them (`scraped_for`). See [Only your roles are scraped and applied to](WELLFOUND.md#only-your-roles-are-scraped-and-applied-to).
+- **LinkedIn runs survive a stop and never repeat a search:**
+  - Posts **and** emails are saved to MongoDB after **every** search query, so stopping mid-run (Ctrl+C or closing the window) loses at most the query in progress.
+  - Finished queries are remembered in MongoDB (`scrape_query_state`), so a restart skips queries searched in the last `LINKEDIN_QUERY_COOLDOWN_HOURS` (default 12) and resumes where it stopped. `--rescrape` searches everything again, and `--status` shows the progress.
+  - Images and videos are skipped while reading search results (`LINKEDIN_BLOCK_MEDIA=true`), which cuts browser RAM and bandwidth on long runs. Login and security pages still load normally. See [Stop anytime & resume](LINKEDIN.md#stop-anytime--resume-no-repeated-searches).
+- **Smarter Wellfound application questions:** every question in the apply form is read with its options and answered from your profile:
+  - **Facts** come from rules: phone, email, salary, notice period, years per skill, relocation.
+  - **Links** come from your profile: LinkedIn, GitHub, portfolio, X/Twitter, LeetCode, Kaggle, blog and more. A link you haven't set is left blank, never faked.
+  - **Work authorization and sponsorship** are answered truthfully for the country named (`WORK_AUTHORIZED_COUNTRIES`).
+  - **Diversity (EEO) questions** get "prefer not to say".
+  - **Everything else** goes to the AI in one request per form, limited to the options offered.
+  - **No more blanket answers:** no "Yes" in text boxes, no ticking every skill, and a yes/no question that can't be decided truthfully is left unanswered instead of guessed.
+- **Naukri automator** (`--naukri`): native 1-click apply that answers screening chatbots and forms from your profile (CTC, notice period, experience per skill, location…), detects Naukri's real daily-limit notice, and keeps one saved login per profile.
+- **Remote Radar** (`--remote-radar`): worldwide remote/contract jobs in your field from 8 public job boards, keeping only roles open worldwide or to India. Supports `--sources`, `--title`, `--open` and `--k8s`, and writes a separate CSV per run type.
+- **Company Intel** (`--company-intel`): researches companies from YC, Wellfound and the job boards (merged per company) or from your own list, collecting founders with LinkedIn/X/GitHub, public emails, socials, funding mentions, open jobs, plus **company & product information** and **AI outreach** (one personalised email per company to a founder or company inbox, never repeated, 30 s+ gaps): products and features, pricing, open-source projects, and an AI summary of what they build and how you fit.
+- **Kubernetes mode** (`--k8s`) for LinkedIn, Naukri and Remote Radar, with an "immediate joiner" line added to emails only in this mode.
+- **No API key? Assisted mode:** use your ChatGPT / Claude / Gemini account by copy-paste (`--ai assisted`), with one paste for up to 10 outreach emails (`--assisted-batch`). See [No API key? Start here](AI_PROVIDERS.md#-no-api-key-start-here).
+- **Claude & ChatGPT** join Bedrock, Gemini, Grok and Ollama. Switch each provider on or off with `ENABLE_<NAME>`, or pick them per run with `--ai claude,openai`. See [AI Provider Setup](AI_PROVIDERS.md).
+- **Multiple tracks per person:** e.g. `sidharth` (DevOps) and `sidharth_fullstack` (backend/Node.js/system design) sharing one history.
+- **Docker + CI/CD:** non-root Playwright image with Xvfb, a Compose stack with authenticated MongoDB, and GitHub Actions for lint, type checks, 771 tests, gitleaks, Trivy, a signed GHCR release, and Dependabot.
+- **AI guardrails everywhere:** untrusted job/company text can't steer the AI, and unsafe AI output (secrets, placeholders, injected text, stray contact details) never reaches an email or an application form. See [Security](SECURITY_AND_PRIVACY.md).
+- **MIT `LICENSE`** with ownership details.
+
+## 🛠️ Fixes that change behaviour
+
+- **No repeat emails, ever.** Previously Wellfound never marked leads as sent, and platforms didn't share their send history, so recruiters could be emailed again. Now one guard in the mailer checks every platform and profile, plus a global ledger. Stale "pending" leads were repaired. `EMAIL_RECONTACT_DAYS` re-enables follow-ups if you want them.
+- **Wellfound applies only to your roles.** The old filter matched any keyword anywhere in the description and accepted ~42% of all jobs, including Sales, Support and Director posts. Now the job **title** decides (`WF_TITLE_KEYWORDS`), with seniority and non-engineering titles excluded, and scraping saves only matching jobs.
+- **Remote Radar keeps only your titles:** a job's title must be one of yours, and country locks written in the title are respected. The built-in DevOps lists are gone: if you relied on them, put your lists in your profile (`RR_TITLE_KEYWORDS`, `RR_EXCLUDE_TITLE_KEYWORDS`, `RR_BOARD_CATEGORIES`; the DevOps example is in `.env.example`).
+- **Naukri finds more jobs.** The cap now applies per keyword; it used to be one shared budget across all keywords.
+- **Wellfound emails use the selected profile's** sender, name and pitch (they used to always use the default `.env`).
+- **Playwright version has one source of truth** (`requirements.txt`); CI builds on the matching browser image.

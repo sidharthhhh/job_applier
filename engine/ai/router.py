@@ -51,7 +51,7 @@ def _print_no_key_hint() -> None:
     if _NO_KEY_HINT_SHOWN:
         return
     _NO_KEY_HINT_SHOWN = True
-    log.info("[AI] 💡 No API key? Free options (see README → 'No API key? Start here'):\n"
+    log.info("[AI] 💡 No API key? Free options (see assets/docs/AI_PROVIDERS.md → 'No API key? Start here'):\n"
           "       1. Gemini free key (2 min, no card): https://aistudio.google.com/apikey → GEMINI_API_KEY=… and AI_PROVIDER=gemini\n"
           "       2. Groq free key: https://console.groq.com/keys → GROK_API_KEY=gsk_…\n"
           "       3. Ollama (offline, no key): https://ollama.com → ollama pull gemma3:12b\n"
