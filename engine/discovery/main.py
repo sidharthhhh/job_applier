@@ -167,6 +167,18 @@ def _norm_source(name: str) -> str:
     return re.sub(r"[^a-z]", "", (name or "").lower())
 
 
+def print_status(db) -> None:
+    """--status: what is saved and sent. Read-only: fetches nothing, sends nothing."""
+    today = datetime.now(timezone.utc).replace(hour=0, minute=0, second=0, microsecond=0)
+    contract = db.jobs.count_documents({"job_type": {"$in": ["contract", "freelance"]}})
+    log.info(f"\n📊 REMOTE RADAR STATUS (profile: {BaseConfig.PROFILE_NAME} | DB: {Config.MONGO_DB})")
+    log.info(f"  Jobs saved         : {db.jobs.count_documents({})} ({contract} contract/freelance)")
+    log.info(f"  Emails found       : {db.emails.count_documents({})}"
+             f" ({db.emails.count_documents({'status': 'pending'})} pending)")
+    log.info(f"  Sent total / today : {db.sent.count_documents({})} / "
+             f"{db.sent.count_documents({'sent_at': {'$gte': today}})} (max {Config.MAX_EMAILS_PER_DAY}/day)")
+
+
 def run_pipeline(args=None):
     if args is None:
         args = parse_args()
@@ -175,6 +187,14 @@ def run_pipeline(args=None):
     except ValueError as e:
         log.info(f"\n{e}")
         sys.exit(1)
+    if getattr(args, "status", False):
+        db = RemoteRadarMongoHandler(Config.MONGO_URI, Config.MONGO_DB,
+                                     Config.RR_JOBS_COLLECTION, Config.RR_EMAILS_COLLECTION, Config.RR_SENT_COLLECTION)
+        try:
+            print_status(db)
+        finally:
+            db.close()
+        return
     dry_run = bool(getattr(args, "dry_run", False)) or BaseConfig.DRY_RUN
     BaseConfig.DRY_RUN = dry_run
     if getattr(args, "apply_only", False) or getattr(args, "email_only", False):
@@ -396,6 +416,8 @@ def parse_args(argv=None) -> argparse.Namespace:
                         help="Job title must contain one of these words, comma-separated (e.g. devops or devops,sre)")
     parser.add_argument("--kubernetes", "--k8s", dest="kubernetes", action="store_true",
                         help="Kubernetes roles only")
+    parser.add_argument("--status", "--stats", action="store_true",
+                        help="Show saved jobs, found emails and emails sent, then exit (fetches and sends nothing)")
     return parser.parse_args(argv)
 
 

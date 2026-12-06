@@ -55,7 +55,7 @@ A multi-platform job search automation suite. It finds jobs that fit your profil
 - **No API key? Assisted mode:** use your ChatGPT / Claude / Gemini account by copy-paste (`--ai assisted`), with one paste for up to 10 outreach emails (`--assisted-batch`). See [No API key? Start here](#-no-api-key-start-here).
 - **Claude & ChatGPT** join Bedrock, Gemini, Grok and Ollama. Switch each provider on or off with `ENABLE_<NAME>`, or pick them per run with `--ai claude,openai`. See [AI Provider Setup](#-ai-provider--fallback-setup).
 - **Multiple tracks per person:** e.g. `sidharth` (DevOps) and `sidharth_fullstack` (backend/Node.js/system design) sharing one history.
-- **Docker + CI/CD:** non-root Playwright image with Xvfb, a Compose stack with authenticated MongoDB, and GitHub Actions for lint, 746 tests, gitleaks, Trivy, a signed GHCR release, and Dependabot.
+- **Docker + CI/CD:** non-root Playwright image with Xvfb, a Compose stack with authenticated MongoDB, and GitHub Actions for lint, 748 tests, gitleaks, Trivy, a signed GHCR release, and Dependabot.
 - **AI guardrails everywhere:** untrusted job/company text can't steer the AI, and unsafe AI output (secrets, placeholders, injected text, stray contact details) never reaches an email or an application form. See [Security](#-security--best-practices).
 - **MIT `LICENSE`** with ownership details.
 
@@ -112,7 +112,7 @@ A multi-platform job search automation suite. It finds jobs that fit your profil
 - **Native auto-apply with status tracking:** `applied`, `external_ats`, `ineligible`, `not_available`, `already_applied`, `failed` (retry with `--retry-failed`). Naukri detects its real daily-limit notice and stops cleanly.
 - **Deliverability:** RFC-compliant multipart emails, spam-word checks, DNS MX verification and human-like send delays. The duplicate guard is enforced inside the mailer and refuses to send if the send history can't be checked.
 - **Company Intel:** builds research profiles from open, official sources only. Emails are only those companies publish; nothing is guessed.
-- **Production-ready:** pinned dependencies, 746 tests, a multi-stage non-root Docker image with Xvfb, a Compose stack with authenticated MongoDB, and SHA-pinned GitHub Actions with gitleaks, Trivy, SBOM, provenance and cosign signing.
+- **Production-ready:** pinned dependencies, 748 tests, a multi-stage non-root Docker image with Xvfb, a Compose stack with authenticated MongoDB, and SHA-pinned GitHub Actions with gitleaks, Trivy, SBOM, provenance and cosign signing.
 
 ---
 
@@ -135,7 +135,7 @@ A multi-platform job search automation suite. It finds jobs that fit your profil
 │   └── naukri/                 # Scraper, auto-apply + screening-form solver, sessions
 ├── scripts/                    # linkedin_login.py, naukri_login.py, wellfound_login.py (save a login session)
 │   └── debug/                  # One-off Wellfound debugging tools
-├── tests/                      # 746 hermetic tests (MongoDB-backed ones use a throwaway DB)
+├── tests/                      # 748 hermetic tests (MongoDB-backed ones use a throwaway DB)
 │
 ├── requirements.txt            # Pinned runtime deps (Playwright version = Docker base image)
 ├── requirements-dev.txt        # pytest, ruff
@@ -806,6 +806,7 @@ python main.py --remote-radar --profile devops --sources himalayas --dry-run   #
 python main.py --remote-radar --profile devops --sources himalayas,remotive    # several boards
 python main.py --remote-radar --profile devops --k8s --scrape-only --open  # find jobs + open every apply link in your browser
 python main.py --remote-radar --profile devops --title devops --scrape-only  # only titles containing "DevOps" (e.g. --title devops,sre)
+python main.py --remote-radar --profile devops --status            # saved jobs, found emails, sends (fetches and sends nothing)
 ```
 
 Jobs restricted to a region (US-only, EU-only…) and senior/staff/lead titles are filtered out when `RR_MAX_TARGET_EXPERIENCE <= 3`. Remote Radar is **DevOps / Cloud / SRE / Platform focused**, separately from your LinkedIn keywords. Each board is queried with its DevOps filter (Jobicy `industry=devops`, RemoteOK `tag=devops/kubernetes/aws/cloud`, WeWorkRemotely DevOps/SysAdmin feed, Remotive `devops`, Himalayas search). A job must have a DevOps/Cloud/Infra word in its **title** (`RR_TITLE_KEYWORDS`). AI/ML/data titles are rejected unless they are also infra roles, e.g. "ML Platform Engineer" (`RR_EXCLUDE_TITLE_KEYWORDS`). Manager-level titles and country locks written in the title ("Remote, UK", "Eligible in Bulgaria") are skipped. Description keywords: `RR_TARGET_ROLE_KEYWORDS`. A `--k8s` run is a narrower view: it never deletes the jobs your normal runs saved.

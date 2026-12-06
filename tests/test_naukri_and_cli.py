@@ -45,6 +45,38 @@ def test_remote_radar_cli_standalone():
     assert args.scrape_only and args.sources == "remotive,jobicy" and args.kubernetes
 
 
+@pytest.mark.parametrize("argv", [["--status"], ["--stats", "--k8s"]])
+def test_remote_radar_status_fetches_and_sends_nothing(monkeypatch, capsys, argv):
+    """--status used to run the whole pipeline (job-board fetch + cold emails). It must only count what is saved."""
+    import engine.discovery.main as rr
+
+    class Counted:
+        def __init__(self, n):
+            self.n = n
+
+        def count_documents(self, query):
+            return self.n
+
+    class FakeDB:
+        def __init__(self, *args):
+            self.jobs, self.emails, self.sent = Counted(13), Counted(2), Counted(5)
+
+        def close(self):
+            pass
+
+    def forbidden(*args, **kwargs):
+        raise AssertionError("--status must not fetch jobs or send email")
+
+    monkeypatch.setattr(rr, "RemoteRadarMongoHandler", FakeDB)
+    monkeypatch.setattr(rr, "fetch_all_remote_feeds", forbidden)
+    monkeypatch.setattr(rr, "verify_email", forbidden)
+    monkeypatch.setattr("engine.mail.smtp_handler.SMTPHandler", forbidden)
+    monkeypatch.setattr(rr.Config, "load", classmethod(lambda cls, *args, **kwargs: None))
+    rr.run_pipeline(rr.parse_args(argv))
+    out = capsys.readouterr().out
+    assert "REMOTE RADAR STATUS" in out and "Jobs saved         : 13 (13 contract/freelance)" in out
+
+
 def test_session_dirs_overridable(monkeypatch, tmp_path):
     """Docker relies on these env overrides to keep cookies on mounted volumes."""
     import importlib
