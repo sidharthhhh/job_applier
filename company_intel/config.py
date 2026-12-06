@@ -6,8 +6,7 @@ root `config.Config` (root .env < profiles/<name>/profile.env < shell env); CI_*
 
 from __future__ import annotations
 
-
-from config import Config as BaseConfig  # noqa: E402
+from config import Config as BaseConfig
 
 
 def _list(raw: str) -> list[str]:
@@ -85,7 +84,13 @@ class CompanyIntelConfig:
 
     @classmethod
     def load(cls, profile: str | None = None):
+        """(Re)load for one person (the root Config too). Call once at pipeline start."""
         BaseConfig.load(profile)
+        cls.refresh()
+
+    @classmethod
+    def refresh(cls):
+        """Take the settings from the root Config as it is loaded right now (no file is read here)."""
         s = BaseConfig.setting
         ps = BaseConfig.profile_setting  # per-person keys: never from root .env
         cls.PROFILE_NAME = BaseConfig.PROFILE_NAME
@@ -149,4 +154,5 @@ class CompanyIntelConfig:
         print("=" * 55)
 
 
-CompanyIntelConfig.load()
+# The person the root Config loaded at import (never reloads it); run_pipeline loads --profile
+CompanyIntelConfig.refresh()

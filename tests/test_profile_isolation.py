@@ -57,8 +57,9 @@ def new_person(tmp_path):
         from company_intel.config import CompanyIntelConfig
         from naukri.config import NaukriConfig
         from remote_radar.config import RemoteRadarConfig
-        for cfg in (NaukriConfig, RemoteRadarConfig, CompanyIntelConfig):
-            cfg.load()
+        from wellfound.config import WellfoundConfig
+        for cfg in (NaukriConfig, RemoteRadarConfig, CompanyIntelConfig, WellfoundConfig):
+            cfg.refresh()
 
 
 def test_new_profile_without_target_keywords_derives_them_from_role(new_person, tmp_path):
@@ -79,7 +80,7 @@ def test_wellfound_devops_profile_without_slugs_never_gets_root_slugs(new_person
     saved = {k: v for k, v in vars(W).items() if k.isupper() or k == "PROFILE_NAME"}
     try:
         W.ROLE_SLUGS = ["root-person-only-slug"]          # what a root .env value would have set
-        W.load_profile("ops2")
+        W.load("ops2")
         assert "root-person-only-slug" not in W.ROLE_SLUGS
         assert "devops-engineer" in W.ROLE_SLUGS
         # only pages from the person's own search, never the broad backend / AI / data pages
@@ -114,7 +115,7 @@ def test_wellfound_role_pages_come_from_the_profiles_own_search(new_person, name
     saved = {k: v for k, v in vars(W).items() if k.isupper() or k == "PROFILE_NAME"}
     try:
         W.ROLE_SLUGS = ["devops-engineer"]                     # left over from the previous person
-        W.load_profile(name)
+        W.load(name)
         assert W.ROLE_SLUGS == pages
         roles = searched_roles(W.search_terms())
         assert roles and roles <= {"engineer", "manager", "analyst"}
@@ -135,7 +136,7 @@ def test_wellfound_answers_come_from_the_profile_only(new_person):
     saved = {k: v for k, v in vars(W).items() if k.isupper() or k == "PROFILE_NAME"}
     try:
         W.COFOUNDER_JOBS = W.EQUITY_ONLY_JOBS = W.VOLUNTEER_JOBS = True     # the previous person's answers
-        W.load_profile("dev4")
+        W.load("dev4")
         assert W.ANY_TECH_JOB and W.INTERNSHIPS and not W.CONTRACT_JOBS
         assert W.TECH_EXCEPT == ["support", "qa"]
         assert not W.COFOUNDER_JOBS and not W.EQUITY_ONLY_JOBS and not W.VOLUNTEER_JOBS    # unanswered → default
@@ -189,7 +190,7 @@ def test_wellfound_profile_takes_identity_from_profile_only(new_person):
 
     saved = {k: v for k, v in vars(W).items() if k.isupper() or k == "PROFILE_NAME"}
     try:
-        W.load_profile("newperson")
+        W.load("newperson")
         assert W.YOUR_NAME == "New Person"
         assert W.SMTP_EMAIL == "new.person@example.com"
         assert W.SMTP_PASSWORD == "" and W.YOUR_MOBILE == ""
@@ -198,6 +199,50 @@ def test_wellfound_profile_takes_identity_from_profile_only(new_person):
     finally:
         for k, v in saved.items():
             setattr(W, k, v)
+
+
+def test_wellfound_switches_and_limits_follow_the_settings(new_person, tmp_path):
+    from wellfound.config import WellfoundConfig as W
+
+    with open(tmp_path / ".env", "a", encoding="utf-8") as f:
+        f.write("WF_MAX_APPLIES_PER_DAY=7\nWELLFOUND_EMAIL=root.wf@example.com\nWF_AUTO_APPLY=true\n")
+    prof = Path(config_mod.PROFILES_DIR) / "knobs5"
+    prof.mkdir()
+    (prof / "profile.env").write_text("YOUR_NAME=E\nYOUR_ROLE=Data Analyst\nWF_AUTO_APPLY=false\nWF_SCRAPE_MODE=\n",
+                                      encoding="utf-8")
+    W.load("knobs5")
+    assert not W.AUTO_APPLY                   # the profile's own switch (a named profile's used to be ignored)
+    assert not W.SCRAPE_MODE                  # written but blank = off, as always
+    assert W.HEADLESS                         # not written anywhere = the default
+    assert W.MAX_APPLIES_PER_DAY == 7         # limits may come from the root .env…
+    assert W.EMAIL == ""                      # …a login never does
+    W.load()
+    assert W.AUTO_APPLY and W.SCRAPE_MODE and W.EMAIL == "root.wf@example.com"
+
+
+@pytest.mark.parametrize("profile", [None, "default"])
+def test_wellfound_without_a_profile_is_the_root_person(new_person, profile):
+    from wellfound.config import WellfoundConfig as W
+
+    W.load(profile)
+    assert W.PROFILE_NAME == "default" and W.YOUR_NAME == "Root Person" and W.MONGO_DB == "root_db"
+    assert "devops-engineer" in W.ROLE_SLUGS and "data-analyst" not in W.ROLE_SLUGS
+    assert Config.PROFILE_NAME == "default"   # the root Config (mailer, AI writer) is the same person
+
+
+def test_importing_a_platform_config_keeps_the_loaded_person(new_person):
+    """Importing a platform config must not reload the root Config as the default person: a lazy import in the
+    middle of a run would switch the sender. A fresh interpreter, so no module is reloaded inside this test run."""
+    code = ("import sys; sys.path.insert(0, %r); import config; "
+            "config.ROOT_ENV_PATH, config.PROFILES_DIR = %r, %r; config.Config.load('newperson'); "
+            "import naukri.config, remote_radar.config, company_intel.config, wellfound.config; "
+            "print(config.Config.PROFILE_NAME, config.Config.YOUR_NAME == 'New Person', "
+            "naukri.config.NaukriConfig.PROFILE_NAME, wellfound.config.WellfoundConfig.SMTP_EMAIL)"
+            ) % (str(ROOT), config_mod.ROOT_ENV_PATH, config_mod.PROFILES_DIR)
+    out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, cwd=ROOT,
+                         env={k: v for k, v in os.environ.items() if k in ("PATH", "SYSTEMROOT", "TEMP", "TMP")})
+    assert out.returncode == 0, out.stderr
+    assert out.stdout.strip().splitlines()[-1] == "newperson True newperson new.person@example.com"
 
 
 # ── role derivation ───────────────────────────────────────────

@@ -44,6 +44,7 @@ if hasattr(sys.stderr, "reconfigure"):
 if not __package__:
     sys.path[0] = str(Path(__file__).resolve().parents[1])
 
+from config import Config as BaseConfig
 from wellfound.config import WellfoundConfig as Config
 from wellfound.session.session_manager import get_authenticated_browser
 from wellfound.scraper.job_scraper import scrape_wellfound_jobs
@@ -308,19 +309,17 @@ def run_pipeline(args=None):
     if args is None:
         args = parse_args()
 
-    # Load profile overrides if provided
-    if getattr(args, "profile", None):
-        Config.load_profile(args.profile)
-    # The shared mailer / AI writer read the root Config (sender, signature, pitch, Mongo URI):
-    # load the SAME profile there, otherwise emails would go out with the default .env identity.
-    from config import Config as BaseConfig
-    BaseConfig.load(getattr(args, "profile", None))
-    if (getattr(args, "profile", None) or "default").strip().lower() == "default":
+    # One person's settings everywhere: Config.load also loads the root Config that the shared mailer and
+    # AI writer read (sender, signature, pitch, Mongo URI), so emails never go out with another identity.
+    try:
+        Config.load(getattr(args, "profile", None))
+    except ValueError as e:                     # unknown --profile: the message lists the ones that exist
+        print(f"\n{e}")
+        sys.exit(1)
+    if Config.PROFILE_NAME == "default" and not getattr(args, "status", False):
         # the default person's own search (root .env): role pages from it when WELLFOUND_ROLE_SLUGS isn't set
-        Config.use_default_search(BaseConfig)
-        if not getattr(args, "status", False):
-            print(f"[Config] ℹ️  No --profile: using the root .env search ({len(Config.ROLE_SLUGS)} role pages). "
-                  "Pass --profile <name> to search that person's roles.")
+        print(f"[Config] ℹ️  No --profile: using the root .env search ({len(Config.ROLE_SLUGS)} role pages). "
+              "Pass --profile <name> to search that person's roles.")
 
     cooldown_days = args.cooldown if getattr(args, "cooldown", None) is not None else Config.APPLY_COOLDOWN_DAYS
     max_applies = args.limit if getattr(args, "limit", None) is not None else Config.MAX_APPLIES_PER_DAY
@@ -619,7 +618,6 @@ def run_pipeline(args=None):
 
     # Never email an address already emailed by ANY platform/profile (checks every relevant DB)
     if pending_emails:
-        from config import Config as BaseConfig
         from mailer.sent_registry import SentRegistry
         registry = SentRegistry(BaseConfig.MONGO_URI, [BaseConfig.MONGO_DB, Config.MONGO_DB])
         repaired = registry.mark_extracted_as_sent()
@@ -648,7 +646,7 @@ def run_pipeline(args=None):
     print(f"[Pipeline] 🎯 {len(verified)} verified emails ready to send")
 
     # ── STEP 6: AI Email Generation + Send ───────────────────────
-    print_step(6, f"GENERATE EMAILS WITH AI ({Config.OLLAMA_MODEL.upper()})")
+    print_step(6, f"GENERATE EMAILS WITH AI ({BaseConfig.ai_chain_label()})")
     to_send    = verified[:Config.MAX_EMAILS_PER_DAY]
     sent_count = 0
     mailer     = SMTPHandler(source="wellfound", extra_dbs=[Config.MONGO_DB])

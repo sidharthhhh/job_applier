@@ -95,10 +95,15 @@ class NaukriConfig:
 
     @classmethod
     def load(cls, profile: str | None = None, kubernetes: bool = False):
-        """(Re)load from root .env + optional profile. Call once at pipeline start."""
+        """(Re)load for one person (the root Config too). Call once at pipeline start."""
         BaseConfig.load(profile)
         if kubernetes:
             BaseConfig.enable_kubernetes_mode()
+        cls.refresh(kubernetes)
+
+    @classmethod
+    def refresh(cls, kubernetes: bool = False):
+        """Take the settings from the root Config as it is loaded right now (no file is read here)."""
         s = BaseConfig.setting
         ps = BaseConfig.profile_setting  # per-person keys: never from root .env
 
@@ -193,7 +198,8 @@ class NaukriConfig:
         print("=" * 55)
 
 
-NaukriConfig.load()
+# The person the root Config loaded at import (never reloads it); run_pipeline loads --profile
+NaukriConfig.refresh()
 
 
 if __name__ == "__main__":

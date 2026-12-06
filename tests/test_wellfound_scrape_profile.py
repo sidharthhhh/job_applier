@@ -154,9 +154,7 @@ def test_pipeline_scrapes_with_the_profile_filter_and_tags_saves(monkeypatch, al
                  "ANY_TECH_JOB": False, "TECH_EXCEPT": [], "COFOUNDER_JOBS": False, "EQUITY_ONLY_JOBS": False,
                  "VOLUNTEER_JOBS": False, "INTERNSHIPS": False, "CONTRACT_JOBS": True}.items():
         monkeypatch.setattr(C, k, v)
-    monkeypatch.setattr(C, "load_profile", classmethod(lambda cls, name=None: None))
-    import config as root_config
-    monkeypatch.setattr(root_config.Config, "load", classmethod(lambda cls, name=None: None))   # keep global state
+    monkeypatch.setattr(C, "load", classmethod(lambda cls, profile=None: None))     # keep the settings set above
 
     argv = ["--scrape-only", "--profile", "sidharth"] + (["--all-roles"] if all_roles else [])
     wm.run_pipeline(wm.parse_args(argv))
@@ -168,21 +166,29 @@ def test_pipeline_scrapes_with_the_profile_filter_and_tags_saves(monkeypatch, al
         assert not wm.is_job_relevant(listings[2])[0]            # …and the senior post is saved but not applied to
 
 
-def test_profile_default_uses_the_default_persons_search(monkeypatch):
+def test_pipeline_loads_the_requested_person(monkeypatch):
+    """--profile goes to WellfoundConfig.load (which loads the root Config too). No --profile and --profile default
+    both mean the root .env person: see test_profile_isolation.test_wellfound_without_a_profile_is_the_root_person."""
     import wellfound.main as wm
     from wellfound.config import WellfoundConfig as C
 
     calls = []
-    monkeypatch.setattr(C, "load_profile", classmethod(lambda cls, name=None: None))
-    monkeypatch.setattr(C, "use_default_search", classmethod(lambda cls, base: calls.append(base)))
+    monkeypatch.setattr(C, "load", classmethod(lambda cls, profile=None: calls.append(profile)))
     monkeypatch.setattr(wm, "print_status_report", lambda **kw: None)
-    import config as root_config
-    monkeypatch.setattr(root_config.Config, "load", classmethod(lambda cls, name=None: None))
-    for argv, expected in ((["--status"], 1), (["--status", "--profile", "default"], 1),
-                           (["--status", "--profile", "sidharth"], 0)):
+    for argv, expected in ((["--status"], None), (["--status", "--profile", "default"], "default"),
+                           (["--status", "--profile", "sidharth"], "sidharth")):
         calls.clear()
         wm.run_pipeline(wm.parse_args(argv))
-        assert len(calls) == expected, argv
+        assert calls == [expected], argv
+
+
+def test_an_unknown_profile_stops_with_a_message(capsys):
+    import wellfound.main as wm
+
+    with pytest.raises(SystemExit) as stop:
+        wm.run_pipeline(wm.parse_args(["--status", "--profile", "no_such_person_x"]))
+    assert stop.value.code == 1
+    assert "Profile 'no_such_person_x' not found" in capsys.readouterr().out
 
 
 # ── saved jobs remember which profile's search found them ─────

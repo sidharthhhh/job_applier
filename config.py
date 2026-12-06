@@ -125,7 +125,7 @@ class Config:
     GROK_MODEL: str = "grok-2-latest"
     GROK_BASE_URL: str = "https://api.x.ai/v1"
     OLLAMA_BASE_URL: str = "http://localhost:11434"
-    OLLAMA_MODEL: str = "gemma"
+    OLLAMA_MODEL: str = "gemma3:12b"            # the model the README and .env.example tell you to pull
     # Claude (Anthropic) & ChatGPT (OpenAI) — off unless ENABLE_CLAUDE / ENABLE_OPENAI=true
     ANTHROPIC_API_KEY: str = ""
     CLAUDE_MODEL: str = "claude-opus-5-5"
@@ -317,7 +317,7 @@ class Config:
             cls.GROK_MODEL = get("GROK_MODEL", "grok-2-latest").strip()
 
         cls.OLLAMA_BASE_URL = get("OLLAMA_BASE_URL", "http://localhost:11434").strip()
-        cls.OLLAMA_MODEL = get("OLLAMA_MODEL", "gemma").strip()
+        cls.OLLAMA_MODEL = get("OLLAMA_MODEL", "gemma3:12b").strip()
 
         cls.ANTHROPIC_API_KEY = get("ANTHROPIC_API_KEY", "").strip()
         cls.CLAUDE_MODEL = get("CLAUDE_MODEL", "claude-opus-5-5").strip()
@@ -603,6 +603,12 @@ class Config:
         """Read any raw setting (root .env < profile.env < shell env) for the active profile."""
         val = cls._ENV.get(key)
         return default if val is None or str(val).strip() == "" else str(val).strip()
+
+    @classmethod
+    def raw_setting(cls, key: str) -> str | None:
+        """A setting exactly as written (None = not set anywhere; "" = set but blank), for the active profile."""
+        val = cls._ENV.get(key)
+        return None if val is None else str(val)
 
     @classmethod
     def profile_setting(cls, key: str, default: str = "") -> str:
