@@ -16,10 +16,8 @@ from personal.linkedin.database.mongo_handler import MongoHandler
 from personal.linkedin.scraper.session_manager import get_authenticated_browser
 from personal.linkedin.scraper.linkedin_scraper import run_scraper
 from personal.linkedin.scraper.email_extractor import extract_emails_from_posts
-from engine.ai.llm_handler import (
-    check_llm_status,
-    generate_email_content,
-)
+from engine.ai.router import check_llm_status
+from engine.ai.email_writer import generate_email_content
 from engine.ai.relevance_filter import is_job_relevant
 from engine.mail.email_verifier import verify_email, is_personal_email
 from engine.mail.smtp_handler import SMTPHandler
@@ -319,7 +317,7 @@ def run_pipeline(scrape_only: bool = False):
             "company": company,
         })
 
-        # Local Ollama benefits from brief cooldown; Bedrock pacing is managed in llm_handler
+        # Local Ollama benefits from brief cooldown; Bedrock pacing is managed in engine/ai/providers/transport.py
         if first_ai == "ollama" and i < len(verified_emails):
             time.sleep(2.0)
 

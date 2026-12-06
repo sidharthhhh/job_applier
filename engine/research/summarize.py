@@ -115,7 +115,7 @@ def ai_summary(profile: dict, page_texts: dict[str, str], role: str, skills: str
     if generate is None:
         from functools import partial
 
-        from engine.ai.llm_handler import generate_text
+        from engine.ai.router import generate_text
         generate = partial(generate_text, purpose="summary",
                            label=f"Company summary for {profile.get('name') or profile.get('domain')}")
     safe_name = neutralize(profile.get("name") or profile.get("domain") or "", 80).replace('"', "'")

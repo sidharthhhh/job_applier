@@ -40,7 +40,7 @@ def _switch_on(cfg, monkeypatch, *names):
 
 # ── existing flow is untouched ────────────────────────────────
 def _old_chain(cfg):
-    """The chain exactly as engine/ai/llm_handler.py built it before Claude/ChatGPT were added."""
+    """The chain exactly as the old llm_handler.py built it before Claude/ChatGPT were added."""
     providers = [cfg.AI_PROVIDER]
     if cfg.AI_FALLBACK_PROVIDER and cfg.AI_FALLBACK_PROVIDER not in ("none", cfg.AI_PROVIDER):
         providers.append(cfg.AI_FALLBACK_PROVIDER)
@@ -111,7 +111,7 @@ def test_unconfigured_provider_is_skipped(chain_cfg, monkeypatch):
 
 
 def test_generate_text_falls_through_the_chain(chain_cfg, monkeypatch):
-    from engine.ai import llm_handler
+    from engine.ai import router
 
     monkeypatch.setattr(chain_cfg, "AI_PROVIDERS", ["claude", "openai", "gemini"])
     calls = []
@@ -122,18 +122,18 @@ def test_generate_text_falls_through_the_chain(chain_cfg, monkeypatch):
             return answer
         return fn
 
-    monkeypatch.setitem(llm_handler._PROVIDER_CALLS, "claude", fake("claude", None))   # e.g. refused
-    monkeypatch.setitem(llm_handler._PROVIDER_CALLS, "openai", fake("openai", "hello from gpt"))
-    monkeypatch.setitem(llm_handler._PROVIDER_CALLS, "gemini", fake("gemini", "never reached"))
-    assert llm_handler._generate_text("hi", 100, 0.3) == ("hello from gpt", "openai")
+    monkeypatch.setitem(router.PROVIDER_CALLS, "claude", fake("claude", None))   # e.g. refused
+    monkeypatch.setitem(router.PROVIDER_CALLS, "openai", fake("openai", "hello from gpt"))
+    monkeypatch.setitem(router.PROVIDER_CALLS, "gemini", fake("gemini", "never reached"))
+    assert router.generate_with_provider("hi", 100, 0.3) == ("hello from gpt", "openai")
     assert calls == ["claude", "openai"]
 
 
 def test_no_provider_means_templates(chain_cfg, monkeypatch):
-    from engine.ai import llm_handler
+    from engine.ai import router
 
     monkeypatch.setattr(chain_cfg, "ENABLED_AI_PROVIDERS", {p: False for p in chain_cfg.ALL_AI_PROVIDERS})
-    assert llm_handler._generate_text("hi", 100, 0.3) == (None, "templates")
+    assert router.generate_with_provider("hi", 100, 0.3) == (None, "templates")
 
 
 def test_ai_cli_flag_sets_chain_env(monkeypatch):
@@ -150,13 +150,13 @@ def test_ai_cli_flag_sets_chain_env(monkeypatch):
 # ── ChatGPT request shape ─────────────────────────────────────
 @pytest.mark.parametrize("model, reasoning", [("gpt-4.1-mini", False), ("gpt-5-mini", True), ("o4-mini", True)])
 def test_openai_payload(chain_cfg, monkeypatch, model, reasoning):
-    from engine.ai import llm_handler
+    from engine.ai.providers import openai_api
 
     seen = {}
     monkeypatch.setattr(chain_cfg, "OPENAI_MODEL", model)
-    monkeypatch.setattr(llm_handler, "_post_with_rate_limit", lambda state, **kw: seen.update(kw) or "ok")
-    monkeypatch.setattr(llm_handler._OPENAI_STATE, "circuit_open", False)
-    assert llm_handler._call_openai("hi", max_tokens=60, temperature=0.5) == "ok"
+    monkeypatch.setattr(openai_api, "post_with_rate_limit", lambda state, **kw: seen.update(kw) or "ok")
+    monkeypatch.setattr(openai_api.STATE, "circuit_open", False)
+    assert openai_api.call("hi", max_tokens=60, temperature=0.5) == "ok"
     payload = seen["payload"]
     assert seen["url"].endswith("/chat/completions")
     if reasoning:   # fixed sampling; room for hidden reasoning tokens
@@ -166,7 +166,7 @@ def test_openai_payload(chain_cfg, monkeypatch, model, reasoning):
 
 
 def test_openai_out_of_credit_stops_retrying(chain_cfg, monkeypatch):
-    from engine.ai import llm_handler
+    from engine.ai.providers import openai_api, transport
 
     calls = []
 
@@ -175,11 +175,11 @@ def test_openai_out_of_credit_stops_retrying(chain_cfg, monkeypatch):
         text = '{"error": {"code": "insufficient_quota", "message": "You exceeded your current quota"}}'
         headers = {}
 
-    monkeypatch.setattr(llm_handler._SESSION, "post", lambda *a, **k: calls.append(1) or _Resp())
-    monkeypatch.setattr(llm_handler._OPENAI_STATE, "circuit_open", False)
-    monkeypatch.setattr(llm_handler._OPENAI_STATE, "last_call_ts", 0.0)
-    assert llm_handler._call_openai("hi") is None
-    assert llm_handler._call_openai("hi") is None
+    monkeypatch.setattr(transport.SESSION, "post", lambda *a, **k: calls.append(1) or _Resp())
+    monkeypatch.setattr(openai_api.STATE, "circuit_open", False)
+    monkeypatch.setattr(openai_api.STATE, "last_call_ts", 0.0)
+    assert openai_api.call("hi") is None
+    assert openai_api.call("hi") is None
     assert len(calls) == 1                     # no backoff retries, and OpenAI is skipped for the rest of the run
 
 
@@ -216,7 +216,7 @@ def _msg(text="Hello there", stop="end_turn"):
 
 @pytest.fixture
 def claude(monkeypatch):
-    from engine.ai import claude_provider
+    from engine.ai.providers import claude as claude_provider
 
     claude_provider.reset()
     cfg = SimpleNamespace(CLAUDE_MODEL="claude-opus-5-5", CLAUDE_EFFORT="low", CLAUDE_MAX_TOKENS=16000,
@@ -319,11 +319,11 @@ def test_claude_drops_fallback_option_once_if_api_rejects_it(claude, monkeypatch
 
 
 def test_wellfound_note_skips_direct_ollama_when_switched_off(chain_cfg, monkeypatch):
-    from engine.ai import llm_handler
+    from engine.ai import router
     from personal.wellfound.scraper import auto_apply
 
     monkeypatch.setitem(chain_cfg.ENABLED_AI_PROVIDERS, "ollama", False)
-    monkeypatch.setattr(llm_handler, "_generate_text", lambda *a, **k: (None, "templates"))
+    monkeypatch.setattr(router, "generate_with_provider", lambda *a, **k: (None, "templates"))
 
     def must_not_call(*a, **k):
         raise AssertionError("Ollama is switched off — must not be called")

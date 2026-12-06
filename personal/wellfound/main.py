@@ -46,10 +46,8 @@ from personal.wellfound.scraper.auto_apply import auto_apply_to_job
 from personal.wellfound.database.mongo_handler import WellfoundMongoHandler
 
 # Reuse shared AI + mailer modules
-from engine.ai.llm_handler import (
-    generate_email_content,
-    check_llm_status,
-)
+from engine.ai.email_writer import generate_email_content
+from engine.ai.router import check_llm_status
 from engine.mail.smtp_handler import SMTPHandler
 from engine.mail.email_verifier import verify_email
 

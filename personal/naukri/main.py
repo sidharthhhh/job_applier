@@ -367,7 +367,7 @@ def run_pipeline(args=None):
         log.info(f"[Pipeline] 🎯 {len(verified)} verified emails ready")
 
         if verified:
-            from engine.ai.llm_handler import generate_email_content
+            from engine.ai.email_writer import generate_email_content
             print_step(6, f"GENERATE AI EMAILS{' (DRY RUN)' if dry_run else ' & SEND'} ({len(verified)})")
             mailer = None
             if not dry_run:

@@ -51,8 +51,8 @@ def env(monkeypatch):
     monkeypatch.setattr(o, "draft_email", lambda p, r, c: ({"subject": f"Platform work at {p['name']}",
                                                            "body": o.finalize_body(_body(p["name"]))}, []))
     monkeypatch.setattr(o, "check_spam_score", lambda t: {}, raising=False)
-    import engine.ai.llm_handler as llm
-    monkeypatch.setattr(llm, "check_spam_score", lambda t: {})
+    import engine.ai.spam_check as spam
+    monkeypatch.setattr(spam, "check_spam_score", lambda t: {})
 
     class NeverSend:
         def __init__(self, *a, **k):

@@ -70,7 +70,7 @@ def attach_signature(body: str) -> str:
     body = re.split(r'\n--(?:\n|$)', body)[0].rstrip()
 
     # Guarantee availability (e.g. "Immediate joiner") is stated once, for AI and fallback bodies alike
-    from engine.ai.llm_handler import ensure_availability_line
+    from engine.ai.email_templates import ensure_availability_line
     body = ensure_availability_line(body)
 
     return body + "\n" + build_signature()

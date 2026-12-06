@@ -33,7 +33,7 @@ def test_linkedin_k8s_filter(k8s_mode, post, relevant):
 
 
 def test_availability_line_only_with_k8s(monkeypatch):
-    from engine.ai.llm_handler import ensure_availability_line
+    from engine.ai.email_templates import ensure_availability_line
 
     Config.load()
     monkeypatch.setattr(Config, "YOUR_NOTICE_PERIOD", "Immediate joiner")

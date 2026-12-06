@@ -451,7 +451,7 @@ def answer_questions(questions: list[dict], p: dict, job: dict, intro_note: str 
 
     if pending:
         if generate is None:
-            from engine.ai.llm_handler import generate_text as generate
+            from engine.ai.router import generate_text as generate
         raw = None
         try:
             raw = generate(build_prompt(pending, p, job), max_tokens=1500, temperature=0.2, purpose="screening")

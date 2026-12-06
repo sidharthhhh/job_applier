@@ -298,7 +298,7 @@ def generate_ai_screening_answer(question: str, candidate: dict, job: dict, **_i
 
     try:
         from engine.ai.guardrails import UNTRUSTED_NOTE, fence, neutralize
-        from engine.ai.llm_handler import generate_text
+        from engine.ai.router import generate_text
         prompt = (
             f"You are filling a job application screening form for {candidate.get('name', 'the candidate')}.\n"
             "Use ONLY the facts below. Never invent employers, numbers, or skills not listed.\n\n"

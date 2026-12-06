@@ -1,5 +1,5 @@
 """
-engine/ai/claude_provider.py
+engine/ai/providers/claude.py
 Claude (Anthropic) provider for the shared AI chain — official `anthropic` Python SDK.
 
 Enabled only with ENABLE_CLAUDE=true (or by listing it in AI_PROVIDERS / --ai).
@@ -138,3 +138,22 @@ def generate(prompt: str, cfg, max_tokens: int = 600) -> str | None:
     last_switch = max((i for i, b in enumerate(blocks) if b.type == "fallback"), default=-1)
     text = "".join(b.text for b in blocks[last_switch + 1:] if b.type == "text").strip()
     return text or None
+
+
+def status(cfg) -> dict:
+    """Claude readiness via the Models API (no tokens spent)."""
+    model_id = cfg.CLAUDE_MODEL
+    base = {"provider": "claude", "configured_model": model_id, "available_models": []}
+    try:
+        _get_client(cfg).models.retrieve(model_id)
+        return {**base, "running": True, "model_available": True, "note": "Connected to Anthropic API"}
+    except anthropic.AuthenticationError:
+        return {**base, "running": False, "model_available": False, "note": "ANTHROPIC_API_KEY is invalid or missing"}
+    except anthropic.NotFoundError:
+        return {**base, "running": True, "model_available": False, "note": f"Model '{model_id}' not found"}
+    except anthropic.APIConnectionError:
+        return {**base, "running": False, "model_available": False, "note": "Cannot reach the Anthropic API"}
+    except anthropic.AnthropicError as e:
+        return {**base, "running": False, "model_available": False, "note": f"Anthropic API: {e}"}
+    except TypeError:   # SDK: no credentials resolved
+        return {**base, "running": False, "model_available": False, "note": "ANTHROPIC_API_KEY is not set"}

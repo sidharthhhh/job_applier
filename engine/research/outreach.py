@@ -380,7 +380,8 @@ def draft_email(profile: dict, recipient: dict, c, generate=None, spam_check=Non
     if generate is None or spam_check is None or spam_words is None:
         from functools import partial
 
-        from engine.ai.llm_handler import SPAM_WORDS, check_spam_score, generate_text
+        from engine.ai.spam_check import SPAM_WORDS, check_spam_score
+        from engine.ai.router import generate_text
         name = profile.get("name") or profile.get("domain")
         generate = generate or partial(generate_text, purpose="outreach",
                                        label=f"Outreach email to {name} ({recipient['email']})")
@@ -534,7 +535,7 @@ def draft_all(pairs, store: OutreachStore, cfg, c, redraft: bool = False, draft_
     """Draft in parallel (bounded). Reuses a saved draft (same address + profile, fresh, still valid) unless redraft."""
     draft_fn = draft_fn or draft_email
     if spam_check is None:
-        from engine.ai.llm_handler import check_spam_score as spam_check
+        from engine.ai.spam_check import check_spam_score as spam_check
     profile_name = getattr(c, "PROFILE_NAME", "default")
     ready: list[dict] = []
     lock = threading.Lock()
@@ -692,7 +693,7 @@ def export_pack(pairs, c, export_dir, spam_words=None, copy_fn=None, open_fn=Non
     manifest (id → recipient), copy part 1 to the clipboard and open the chat site. Nothing is sent.
     """
     if spam_words is None:
-        from engine.ai.llm_handler import SPAM_WORDS as spam_words
+        from engine.ai.spam_check import SPAM_WORDS as spam_words
     profile_name = getattr(c, "PROFILE_NAME", "default")
     size = max(1, int(getattr(c, "ASSISTED_BATCH_SIZE", 10) or 10))
     stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
@@ -729,7 +730,7 @@ def export_pack(pairs, c, export_dir, spam_words=None, copy_fn=None, open_fn=Non
         copied = copy_fn(Path(parts[0]).read_text(encoding="utf-8"))
         site = getattr(c, "ASSISTED_SITE", "chatgpt")
         if getattr(c, "ASSISTED_OPEN_BROWSER", True):
-            from engine.ai.assisted_provider import SITES
+            from engine.ai.providers.assisted import SITES
             try:
                 (open_fn or webbrowser_open)(SITES.get(site, SITES["chatgpt"]))
             except Exception:
@@ -749,7 +750,7 @@ def latest_manifest(export_dir, profile_name: str) -> Path | None:
 
 def parse_pack_answer(raw: str) -> list[dict]:
     """The chat's answer → list of {id, subject, body} (tolerates code fences, chatter, a single object)."""
-    from engine.ai.assisted_provider import clean_answer
+    from engine.ai.providers.assisted import clean_answer
     text = clean_answer(raw or "", "outreach")
     try:
         data = json.loads(text)
@@ -768,7 +769,7 @@ def import_pack(raw_answer: str, manifest_path, store: OutreachStore, c, compani
     Drafts are saved exactly like dry-run drafts, so the normal --outreach run re-validates and sends them.
     """
     if spam_check is None:
-        from engine.ai.llm_handler import check_spam_score as spam_check
+        from engine.ai.spam_check import check_spam_score as spam_check
     manifest = json.loads(Path(manifest_path).read_text(encoding="utf-8"))
     profile_name = getattr(c, "PROFILE_NAME", "default")
     if manifest.get("profile") != profile_name:
@@ -921,7 +922,7 @@ def review_drafts(store: OutreachStore, companies: dict[str, dict], c, export_di
                   spam_check=None) -> dict:
     """Show every draft waiting for review; you approve, edit, reject or skip each one."""
     if spam_check is None:
-        from engine.ai.llm_handler import check_spam_score as spam_check
+        from engine.ai.spam_check import check_spam_score as spam_check
     edit_fn = edit_fn or (lambda subj, body: edit_in_editor(subj, body, export_dir))
     me = getattr(c, "PROFILE_NAME", "default")
     docs = list(store.col.find({"status": "drafted", "candidate_profile": me}, {"_id": 0}).sort("drafted_at", 1))
@@ -987,7 +988,7 @@ APPROVAL_MAX_AGE_DAYS = DRAFT_MAX_AGE_DAYS
 def approved_items(store: OutreachStore, companies: dict[str, dict], c, registry=None, spam_check=None) -> tuple[list, dict]:
     """Approved, unchanged, fresh and still-safe drafts of this profile → items for send_all()."""
     if spam_check is None:
-        from engine.ai.llm_handler import check_spam_score as spam_check
+        from engine.ai.spam_check import check_spam_score as spam_check
     me = getattr(c, "PROFILE_NAME", "default")
     ready, skipped = [], {}
 

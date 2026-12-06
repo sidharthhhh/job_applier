@@ -39,7 +39,7 @@ def test_job_applier_home_moves_every_data_path(tmp_path):
     elsewhere.mkdir()
     code = ("import json; import engine.core.config as config; from engine.core.config import Config; "
             "first = Config.YOUR_NAME; Config.load('pat'); "
-            "import engine.ai.assisted_provider as a, engine.research.main as ci, engine.discovery.main as rr; "
+            "import engine.ai.providers.assisted as a, engine.research.main as ci, engine.discovery.main as rr; "
             "import personal.naukri.session.session_manager as ns, personal.wellfound.session.session_manager as ws; "
             "print(json.dumps({'base': config.BASE_DIR, 'first': first, 'name': Config.YOUR_NAME, "
             "'resume': Config.RESUME_PATH, 'session': Config.get_session_dir(), 'assisted': str(a.EXPORT_ROOT), "

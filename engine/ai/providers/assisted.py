@@ -1,5 +1,5 @@
 """
-engine/ai/assisted_provider.py
+engine/ai/providers/assisted.py
 Assisted AI mode: use YOUR ChatGPT / Claude / Gemini account in the browser, no API key.
 
 The app builds the prompt (job post / company research from MongoDB / your profile), copies it to the

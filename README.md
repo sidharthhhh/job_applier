@@ -123,8 +123,9 @@ A multi-platform job search automation suite. It finds jobs that fit your profil
 ├── engine/                     # Shared product code (never imports personal/)
 │   ├── cli.py                  # The `job-applier` command: one parser for every platform, then routing
 │   ├── core/                   # config.py (settings: root .env < profile.env < shell), log.py (secrets masked), text.py
-│   ├── ai/                     # AI chain (llm_handler, claude_provider, assisted_provider + clipboard),
-│   │                           # guardrails, form_answers (application questions), email writer, relevance filters
+│   ├── ai/                     # router (provider chain), providers/ (bedrock, gemini, claude, openai_api, grok,
+│   │                           # ollama, assisted + clipboard), email_writer + email_templates + spam_check,
+│   │                           # guardrails, form_answers (application questions), relevance filters
 │   ├── mail/                   # smtp_handler (MIME, signature, resume), sent_registry (global "already emailed"
 │   │                           # guard), email_verifier (syntax + DNS MX)
 │   ├── research/               # Company Intel: sources, website resolver, extractors, enrichers, outreach

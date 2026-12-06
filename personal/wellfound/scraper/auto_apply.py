@@ -109,10 +109,10 @@ def _generate_intro_note(job: dict, your_name: str, your_role: str,
     # 1. Shared AI chain (honours ENABLE_* switches and --ai)
     ollama_on = False
     try:
-        from engine.ai.llm_handler import _generate_text
+        from engine.ai.router import generate_with_provider
         from engine.core.config import Config as _Base
         ollama_on = "ollama" in _Base.ai_provider_chain()
-        text, _ = _generate_text(prompt, max_tokens=150, temperature=0.7, purpose="intro_note")
+        text, _ = generate_with_provider(prompt, max_tokens=150, temperature=0.7, purpose="intro_note")
         if intro_note_is_safe(text, max_words):
             return text.strip()
     except Exception:

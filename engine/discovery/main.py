@@ -341,7 +341,7 @@ def run_pipeline(args=None):
     if verified and not dry_run and not (Config.SMTP_EMAIL and Config.SMTP_PASSWORD):
         log.warning("[Step 4] ⚠️  SMTP_EMAIL / SMTP_PASSWORD not set — skipping send")
     elif verified and not dry_run:
-        from engine.ai.llm_handler import generate_email_content
+        from engine.ai.email_writer import generate_email_content
         from engine.mail.smtp_handler import SMTPHandler
         mailer = SMTPHandler(source="remote_radar")
 
@@ -371,7 +371,7 @@ def run_pipeline(args=None):
             if i < len(verified):
                 mailer._human_send_delay()
     elif dry_run and verified:
-        from engine.ai.llm_handler import generate_email_content
+        from engine.ai.email_writer import generate_email_content
         for i, rec in enumerate(verified[:10], 1):
             ctx = f"Role ({rec.get('job_type', '')}): {rec.get('job_title', '')}\n{rec.get('post_text', '')}"
             subject, body = generate_email_content(ctx, rec.get("company", ""), source=rec.get("source") or "a remote job board")
