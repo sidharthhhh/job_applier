@@ -11,11 +11,6 @@ Usage:
 import argparse
 import sys
 import time
-from pathlib import Path
-
-# Add project root to sys.path
-ROOT = Path(__file__).resolve().parent.parent.parent
-sys.path.insert(0, str(ROOT))
 
 from playwright.sync_api import sync_playwright
 from naukri.session.session_manager import save_cookies, session_file, USER_AGENT

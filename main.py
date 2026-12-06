@@ -28,9 +28,6 @@ except ModuleNotFoundError:
     print("Or run directly:  .venv\\Scripts\\python.exe main.py ...")
     sys.exit(1)
 
-# ── Setup path ─────────────────────────────────────────────
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-
 
 def _apply_ai_flag(argv: list[str]) -> None:
     """
@@ -614,8 +611,11 @@ def run_pipeline(scrape_only: bool = False):
     db.close()
 
 
-if __name__ == "__main__":
-    args = parse_args()
+def cli(argv: list[str] | None = None) -> None:
+    """Entry point of the `job-applier` command and of `python main.py` (same flags).
+
+    `--ai` / `--assisted-site` are read from sys.argv when this module is imported, before `config` loads."""
+    args = parse_args(argv)
 
     platforms = [n for n, on in (("--naukri", args.naukri), ("--remote-radar", args.remote_radar),
                                  ("--wellfound", args.wellfound), ("--company-intel", args.company_intel)) if on]
@@ -692,3 +692,7 @@ if __name__ == "__main__":
         # completed queries are already saved; a restart resumes with the remaining ones
         print("\n[Pipeline] ⏹️  Stopped. Run the same command again to continue where you left off.")
         sys.exit(130)
+
+
+if __name__ == "__main__":
+    cli()

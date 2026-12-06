@@ -39,9 +39,10 @@ if hasattr(sys.stdout, "reconfigure"):
 if hasattr(sys.stderr, "reconfigure"):
     sys.stderr.reconfigure(encoding="utf-8", errors="replace")
 
-# ── Path setup (resolve shared modules) ─────────────────────────
-ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT))
+# `python wellfound/main.py` puts wellfound/ first on sys.path, where its config.py would shadow the root config.
+# Run that way, search from the project root instead (`python -m wellfound.main` and imports skip this).
+if not __package__:
+    sys.path[0] = str(Path(__file__).resolve().parents[1])
 
 from wellfound.config import WellfoundConfig as Config
 from wellfound.session.session_manager import get_authenticated_browser

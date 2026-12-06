@@ -7,10 +7,7 @@ from datetime import datetime, timedelta, timezone
 import hashlib
 from pymongo import MongoClient, ASCENDING, DESCENDING
 from pymongo.errors import DuplicateKeyError, OperationFailure
-import sys
-import os
 
-sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from config import Config
 
 

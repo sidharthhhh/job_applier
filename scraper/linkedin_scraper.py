@@ -10,12 +10,10 @@ import random
 import math
 import urllib.parse
 import re
-import sys
 import os
 from datetime import datetime
 from playwright.sync_api import Page
 
-sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from config import Config
 from scraper.session_manager import resilient_goto
 

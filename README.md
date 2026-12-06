@@ -119,11 +119,11 @@ A multi-platform job search automation suite. It finds jobs that fit your profil
 ## 📂 Project Structure
 
 ```
-├── main.py                     # Entry point: LinkedIn + routing (--wellfound/--naukri/--remote-radar/--company-intel)
+├── main.py                     # Entry point (`job-applier` command): LinkedIn + routing (--wellfound/--naukri/--remote-radar/--company-intel)
 ├── config.py                   # Shared config & profile loader (root .env < profile.env < shell env)
 ├── requirements.txt            # Pinned runtime deps (Playwright version = Docker base image)
 ├── requirements-dev.txt        # pytest, ruff
-├── pyproject.toml              # Project metadata, ruff & pytest config
+├── pyproject.toml              # Package metadata, `job-applier` command, ruff & pytest config
 ├── .env.example                # Every setting, documented
 │
 ├── profiles/
@@ -181,9 +181,11 @@ python -m venv .venv
 .\.venv\Scripts\Activate.ps1          # Windows (PowerShell)
 # source .venv/bin/activate           # Linux / macOS
 
-pip install -r requirements.txt
+pip install -e .                      # pinned requirements + the `job-applier` command
 python -m playwright install chromium
 ```
+
+`job-applier` is the same command as `python main.py`: every example in this README works with either (`job-applier --wellfound --profile myname --status`). Already have a checkout? Run `pip install -e .` once after pulling. Keep it editable (`-e`): the app reads `.env`, `profiles/` and sessions from this folder.
 
 ### 2. Configure
 
@@ -445,7 +447,7 @@ docker run -d --name mongodb -p 27017:27017 mongo:latest # first time only
 docker update --restart unless-stopped mongodb          # optional: auto-start with Docker
 
 # 3. See every available flag
-python main.py --help
+job-applier --help                      # = python main.py --help
 python wellfound/main.py --help
 python naukri/main.py --help
 python remote_radar/main.py --help
@@ -1015,7 +1017,7 @@ The image is a batch job, so schedule it with your OS:
 
 | Workflow | Trigger | What it does |
 |---|---|---|
-| **CI** (`.github/workflows/ci.yml`) | Push to `feature/**`, `fix/**`, PRs to `main`, manual | 1. **gitleaks** secret scan of the full history<br>2. **ruff** lint + **pytest** (628 tests, with a throwaway MongoDB service for the duplicate-email guard) on Python 3.12 & 3.13<br>3. **hadolint** Dockerfile lint<br>4. Image build (BuildKit + GitHub cache) + smoke tests: CLI starts, runs as non-root, Chromium launches headless & headed, **no secrets/personal files in the image**<br>5. **Trivy** CVE scan, uploaded to GitHub Security. Fails on fixable CRITICAL vulnerabilities. |
+| **CI** (`.github/workflows/ci.yml`) | Push to `feature/**`, `fix/**`, PRs to `main`, manual | 1. **gitleaks** secret scan of the full history<br>2. **ruff** lint + smoke test of every entry point + **pytest** (with a throwaway MongoDB service for the duplicate-email guard) on Python 3.12 & 3.13<br>3. **hadolint** Dockerfile lint<br>4. Image build (BuildKit + GitHub cache) + smoke tests: CLI starts, runs as non-root, Chromium launches headless & headed, **no secrets/personal files in the image**<br>5. **Trivy** CVE scan, uploaded to GitHub Security. Fails on fixable CRITICAL vulnerabilities. |
 | **Release** (`.github/workflows/release.yml`) | Push to `main`, tags `v*.*.*`, manual | Runs CI as a gate, then builds and pushes to **GHCR** with tags (`latest`, `main`, `sha-xxxx`, semver), attaches **SBOM + SLSA provenance**, and **signs the image with cosign** (keyless, GitHub OIDC). |
 | **Dependabot** (`.github/dependabot.yml`) | Weekly | Grouped update PRs for pip, the Docker base image, Compose images and GitHub Actions |
 
@@ -1037,6 +1039,7 @@ cosign verify ghcr.io/sidharthhhh/job_applier:latest \
 **Run the checks locally:**
 ```powershell
 pip install -r requirements-dev.txt
+pip install -e .
 ruff check .
 pytest
 ```

@@ -3,16 +3,10 @@ Shared pytest fixtures. Tests are hermetic: no browser, no MongoDB, no network.
 They never rely on a developer's local .env — every value a test depends on is set explicitly.
 """
 
-import sys
-from pathlib import Path
 
 import pytest
 
-ROOT = Path(__file__).resolve().parent.parent
-if str(ROOT) not in sys.path:
-    sys.path.insert(0, str(ROOT))
-
-from config import Config  # noqa: E402
+from config import Config
 
 
 @pytest.fixture

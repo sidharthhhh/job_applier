@@ -24,9 +24,12 @@ if hasattr(sys.stdout, "reconfigure"):
 if hasattr(sys.stderr, "reconfigure"):
     sys.stderr.reconfigure(encoding="utf-8", errors="replace")
 
+# `python remote_radar/main.py` puts remote_radar/ first on sys.path, where its config.py would shadow the root config.
+# Run that way, search from the project root instead (`python -m remote_radar.main` and imports skip this).
+if not __package__:
+    sys.path[0] = str(Path(__file__).resolve().parents[1])
+
 ROOT = Path(__file__).resolve().parent.parent
-if str(ROOT) not in sys.path:
-    sys.path.insert(0, str(ROOT))
 
 from remote_radar.config import RemoteRadarConfig as Config
 from remote_radar.database.mongo_handler import RemoteRadarMongoHandler

@@ -4,15 +4,12 @@ Unified AI email generator supporting AWS Bedrock (API Key / Bearer Token via Co
 and local Ollama, with anti-spam sanitization and DevOps/Cloud/SRE fallback templates.
 """
 
-import os
 import random
 import re
-import sys
 import time
 import urllib.parse
 import requests
 
-sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from config import Config
 from ai.guardrails import UNTRUSTED_NOTE, fence, neutralize, output_problems
 

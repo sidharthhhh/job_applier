@@ -12,7 +12,7 @@ name: CI
 
 on:
   push:
-    branches: ["feature/**", "fix/**", "dual-role"]   # main is covered by release.yml (which calls this)
+    branches: ["feature/**", "fix/**", "dual-role", "majorChange"]   # main is covered by release.yml (which calls this)
   pull_request:
     branches: ["main"]
   workflow_call:          # reused as the gate in release.yml
@@ -73,14 +73,27 @@ jobs:
           cache-dependency-path: |
             requirements.txt
             requirements-dev.txt
+            pyproject.toml
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
           pip install -r requirements-dev.txt
+          pip install -e .   # the `job-applier` command; lets every script import the project
       - name: Lint (ruff)
         run: ruff check . --output-format=github
       - name: Byte-compile all modules
-        run: python -m compileall -q main.py config.py ai database mailer scraper tools wellfound naukri remote_radar
+        run: python -m compileall -q main.py config.py ai database mailer scraper tools wellfound naukri remote_radar company_intel
+      - name: Smoke test (every entry point starts)
+        run: |
+          job-applier --help
+          python main.py --help
+          for m in wellfound naukri remote_radar company_intel; do
+            python "$m/main.py" --help >/dev/null   # old file-path commands
+            python -m "$m.main" --help >/dev/null
+          done
+          python tools/export_cookies.py --help >/dev/null
+          python naukri/tools/save_session.py --help >/dev/null
+          python wellfound/tools/save_session.py --help >/dev/null
       - name: Unit tests (pytest)
         run: pytest --junitxml=reports/junit-${{ matrix.python-version }}.xml
       - name: Upload test report

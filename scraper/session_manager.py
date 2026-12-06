@@ -8,10 +8,8 @@ import json
 import os
 import time
 import random
-import sys
 from playwright.sync_api import sync_playwright, BrowserContext, Page, TimeoutError as PlaywrightTimeoutError
 
-sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from config import Config  # Used for HEADLESS setting
 
 COOKIE_FILE = os.path.join(os.path.dirname(__file__), "..", "session", "cookies.json")

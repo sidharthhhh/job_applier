@@ -1,3 +1,7 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
 [project]
 name = "job-applier"
 version = "1.0.0"
@@ -6,6 +10,22 @@ requires-python = ">=3.12"
 license = "MIT"
 license-files = ["LICENSE"]
 authors = [{ name = "Sidharth Shukla" }]
+dynamic = ["dependencies"]
+
+# `job-applier ...` is the same as `python main.py ...` (every flag, every platform).
+[project.scripts]
+job-applier = "main:cli"
+
+# Install with `pip install -e .` (editable). The app still keeps its data next to the code
+# (.env, profiles/, session/, exports/), so a regular `pip install .` copy would not find it.
+[tool.setuptools]
+py-modules = ["config", "main"]
+
+[tool.setuptools.packages.find]
+include = ["ai*", "company_intel*", "database*", "mailer*", "naukri*", "remote_radar*", "scraper*", "wellfound*"]
+
+[tool.setuptools.dynamic]
+dependencies = { file = ["requirements.txt"] }
 
 # ── Ruff (lint) ─────────────────────────────────────────────
 [tool.ruff]
@@ -21,4 +41,5 @@ select = ["E9", "F"]
 # ── Pytest ──────────────────────────────────────────────────
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+pythonpath = ["."]          # tests import the project from the repo root, installed or not
 addopts = "-q --strict-markers"

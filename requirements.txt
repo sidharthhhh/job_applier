@@ -1,8 +1,10 @@
 # Runtime dependencies — pinned for reproducible builds (Dependabot keeps them updated).
+# pyproject.toml reads this file as the package's dependencies: keep comments on their own lines.
 # playwright MUST match the Docker base image tag (mcr.microsoft.com/playwright/python:v<version>-noble).
 playwright==1.65.2
 pymongo==4.20.2
 python-dotenv==1.2.4
 requests==2.34.2
 dnspython==2.9.2
-anthropic==2.16.0      # Claude provider (only used when ENABLE_CLAUDE=true or --ai claude)
+# Claude provider (only used when ENABLE_CLAUDE=true or --ai claude)
+anthropic==2.16.0
