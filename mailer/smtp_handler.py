@@ -16,6 +16,10 @@ from email.utils import formataddr, formatdate, make_msgid
 
 from config import Config
 
+from applog import get_logger
+
+log = get_logger(__name__)
+
 
 # ─────────────────────────────────────────────────────────────────────────────
 # STATIC SIGNATURE BUILDER (config-based, appended to every email)
@@ -130,10 +134,10 @@ class SMTPHandler:
         try:
             from mailer.sent_registry import SentRegistry, registry_db_names
             self.registry = SentRegistry(Config.MONGO_URI, registry_db_names(Config.MONGO_DB, *(extra_dbs or [])))
-            print(f"[Mailer] 🛡️  Duplicate guard active — {len(self.registry)} address(es) already emailed will be skipped")
+            log.info(f"[Mailer] 🛡️  Duplicate guard active — {len(self.registry)} address(es) already emailed will be skipped")
         except Exception as e:
             self._registry_error = str(e)
-            print(f"[Mailer] ❌ Duplicate guard unavailable ({e}) — sending is blocked to avoid repeat emails")
+            log.warning(f"[Mailer] ❌ Duplicate guard unavailable ({e}) — sending is blocked to avoid repeat emails")
         self._resume_bytes: bytes | None = None
         self._resume_name = os.path.basename(self.resume_path)
         if os.path.exists(self.resume_path):
@@ -197,9 +201,9 @@ class SMTPHandler:
                 filename=self._resume_name
             )
             msg.attach(attachment)
-            print(f"[Mailer] Resume attached: {self._resume_name}")
+            log.info(f"[Mailer] Resume attached: {self._resume_name}")
         else:
-            print(f"[Mailer] Resume not found at '{self.resume_path}' — sending without attachment")
+            log.info(f"[Mailer] Resume not found at '{self.resume_path}' — sending without attachment")
 
         return msg
 
@@ -211,7 +215,7 @@ class SMTPHandler:
         base  = Config.DELAY_BETWEEN_EMAILS
         jitter = random.uniform(-base * 0.2, base * 0.4)
         delay = max(15, base + jitter)
-        print(f"[Mailer] Waiting {delay:.0f}s before next email...")
+        log.info(f"[Mailer] Waiting {delay:.0f}s before next email...")
         time.sleep(delay)
 
     # ─────────────────────────────────────────────────────────
@@ -235,14 +239,14 @@ class SMTPHandler:
                 not re.fullmatch(r"[^@\s,;<>\"']{1,64}@[^@\s,;<>\"']{1,190}\.[A-Za-z]{2,24}", str(to_email or "").strip()):
             result["error"] = "Rejected unsafe recipient/subject (possible header injection)"
             result["permanent_failure"] = True
-            print(f"[Mailer] ⛔ {result['error']}: {str(to_email)[:60]!r}")
+            log.info(f"[Mailer] ⛔ {result['error']}: {str(to_email)[:60]!r}")
             return result
 
         # Secret-leak guard: never send a password / API key / token, whatever generated the text
         from ai.guardrails import contains_secret
         if contains_secret(f"{subject}\n{body}"):
             result["error"] = "Rejected: email content contains a secret / credential"
-            print(f"[Mailer] ⛔ {result['error']} — not sent to {str(to_email)[:60]!r}")
+            log.info(f"[Mailer] ⛔ {result['error']} — not sent to {str(to_email)[:60]!r}")
             return result
 
         # Duplicate guard (fail closed: if history can't be checked, don't send)
@@ -253,13 +257,13 @@ class SMTPHandler:
         if norm in self._sent_this_run or self.registry.already_sent(norm):
             result["status"] = "skipped_duplicate"
             result["error"] = "Already emailed earlier — skipped (never sent twice)"
-            print(f"[Mailer] ⏭️  Skipped {to_email} — already emailed earlier")
+            log.info(f"[Mailer] ⏭️  Skipped {to_email} — already emailed earlier")
             return result
 
         # Daily limit guard
         if self._sent_count >= Config.MAX_EMAILS_PER_DAY:
             result["error"] = f"Daily limit reached ({Config.MAX_EMAILS_PER_DAY})"
-            print(f"[Mailer] Daily limit of {Config.MAX_EMAILS_PER_DAY} reached. Stopping.")
+            log.info(f"[Mailer] Daily limit of {Config.MAX_EMAILS_PER_DAY} reached. Stopping.")
             return result
 
         try:
@@ -276,31 +280,31 @@ class SMTPHandler:
             try:
                 self.registry.record(norm, subject=subject, source=self.source)
             except Exception as rec_err:
-                print(f"[Mailer] ⚠️  Sent, but could not write send ledger: {rec_err}")
-            print(f"[Mailer] Sent to {to_email} ({self._sent_count}/{Config.MAX_EMAILS_PER_DAY})")
+                log.warning(f"[Mailer] ⚠️  Sent, but could not write send ledger: {rec_err}")
+            log.info(f"[Mailer] Sent to {to_email} ({self._sent_count}/{Config.MAX_EMAILS_PER_DAY})")
 
         except smtplib.SMTPRecipientsRefused:
             result["permanent_failure"] = True
             result["error"] = "Recipient refused — likely invalid email"
-            print(f"[Mailer] Invalid address: {to_email}")
+            log.info(f"[Mailer] Invalid address: {to_email}")
 
         except smtplib.SMTPAuthenticationError as e:
             err_detail = e.smtp_error.decode(errors="ignore") if isinstance(e.smtp_error, bytes) else str(e.smtp_error)
             result["error"] = f"SMTP auth failed ({e.smtp_code}): {err_detail}"
-            print(f"[Mailer] {result['error']}")
+            log.info(f"[Mailer] {result['error']}")
 
         except smtplib.SMTPResponseException as e:
             result["permanent_failure"] = e.smtp_code in (550, 551, 553)
             result["error"] = f"({e.smtp_code}) {e.smtp_error}"
-            print(f"[Mailer] SMTP error for {to_email}: {result['error']}")
+            log.info(f"[Mailer] SMTP error for {to_email}: {result['error']}")
 
         except smtplib.SMTPException as e:
             result["error"] = str(e)
-            print(f"[Mailer] SMTP error for {to_email}: {e}")
+            log.info(f"[Mailer] SMTP error for {to_email}: {e}")
 
         except Exception as e:
             result["error"] = str(e)
-            print(f"[Mailer] Unexpected error: {e}")
+            log.info(f"[Mailer] Unexpected error: {e}")
 
         return result
 
@@ -317,11 +321,11 @@ class SMTPHandler:
         results = []
         total   = len(email_list)
 
-        print(f"\n[Mailer] Starting batch — {total} emails")
-        print(f"[Mailer] Base delay: {Config.DELAY_BETWEEN_EMAILS}s | Limit: {Config.MAX_EMAILS_PER_DAY}/day")
+        log.info(f"\n[Mailer] Starting batch — {total} emails")
+        log.info(f"[Mailer] Base delay: {Config.DELAY_BETWEEN_EMAILS}s | Limit: {Config.MAX_EMAILS_PER_DAY}/day")
 
         for i, item in enumerate(email_list, 1):
-            print(f"\n[Mailer] [{i}/{total}] → {item['email']}")
+            log.info(f"\n[Mailer] [{i}/{total}] → {item['email']}")
 
             result = self.send_email(
                 to_email=item["email"],
@@ -336,7 +340,7 @@ class SMTPHandler:
                 try:
                     on_result(item, result)
                 except Exception as cb_err:
-                    print(f"[Mailer] ⚠️  Result callback error for {item['email']}: {cb_err}")
+                    log.warning(f"[Mailer] ⚠️  Result callback error for {item['email']}: {cb_err}")
 
             # Stop immediately on daily limit or auth failure
             err_msg = result.get("error") or ""
@@ -350,7 +354,7 @@ class SMTPHandler:
         sent    = sum(1 for r in results if r["status"] == "sent")
         failed  = sum(1 for r in results if r["status"] == "failed")
         skipped = sum(1 for r in results if r["status"] == "skipped_duplicate")
-        print(f"\n[Mailer] Done — {sent} sent, {failed} failed, {skipped} skipped (already emailed)")
+        log.info(f"\n[Mailer] Done — {sent} sent, {failed} failed, {skipped} skipped (already emailed)")
         return results
 
     # ─────────────────────────────────────────────────────────
@@ -361,13 +365,13 @@ class SMTPHandler:
         try:
             server = self._connect()
             server.quit()
-            print("[Mailer] SMTP connection OK")
+            log.info("[Mailer] SMTP connection OK")
             return True
         except smtplib.SMTPAuthenticationError as e:
             err_detail = e.smtp_error.decode(errors="ignore") if isinstance(e.smtp_error, bytes) else str(e.smtp_error)
-            print(f"[Mailer] SMTP auth failed ({e.smtp_code}): {err_detail}")
-            print("[Mailer] Tip: Verify 2-Step Verification & Gmail App Password in .env (SMTP_EMAIL / SMTP_PASSWORD).")
+            log.info(f"[Mailer] SMTP auth failed ({e.smtp_code}): {err_detail}")
+            log.info("[Mailer] Tip: Verify 2-Step Verification & Gmail App Password in .env (SMTP_EMAIL / SMTP_PASSWORD).")
             return False
         except Exception as e:
-            print(f"[Mailer] SMTP connection failed: {e}")
+            log.info(f"[Mailer] SMTP connection failed: {e}")
             return False

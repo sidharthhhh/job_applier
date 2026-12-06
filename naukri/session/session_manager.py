@@ -11,6 +11,10 @@ from playwright.sync_api import sync_playwright, Playwright, Browser, BrowserCon
 
 from config import data_path
 
+from applog import get_logger
+
+log = get_logger(__name__)
+
 if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 if hasattr(sys.stderr, "reconfigure"):
@@ -44,7 +48,7 @@ def save_cookies(context: BrowserContext, path: Path | None = None) -> None:
     path = path or session_file()
     cookies = context.cookies()
     path.write_text(json.dumps(cookies, indent=2), encoding="utf-8")
-    print(f"[Naukri Session] 💾 Saved {len(cookies)} cookies to {path.name}")
+    log.info(f"[Naukri Session] 💾 Saved {len(cookies)} cookies to {path.name}")
 
 
 def load_cookies(context: BrowserContext, path: Path | None = None) -> bool:
@@ -56,10 +60,10 @@ def load_cookies(context: BrowserContext, path: Path | None = None) -> bool:
         cookies = json.loads(path.read_text(encoding="utf-8"))
         if cookies:
             context.add_cookies(cookies)
-            print(f"[Naukri Session] ✅ Loaded {len(cookies)} cookies from {path.name}")
+            log.info(f"[Naukri Session] ✅ Loaded {len(cookies)} cookies from {path.name}")
             return True
     except Exception as e:
-        print(f"[Naukri Session] ⚠️  Could not load cookies: {e}")
+        log.warning(f"[Naukri Session] ⚠️  Could not load cookies: {e}")
     return False
 
 
@@ -117,8 +121,8 @@ def get_authenticated_browser(headless: bool = False) -> tuple[Playwright, Brows
     page = context.new_page()
 
     if has_cookies:
-        print("[Naukri Session] ✅ Session initialized via saved cookies")
+        log.info("[Naukri Session] ✅ Session initialized via saved cookies")
     else:
-        print("[Naukri Session] ℹ️  No saved session found. Please run 'python naukri/tools/save_session.py --profile <name>' first.")
+        log.info("[Naukri Session] ℹ️  No saved session found. Please run 'python naukri/tools/save_session.py --profile <name>' first.")
 
     return p, browser, context, page

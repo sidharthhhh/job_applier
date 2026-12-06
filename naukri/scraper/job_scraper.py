@@ -11,6 +11,10 @@ import random
 import urllib.parse
 from playwright.sync_api import Page
 
+from applog import get_logger
+
+log = get_logger(__name__)
+
 if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 if hasattr(sys.stderr, "reconfigure"):
@@ -92,12 +96,12 @@ def scrape_naukri_jobs(
         for loc in active_locations:
             loc_label = loc if loc else "Global / Worldwide"
             fresh_label = f"freshness: {freshness_days}d" if freshness_days > 0 else "all time"
-            print(f"\n[Naukri Scraper] 🔍 Searching: '{kw}' in [{loc_label}] ({fresh_label}, exp <= {max_target_exp}y)")
+            log.info(f"\n[Naukri Scraper] 🔍 Searching: '{kw}' in [{loc_label}] ({fresh_label}, exp <= {max_target_exp}y)")
 
             kw_count = 0  # per keyword+location budget (max_per_keyword)
             for page_no in range(1, pages_per_search + 1):
                 if kw_count >= max_per_keyword:
-                    print(f"[Naukri Scraper]   Reached {max_per_keyword} jobs for '{kw}' — next keyword")
+                    log.info(f"[Naukri Scraper]   Reached {max_per_keyword} jobs for '{kw}' — next keyword")
                     break
                 url = _build_search_url(
                     keyword=kw,
@@ -121,7 +125,7 @@ def scrape_naukri_jobs(
                     )
 
                     if not card_elements:
-                        print(f"[Naukri Scraper]   No job cards found on page {page_no}")
+                        log.info(f"[Naukri Scraper]   No job cards found on page {page_no}")
                         break
 
                     page_jobs_count = 0
@@ -210,7 +214,7 @@ def scrape_naukri_jobs(
                         except Exception:
                             continue
 
-                    print(f"[Naukri Scraper]   Page {page_no}: extracted {page_jobs_count} matching jobs")
+                    log.info(f"[Naukri Scraper]   Page {page_no}: extracted {page_jobs_count} matching jobs")
 
                     # Check if Next page exists
                     next_btn = page.query_selector("a:has-text('Next'), .styles_btn-secondary__25a_E:has-text('Next')")
@@ -218,10 +222,10 @@ def scrape_naukri_jobs(
                         break
 
                 except Exception as e:
-                    print(f"[Naukri Scraper]   Error loading {url}: {e}")
+                    log.info(f"[Naukri Scraper]   Error loading {url}: {e}")
                     break
 
             time.sleep(random.uniform(2, 4))
 
-    print(f"\n[Naukri Scraper] 🎯 Total scraped jobs matching <= {max_target_exp} yrs exp: {len(all_jobs)}")
+    log.info(f"\n[Naukri Scraper] 🎯 Total scraped jobs matching <= {max_target_exp} yrs exp: {len(all_jobs)}")
     return all_jobs

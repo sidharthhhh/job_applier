@@ -2,9 +2,13 @@
 import json, re, sys
 from pathlib import Path
 
+from applog import get_logger
+
+log = get_logger(__name__)
+
 f = Path(__file__).resolve().parent / "debug_output" / "next_data.json"
 if not f.exists():
-    print(f"Debug file not found at: {f}")
+    log.info(f"Debug file not found at: {f}")
     sys.exit(0)
 raw  = f.read_text(encoding="utf-8")
 data = json.loads(raw)
@@ -41,6 +45,6 @@ for key, val in apollo.items():
         "emails": emails,
     })
 
-print(f"Jobs found in page 1 cache: {len(jobs)}")
+log.info(f"Jobs found in page 1 cache: {len(jobs)}")
 for j in jobs[:8]:
-    print(f"  [{j['id']}] {j['title']} @ {j['company']}  exp:{j['min_exp']}-{j['max_exp']}y  emails:{j['emails']}")
+    log.info(f"  [{j['id']}] {j['title']} @ {j['company']}  exp:{j['min_exp']}-{j['max_exp']}y  emails:{j['emails']}")

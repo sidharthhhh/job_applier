@@ -82,7 +82,7 @@ jobs:
       - name: Lint (ruff)
         run: ruff check . --output-format=github
       - name: Byte-compile all modules
-        run: python -m compileall -q main.py config.py ai database mailer scraper tools wellfound naukri remote_radar company_intel
+        run: python -m compileall -q main.py config.py applog.py ai database mailer scraper tools wellfound naukri remote_radar company_intel
       - name: Smoke test (every entry point starts)
         run: |
           job-applier --help

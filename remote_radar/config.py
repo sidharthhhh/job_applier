@@ -16,6 +16,10 @@ if hasattr(sys.stderr, "reconfigure"):
 
 from config import Config as BaseConfig
 
+from applog import get_logger
+
+log = get_logger(__name__)
+
 # Remote Radar targets DevOps / Cloud / SRE / Platform roles (independent of the broad
 # LinkedIn TARGET_ROLE_KEYWORDS, which may include AI/ML terms).
 DEFAULT_RR_KEYWORDS = (
@@ -142,23 +146,23 @@ class RemoteRadarConfig:
 
     @classmethod
     def display(cls):
-        print("=" * 55)
-        print("🌍 REMOTE RADAR CONFIGURATION (Global Remote/Contract)")
-        print("=" * 55)
-        print(f"  Active Profile   : {cls.PROFILE_NAME}")
-        print(f"  Sources          : {', '.join(cls.SOURCES)}")
-        print(f"  Search Keywords  : {', '.join(cls.SEARCH_KEYWORDS)}")
-        print(f"  Mode             : {'🟢 Live API Fetch' if cls.SCRAPE_MODE else '🟡 MongoDB Backlog'}")
+        log.info("=" * 55)
+        log.info("🌍 REMOTE RADAR CONFIGURATION (Global Remote/Contract)")
+        log.info("=" * 55)
+        log.info(f"  Active Profile   : {cls.PROFILE_NAME}")
+        log.info(f"  Sources          : {', '.join(cls.SOURCES)}")
+        log.info(f"  Search Keywords  : {', '.join(cls.SEARCH_KEYWORDS)}")
+        log.info(f"  Mode             : {'🟢 Live API Fetch' if cls.SCRAPE_MODE else '🟡 MongoDB Backlog'}")
         if cls.KUBERNETES_MODE:
-            print("  Role Focus       : ☸️  KUBERNETES ONLY (--kubernetes)")
-        print(f"  Max Target Exp   : <= {cls.MAX_TARGET_EXPERIENCE:.1f} years")
-        print(f"  Contract Priority: {'✅ Yes' if cls.CONTRACT_FIRST else 'No'}")
-        print(f"  AI chain         : {BaseConfig.ai_chain_label()}")
-        print(f"  Candidate        : {cls.YOUR_NAME} ({cls.YOUR_ROLE})")
-        print(f"  SMTP Email       : {cls.SMTP_EMAIL}")
-        print(f"  MongoDB DB       : {cls.MONGO_DB}")
-        print(f"  Resume           : {cls.RESUME_PATH}")
-        print("=" * 55)
+            log.info("  Role Focus       : ☸️  KUBERNETES ONLY (--kubernetes)")
+        log.info(f"  Max Target Exp   : <= {cls.MAX_TARGET_EXPERIENCE:.1f} years")
+        log.info(f"  Contract Priority: {'✅ Yes' if cls.CONTRACT_FIRST else 'No'}")
+        log.info(f"  AI chain         : {BaseConfig.ai_chain_label()}")
+        log.info(f"  Candidate        : {cls.YOUR_NAME} ({cls.YOUR_ROLE})")
+        log.info(f"  SMTP Email       : {cls.SMTP_EMAIL}")
+        log.info(f"  MongoDB DB       : {cls.MONGO_DB}")
+        log.info(f"  Resume           : {cls.RESUME_PATH}")
+        log.info("=" * 55)
 
 
 # The person the root Config loaded at import (never reloads it); run_pipeline loads --profile

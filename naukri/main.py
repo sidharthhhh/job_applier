@@ -39,24 +39,28 @@ from naukri.database.mongo_handler import NaukriMongoHandler
 from ai.relevance_filter import K8S_ROLE_REGEX
 from mailer.email_verifier import verify_email
 
+from applog import get_logger, setup_logging
+
+log = get_logger(__name__)
+
 
 def print_banner():
     mode_desc = "🟢 MODE: LIVE SCRAPING & APPLY" if Config.SCRAPE_MODE else "🟡 MODE: BACKLOG MODE (MongoDB Jobs)"
-    print("""
+    log.info("""
 ╔══════════════════════════════════════════════════════════╗
 ║         Naukri AI Job Application Automator              ║
 ║         Scrape → Filter → Auto-Apply + Email → Send      ║
 ╚══════════════════════════════════════════════════════════╝
     """)
-    print(f"┌{'─' * 53}┐")
-    print(f"│  {mode_desc:<51}│")
-    print(f"└{'─' * 53}┘")
+    log.info(f"┌{'─' * 53}┐")
+    log.info(f"│  {mode_desc:<51}│")
+    log.info(f"└{'─' * 53}┘")
 
 
 def print_step(step_num: int, title: str):
-    print(f"\n{'=' * 55}")
-    print(f"  STEP {step_num}: {title.upper()}")
-    print(f"{'=' * 55}")
+    log.info(f"\n{'=' * 55}")
+    log.info(f"  STEP {step_num}: {title.upper()}")
+    log.info(f"{'=' * 55}")
 
 
 def _kw_match(kw: str, text: str) -> bool:
@@ -112,17 +116,17 @@ def extract_emails_from_text(text: str) -> list[str]:
 
 
 def print_status(db: NaukriMongoHandler):
-    print("\n" + "=" * 55)
-    print(f"  📊 NAUKRI STATUS (DB: {Config.MONGO_DB})")
-    print("=" * 55)
-    print(f"  Jobs in DB          : {db.jobs.count_documents({})}")
+    log.info("\n" + "=" * 55)
+    log.info(f"  📊 NAUKRI STATUS (DB: {Config.MONGO_DB})")
+    log.info("=" * 55)
+    log.info(f"  Jobs in DB          : {db.jobs.count_documents({})}")
     for st in ("applied", "already_applied", "external_ats", "closed", "failed", "limit_reached"):
-        print(f"  Applications [{st:<15}]: {db.applied.count_documents({'status': st})}")
-    print(f"  Applied (last 24h)  : {db.get_applies_last_24h()} / {Config.MAX_APPLIES_PER_DAY}")
-    print(f"  Unapplied backlog   : {len(db.get_jobs_not_applied(Config.APPLY_COOLDOWN_DAYS))}")
-    print(f"  Recruiter emails    : {db.emails.count_documents({})}")
-    print(f"  Emails sent         : {db.sent.count_documents({})}")
-    print("=" * 55)
+        log.info(f"  Applications [{st:<15}]: {db.applied.count_documents({'status': st})}")
+    log.info(f"  Applied (last 24h)  : {db.get_applies_last_24h()} / {Config.MAX_APPLIES_PER_DAY}")
+    log.info(f"  Unapplied backlog   : {len(db.get_jobs_not_applied(Config.APPLY_COOLDOWN_DAYS))}")
+    log.info(f"  Recruiter emails    : {db.emails.count_documents({})}")
+    log.info(f"  Emails sent         : {db.sent.count_documents({})}")
+    log.info("=" * 55)
 
 
 def run_pipeline(args=None):
@@ -133,7 +137,7 @@ def run_pipeline(args=None):
     try:
         Config.load(getattr(args, "profile", None), kubernetes=kubernetes)
     except ValueError as e:
-        print(f"\n{e}")
+        log.info(f"\n{e}")
         sys.exit(1)
 
     dry_run = bool(getattr(args, "dry_run", False)) or BaseConfig.DRY_RUN
@@ -170,10 +174,10 @@ def run_pipeline(args=None):
     if will_apply and not dry_run:
         missing = BaseConfig.missing_screening_fields()
         if missing:
-            print("\n[CONFIG ERROR] Naukri auto-apply needs these profile fields (used to answer screening forms):")
+            log.error("\n[CONFIG ERROR] Naukri auto-apply needs these profile fields (used to answer screening forms):")
             for k in missing:
-                print(f"   - {k}")
-            print("Set them in your profile env, or run with --dry-run / --scrape-only.")
+                log.info(f"   - {k}")
+            log.info("Set them in your profile env, or run with --dry-run / --scrape-only.")
             sys.exit(1)
 
     if not session_file().exists():
@@ -181,14 +185,14 @@ def run_pipeline(args=None):
                     f"{' --profile ' + Config.PROFILE_NAME if Config.PROFILE_NAME != 'default' else ''}")
         if will_apply and not dry_run:
             # Without a login Naukri never shows the Apply button — every job would just time out
-            print("\n[SESSION ERROR] No saved Naukri login for this profile — cannot apply.")
-            print(f"   Log in once:  {save_cmd}")
-            print("   (Scraping works without login: add --scrape-only or --dry-run.)")
+            log.error("\n[SESSION ERROR] No saved Naukri login for this profile — cannot apply.")
+            log.info(f"   Log in once:  {save_cmd}")
+            log.info("   (Scraping works without login: add --scrape-only or --dry-run.)")
             sys.exit(1)
-        print("\n⚠️  No saved Naukri session cookies for this profile.")
-        print(f"   Run: {save_cmd}\n")
+        log.warning("\n⚠️  No saved Naukri session cookies for this profile.")
+        log.info(f"   Run: {save_cmd}\n")
 
-    print("\n[Init] Connecting to MongoDB...")
+    log.info("\n[Init] Connecting to MongoDB...")
     db = NaukriMongoHandler(
         Config.MONGO_URI, Config.MONGO_DB,
         Config.NAUKRI_JOBS_COLLECTION, Config.NAUKRI_APPLIED_COLLECTION,
@@ -227,7 +231,7 @@ def run_pipeline(args=None):
                             })
                     else:
                         filtered_out += 1
-                print(f"[Pipeline] 💾 {new_saved} new relevant jobs saved "
+                log.info(f"[Pipeline] 💾 {new_saved} new relevant jobs saved "
                       f"(out of {len(scraped_jobs)} scraped, {filtered_out} filtered out)")
             finally:
                 browser.close()
@@ -235,7 +239,7 @@ def run_pipeline(args=None):
         else:
             print_step(1, "LOAD JOBS FROM MONGODB (SCRAPING SKIPPED)")
             scraped_jobs = list(db.jobs.find())
-            print(f"[Pipeline] 📂 Loaded {len(scraped_jobs)} existing jobs from MongoDB backlog")
+            log.info(f"[Pipeline] 📂 Loaded {len(scraped_jobs)} existing jobs from MongoDB backlog")
 
         # ── STEP 2: Filter ───────────────────────────────────────
         print_step(2, "FILTER BY RELEVANCY & EXPERIENCE")
@@ -246,13 +250,13 @@ def run_pipeline(args=None):
             else:
                 skipped += 1
         relevant_ids = {j.get("job_id") for j in relevant}
-        print(f"[Filter] 🎯 {len(relevant)} jobs match your profile ({skipped} skipped)")
+        log.info(f"[Filter] 🎯 {len(relevant)} jobs match your profile ({skipped} skipped)")
 
         # ── STEP 3: Auto-Apply ───────────────────────────────────
         if scrape_only:
-            print("\n[Apply] ⏭️  --scrape-only — skipping apply & email")
+            log.info("\n[Apply] ⏭️  --scrape-only — skipping apply & email")
         elif not Config.AUTO_APPLY:
-            print("\n[Apply] ⏭️  NAUKRI_AUTO_APPLY=false — skipping native apply")
+            log.info("\n[Apply] ⏭️  NAUKRI_AUTO_APPLY=false — skipping native apply")
         elif relevant:
             print_step(3, f"AUTO-APPLY TO NAUKRI JOBS (max {Config.MAX_APPLIES_PER_DAY}/24h)")
             applied_24h = db.get_applies_last_24h()
@@ -261,13 +265,13 @@ def run_pipeline(args=None):
                 remaining = min(remaining, max(0, int(run_limit)))
             pending = [j for j in db.get_jobs_not_applied(Config.APPLY_COOLDOWN_DAYS)
                        if j.get("job_id") in relevant_ids][:remaining]
-            print(f"[Apply] 📊 24h quota: {applied_24h}/{Config.MAX_APPLIES_PER_DAY} used"
+            log.info(f"[Apply] 📊 24h quota: {applied_24h}/{Config.MAX_APPLIES_PER_DAY} used"
                   f"{f' | run limit {run_limit}' if run_limit is not None else ''} | {len(pending)} queued")
 
             if dry_run:
                 for i, job in enumerate(pending, 1):
-                    print(f"  [DryRun {i}] {job.get('title')} @ {job.get('company')} | {job.get('apply_url')}")
-                print("[Apply] 🧪 Dry run — no applications submitted")
+                    log.info(f"  [DryRun {i}] {job.get('title')} @ {job.get('company')} | {job.get('apply_url')}")
+                log.info("[Apply] 🧪 Dry run — no applications submitted")
             elif pending:
                 from naukri.scraper.auto_apply import auto_apply_to_job
                 limit_hit = False
@@ -275,11 +279,11 @@ def run_pipeline(args=None):
                 try:
                     for i, job in enumerate(pending, 1):
                         title, company = job.get("title", ""), job.get("company", "")
-                        print(f"\n[Apply] [{i}/{len(pending)}] {title} @ {company}")
+                        log.info(f"\n[Apply] [{i}/{len(pending)}] {title} @ {company}")
                         try:
                             result = auto_apply_to_job(page2, job, candidate)
                         except Exception as err:
-                            print(f"[Apply] ⚠️  Error: {err}")
+                            log.warning(f"[Apply] ⚠️  Error: {err}")
                             continue
                         db.save_application(result)
                         if result.get("description"):
@@ -289,34 +293,34 @@ def run_pipeline(args=None):
                             if db.save_email({"email": em, "company": company, "title": title,
                                               "post_text": (result.get("description") or "")[:1500],
                                               "source": "naukri_job_page"}):
-                                print(f"[Apply] 📧 Discovered recruiter email: {em}")
+                                log.info(f"[Apply] 📧 Discovered recruiter email: {em}")
 
                         status, msg = result.get("status", ""), result.get("message", "")
                         if status == "applied":
                             applied_count += 1
-                            print(f"[Apply] ✅ Applied: {msg}")
+                            log.info(f"[Apply] ✅ Applied: {msg}")
                         elif status == "external_ats":
                             external_count += 1
-                            print(f"[Apply] 🔗 External ATS → {msg[:80]}")
+                            log.info(f"[Apply] 🔗 External ATS → {msg[:80]}")
                         elif status in ("limit_reached", "limit_exceeded"):
-                            print(f"\n[Apply] 🛑 Naukri daily apply limit reached: {msg}")
+                            log.info(f"\n[Apply] 🛑 Naukri daily apply limit reached: {msg}")
                             limit_hit = True
                             break
                         elif status == "already_applied":
-                            print("[Apply] ⏭️  Already applied")
+                            log.info("[Apply] ⏭️  Already applied")
                         elif status == "closed":
-                            print(f"[Apply] 🔒 Job closed — {msg}")
+                            log.info(f"[Apply] 🔒 Job closed — {msg}")
                         else:
-                            print(f"[Apply] ❌ Failed: {msg}")
+                            log.warning(f"[Apply] ❌ Failed: {msg}")
                         time.sleep(random.uniform(Config.DELAY_BETWEEN_ACTIONS, Config.DELAY_BETWEEN_ACTIONS + 2))
                 finally:
                     browser2.close()
                     p2.stop()
-                print(f"\n[Apply] 🏁 Applied: {applied_count} | External ATS: {external_count}")
+                log.info(f"\n[Apply] 🏁 Applied: {applied_count} | External ATS: {external_count}")
                 if limit_hit:
-                    print("[Apply] Resume tomorrow after Naukri resets your quota.")
+                    log.info("[Apply] Resume tomorrow after Naukri resets your quota.")
             else:
-                print("[Apply] ✅ All relevant jobs already applied or on cooldown")
+                log.info("[Apply] ✅ All relevant jobs already applied or on cooldown")
 
         # ── STEP 4: Extract recruiter emails from descriptions ───
         print_step(4, "EXTRACT RECRUITER EMAILS FROM JOB DESCRIPTIONS")
@@ -327,11 +331,11 @@ def run_pipeline(args=None):
                                   "post_text": (job.get("description") or "")[:1500],
                                   "source": "naukri_description"}):
                     new_emails += 1
-        print(f"[Pipeline] 💾 {new_emails} new recruiter emails saved")
+        log.info(f"[Pipeline] 💾 {new_emails} new recruiter emails saved")
 
     # ── STEP 5 & 6: Verify + AI email ────────────────────────────
     if scrape_only or not Config.SEND_EMAILS:
-        print("\n[Email] ⏭️  Recruiter emailing skipped" + (" (--no-email)" if not Config.SEND_EMAILS else ""))
+        log.info("\n[Email] ⏭️  Recruiter emailing skipped" + (" (--no-email)" if not Config.SEND_EMAILS else ""))
     else:
         print_step(5, "VERIFY RECIPIENT EMAILS (DNS & MX)")
         pending_emails = db.get_pending_emails(Config.EMAIL_COOLDOWN_DAYS)
@@ -343,16 +347,16 @@ def run_pipeline(args=None):
             pending_emails, _dups = _registry.filter_unsent(pending_emails)
             _registry.close()
             if _dups or _repaired:
-                print(f"[Email] 🛡️  Skipped {_dups} already-emailed address(es) (marked {_repaired} stale record(s) as sent)")
+                log.info(f"[Email] 🛡️  Skipped {_dups} already-emailed address(es) (marked {_repaired} stale record(s) as sent)")
         if Config.KUBERNETES_MODE:
             before = len(pending_emails)
             pending_emails = [e for e in pending_emails
                               if is_job_relevant(e, Config.TARGET_ROLE_KEYWORDS, Config.MAX_TARGET_EXPERIENCE)]
-            print(f"[Email] ☸️  Kubernetes filter: {len(pending_emails)}/{before} recruiter emails are K8s roles")
+            log.info(f"[Email] ☸️  Kubernetes filter: {len(pending_emails)}/{before} recruiter emails are K8s roles")
         today = datetime.now(timezone.utc).replace(hour=0, minute=0, second=0, microsecond=0)
         sent_today = db.sent.count_documents({"sent_at": {"$gte": today}})
         email_quota = max(0, Config.MAX_EMAILS_PER_DAY - sent_today)
-        print(f"[Email] 📊 Sent today: {sent_today}/{Config.MAX_EMAILS_PER_DAY} ({email_quota} remaining)")
+        log.info(f"[Email] 📊 Sent today: {sent_today}/{Config.MAX_EMAILS_PER_DAY} ({email_quota} remaining)")
         verified = []
         for item in pending_emails:
             if len(verified) >= email_quota:
@@ -361,11 +365,11 @@ def run_pipeline(args=None):
             ok, reason = verify_email(em) if em else (False, "empty")
             if ok:
                 verified.append(item)
-                print(f"[Verifier] ✅ {em}")
+                log.info(f"[Verifier] ✅ {em}")
             elif em:
                 db.mark_email_invalid(em, reason or "invalid_mx")
-                print(f"[Verifier] ❌ {em} → {reason}")
-        print(f"[Pipeline] 🎯 {len(verified)} verified emails ready")
+                log.warning(f"[Verifier] ❌ {em} → {reason}")
+        log.info(f"[Pipeline] 🎯 {len(verified)} verified emails ready")
 
         if verified:
             from ai.llm_handler import generate_email_content
@@ -373,7 +377,7 @@ def run_pipeline(args=None):
             mailer = None
             if not dry_run:
                 if not (Config.SMTP_EMAIL and Config.SMTP_PASSWORD):
-                    print("[Email] ⚠️  SMTP_EMAIL / SMTP_PASSWORD not set — skipping send")
+                    log.warning("[Email] ⚠️  SMTP_EMAIL / SMTP_PASSWORD not set — skipping send")
                     verified = []
                 else:
                     from mailer.smtp_handler import SMTPHandler
@@ -384,8 +388,8 @@ def run_pipeline(args=None):
                 context_text = f"Job: {role} at {company} (Naukri)\n{item.get('post_text', '')}"
                 subject, body = generate_email_content(context_text, company, source="Naukri.com")
                 if dry_run:
-                    print(f"\n[DryRun] [{idx}] To: {to} | Subject: {subject}")
-                    print(f"[DryRun] {body[:220].replace(chr(10), ' ')}...")
+                    log.info(f"\n[DryRun] [{idx}] To: {to} | Subject: {subject}")
+                    log.info(f"[DryRun] {body[:220].replace(chr(10), ' ')}...")
                     continue
                 res = mailer.send_email(to, subject, body)
                 if res.get("status") == "skipped_duplicate":
@@ -394,28 +398,28 @@ def run_pipeline(args=None):
                 if res.get("status") == "sent":
                     db.log_sent_email(to, subject, company)
                     emails_sent_count += 1
-                    print(f"[Email] ✉️  Sent to {to}")
+                    log.info(f"[Email] ✉️  Sent to {to}")
                 else:
                     err = res.get("error") or ""
                     if res.get("permanent_failure"):
                         db.mark_email_invalid(to, err[:100])
-                    print(f"[Email] ❌ Failed {to}: {err}")
+                    log.warning(f"[Email] ❌ Failed {to}: {err}")
                     if "daily" in err.lower() or "auth" in err.lower():
                         break
                 if idx < len(verified):
                     mailer._human_send_delay()
 
     elapsed = str(datetime.now(timezone.utc) - start_time).split(".")[0]
-    print("\n" + "=" * 55)
-    print("  ✅ NAUKRI PIPELINE COMPLETE" + ("  (DRY RUN)" if dry_run else ""))
-    print("=" * 55)
-    print(f"  Jobs Scraped/Loaded : {len(scraped_jobs)}")
-    print(f"  Relevant            : {len(relevant)}")
-    print(f"  Native Applied      : {applied_count}")
-    print(f"  External ATS        : {external_count}")
-    print(f"  Emails Sent         : {emails_sent_count}")
-    print(f"  Time Elapsed        : {elapsed}")
-    print("=" * 55)
+    log.info("\n" + "=" * 55)
+    log.info("  ✅ NAUKRI PIPELINE COMPLETE" + ("  (DRY RUN)" if dry_run else ""))
+    log.info("=" * 55)
+    log.info(f"  Jobs Scraped/Loaded : {len(scraped_jobs)}")
+    log.info(f"  Relevant            : {len(relevant)}")
+    log.info(f"  Native Applied      : {applied_count}")
+    log.info(f"  External ATS        : {external_count}")
+    log.info(f"  Emails Sent         : {emails_sent_count}")
+    log.info(f"  Time Elapsed        : {elapsed}")
+    log.info("=" * 55)
     db.close()
 
 
@@ -437,4 +441,6 @@ def parse_args(argv=None) -> argparse.Namespace:
 
 
 if __name__ == "__main__":
-    run_pipeline(parse_args())
+    args = parse_args()
+    setup_logging("naukri", args.profile, to_file=not getattr(args, "status", False))
+    run_pipeline(args)

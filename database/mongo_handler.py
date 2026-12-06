@@ -10,6 +10,10 @@ from pymongo.errors import DuplicateKeyError, OperationFailure
 
 from config import Config
 
+from applog import get_logger
+
+log = get_logger(__name__)
+
 
 def _utcnow() -> datetime:
     """Naive UTC (same format as every other timestamp in this database), without the deprecated utcnow()."""
@@ -31,7 +35,7 @@ class MongoHandler:
         self.queries = self.db["scrape_query_state"]
 
         self._create_indexes()
-        print(f"[MongoDB] ✅ Connected to '{Config.MONGO_DB}'")
+        log.info(f"[MongoDB] ✅ Connected to '{Config.MONGO_DB}'")
 
     def _create_indexes(self):
         """Create indexes for faster queries and uniqueness"""

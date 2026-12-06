@@ -8,6 +8,10 @@ from datetime import datetime, timedelta, timezone
 from pymongo import MongoClient, ASCENDING
 from pymongo.errors import DuplicateKeyError
 
+from applog import get_logger
+
+log = get_logger(__name__)
+
 
 class NaukriMongoHandler:
     def __init__(self, uri: str, db_name: str,
@@ -20,7 +24,7 @@ class NaukriMongoHandler:
         self.emails  = self.db[emails_col]
         self.sent    = self.db[sent_col]
         self._ensure_indexes()
-        print(f"[Naukri MongoDB] ✅ Connected to '{db_name}'")
+        log.info(f"[Naukri MongoDB] ✅ Connected to '{db_name}'")
 
     def _ensure_indexes(self):
         # Jobs: unique by job_id
@@ -42,7 +46,7 @@ class NaukriMongoHandler:
         except DuplicateKeyError:
             return False
         except Exception as e:
-            print(f"[Naukri MongoDB] save_job error: {e}")
+            log.info(f"[Naukri MongoDB] save_job error: {e}")
             return False
 
     def get_jobs_not_applied(self, cooldown_days: int = 30) -> list[dict]:
@@ -77,7 +81,7 @@ class NaukriMongoHandler:
             res = self.jobs.delete_many({"job_id": {"$in": to_delete}})
             return res.deleted_count
         except Exception as e:
-            print(f"[Naukri MongoDB] ⚠️ Error cleaning irrelevant jobs: {e}")
+            log.warning(f"[Naukri MongoDB] ⚠️ Error cleaning irrelevant jobs: {e}")
             return 0
 
     # ── Applied ──────────────────────────────────────────────────
@@ -92,7 +96,7 @@ class NaukriMongoHandler:
                 self.applied.insert_one(doc)
             return True
         except Exception as e:
-            print(f"[Naukri MongoDB] save_application error: {e}")
+            log.info(f"[Naukri MongoDB] save_application error: {e}")
             return False
 
     def was_applied(self, job_id: str) -> bool:
@@ -119,7 +123,7 @@ class NaukriMongoHandler:
         except DuplicateKeyError:
             return False
         except Exception as e:
-            print(f"[Naukri MongoDB] save_email error: {e}")
+            log.info(f"[Naukri MongoDB] save_email error: {e}")
             return False
 
     def mark_email_invalid(self, email: str, reason: str = "invalid"):
@@ -159,7 +163,7 @@ class NaukriMongoHandler:
                 {"$set": {"status": "sent", "last_sent_at": datetime.now(timezone.utc)}}
             )
         except Exception as e:
-            print(f"[Naukri MongoDB] log_sent_email error: {e}")
+            log.info(f"[Naukri MongoDB] log_sent_email error: {e}")
 
     def close(self):
         self.client.close()

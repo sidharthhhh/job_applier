@@ -37,6 +37,10 @@ from config import Config as BaseConfig
 from ai.relevance_filter import K8S_ROLE_REGEX
 from mailer.email_verifier import verify_email
 
+from applog import get_logger, setup_logging
+
+log = get_logger(__name__)
+
 EXPORT_CSV = Path(data_path("exports", "remote_contract_jobs.csv"))
 EXPORT_CSV_K8S = Path(data_path("exports", "remote_contract_jobs_k8s.csv"))
 
@@ -173,7 +177,7 @@ def run_pipeline(args=None):
     try:
         Config.load(getattr(args, "profile", None), kubernetes=bool(getattr(args, "kubernetes", False)))
     except ValueError as e:
-        print(f"\n{e}")
+        log.info(f"\n{e}")
         sys.exit(1)
     dry_run = bool(getattr(args, "dry_run", False)) or BaseConfig.DRY_RUN
     BaseConfig.DRY_RUN = dry_run
@@ -191,8 +195,8 @@ def run_pipeline(args=None):
         wanted = [x.strip().lower() for x in args.sources.split(",") if x.strip()]
         unknown = [x for x in wanted if x not in FETCHERS]
         if unknown:
-            print(f"[CLI ERROR] Unknown source(s): {', '.join(unknown)}")
-            print(f"            Available: {', '.join(FETCHERS)}")
+            log.error(f"[CLI ERROR] Unknown source(s): {', '.join(unknown)}")
+            log.info(f"            Available: {', '.join(FETCHERS)}")
             sys.exit(2)
         Config.SOURCES = wanted
         only_sources = {_norm_source(x) for x in wanted}
@@ -212,21 +216,21 @@ def run_pipeline(args=None):
 
     # ── STEP 1: Fetch Global APIs / Load Backlog ─────────────────
     if Config.SCRAPE_MODE:
-        print("\n[Step 1] Fetching Worldwide Remote, Contract & Freelance APIs...")
+        log.info("\n[Step 1] Fetching Worldwide Remote, Contract & Freelance APIs...")
         all_jobs = fetch_all_remote_feeds(Config.SOURCES, keywords=Config.SEARCH_KEYWORDS)
         eligible_fetched = [j for j in all_jobs if is_remote_job_relevant(j)[0]]
         new_saved = sum(1 for j in eligible_fetched if db.save_job(j))
         filtered_out = len(all_jobs) - len(eligible_fetched)
-        print(
+        log.info(
             f"[Step 1] 💾 {new_saved} new relevant jobs saved "
             f"({len(eligible_fetched) - new_saved} refreshed/duplicate, {filtered_out} filtered out)"
         )
     else:
-        print("\n[Step 1] Loading saved jobs from MongoDB...")
+        log.info("\n[Step 1] Loading saved jobs from MongoDB...")
         all_jobs = list(db.jobs.find({}))
         if only_sources:
             all_jobs = [j for j in all_jobs if _norm_source(j.get("source", "")) in only_sources]
-        print(f"[Step 1] 📂 Loaded {len(all_jobs)} jobs")
+        log.info(f"[Step 1] 📂 Loaded {len(all_jobs)} jobs")
 
     # ── STEP 2: Filter & Prioritize Contract / Freelance + Cleanup ─
     relevant = []
@@ -247,7 +251,7 @@ def run_pipeline(args=None):
     # --k8s is a narrower view: never delete normal-mode jobs just because they aren't Kubernetes roles
     cleaned_count = 0 if narrowed else db.clean_irrelevant_jobs(rejected_ids)
     if cleaned_count:
-        print(f"[Step 2] 🧹 Cleaned {cleaned_count} irrelevant/ineligible jobs from rr_scraped_jobs")
+        log.info(f"[Step 2] 🧹 Cleaned {cleaned_count} irrelevant/ineligible jobs from rr_scraped_jobs")
     if Config.CONTRACT_FIRST:
         contracts = sorted([j for j in relevant if j.get("job_type") in ("contract", "freelance")],
                            key=lambda x: str(x.get("posted_at", "")), reverse=True)
@@ -256,10 +260,10 @@ def run_pipeline(args=None):
         relevant = contracts + others
 
     contract_count = sum(1 for j in relevant if j.get("job_type") in ("contract", "freelance"))
-    print(f"\n[Step 2] 🎯 {len(relevant)} eligible global matches ({contract_count} Contract/Freelance | {len(all_jobs) - len(relevant)} skipped)")
+    log.info(f"\n[Step 2] 🎯 {len(relevant)} eligible global matches ({contract_count} Contract/Freelance | {len(all_jobs) - len(relevant)} skipped)")
 
     _export_csv(relevant)
-    print(f"[Step 2] 📄 Exported {len(relevant)} worldwide links → {_export_path()}")
+    log.info(f"[Step 2] 📄 Exported {len(relevant)} worldwide links → {_export_path()}")
 
     # ── STEP 3: Save & MX-Verify Direct Recruiter Emails ─────────
     new_emails = 0
@@ -276,7 +280,7 @@ def run_pipeline(args=None):
             }
             if db.save_email(rec):
                 new_emails += 1
-    print(f"\n[Step 3] 📧 {new_emails} new direct founder/recruiter emails saved")
+    log.info(f"\n[Step 3] 📧 {new_emails} new direct founder/recruiter emails saved")
 
     verified = []
     if Config.SEND_EMAILS:
@@ -289,7 +293,7 @@ def run_pipeline(args=None):
             pending, _dups = _registry.filter_unsent(pending)
             _registry.close()
             if _dups or _repaired:
-                print(f"[Email] 🛡️  Skipped {_dups} already-emailed address(es) (marked {_repaired} stale record(s) as sent)")
+                log.info(f"[Email] 🛡️  Skipped {_dups} already-emailed address(es) (marked {_repaired} stale record(s) as sent)")
         if only_sources:
             pending = [r for r in pending if _norm_source(r.get("source", "")) in only_sources]
         # Only email recruiters whose job still passes the DevOps/Cloud (or --k8s) filter
@@ -302,7 +306,7 @@ def run_pipeline(args=None):
         email_quota = max(0, Config.MAX_EMAILS_PER_DAY - sent_today)
         if run_limit is not None:
             email_quota = min(email_quota, max(0, int(run_limit)))
-        print(f"[Step 3] 📊 Sent today: {sent_today}/{Config.MAX_EMAILS_PER_DAY} | this run: up to {email_quota}")
+        log.info(f"[Step 3] 📊 Sent today: {sent_today}/{Config.MAX_EMAILS_PER_DAY} | this run: up to {email_quota}")
         for rec in pending:
             if len(verified) >= email_quota:
                 break
@@ -312,14 +316,14 @@ def run_pipeline(args=None):
                 verified.append(rec)
             elif em:
                 db.mark_email_invalid(em, reason or "invalid_mx")
-        print(f"[Step 3] ✅ {len(verified)} MX-verified emails ready (dry_run={dry_run})")
+        log.info(f"[Step 3] ✅ {len(verified)} MX-verified emails ready (dry_run={dry_run})")
     else:
-        print("[Step 3] ⏭️  Emailing skipped (--no-email / --scrape-only)")
+        log.info("[Step 3] ⏭️  Emailing skipped (--no-email / --scrape-only)")
 
     # ── STEP 4: Cold Email Dispatch ──────────────────────────────
     sent_count = 0
     if verified and not dry_run and not (Config.SMTP_EMAIL and Config.SMTP_PASSWORD):
-        print("[Step 4] ⚠️  SMTP_EMAIL / SMTP_PASSWORD not set — skipping send")
+        log.warning("[Step 4] ⚠️  SMTP_EMAIL / SMTP_PASSWORD not set — skipping send")
     elif verified and not dry_run:
         from ai.llm_handler import generate_email_content
         from mailer.smtp_handler import SMTPHandler
@@ -333,7 +337,7 @@ def run_pipeline(args=None):
             src = rec.get("source", "Remote Job Board")
             ctx = f"Role ({jtype}): {jtitle}\n{rec.get('post_text', '')}" if jtitle else rec.get("post_text", "")
 
-            print(f"[Mailer] [{i}/{len(verified)}] Generating {src} pitch for {em}...")
+            log.info(f"[Mailer] [{i}/{len(verified)}] Generating {src} pitch for {em}...")
             subject, body = generate_email_content(ctx, comp, source=src)
             res = mailer.send_email(em, subject, body)
             if res.get("status") == "skipped_duplicate":
@@ -342,12 +346,12 @@ def run_pipeline(args=None):
             if res.get("status") == "sent":
                 db.log_sent_email(em, subject, comp, source=src)
                 sent_count += 1
-                print(f"[Mailer] ✉️  Sent to {em}")
+                log.info(f"[Mailer] ✉️  Sent to {em}")
             else:
                 err = res.get("error") or ""
                 if res.get("permanent_failure"):
                     db.mark_email_invalid(em, err[:100])
-                print(f"[Mailer] ❌ Failed {em}: {err}")
+                log.warning(f"[Mailer] ❌ Failed {em}: {err}")
             if i < len(verified):
                 mailer._human_send_delay()
     elif dry_run and verified:
@@ -355,28 +359,28 @@ def run_pipeline(args=None):
         for i, rec in enumerate(verified[:10], 1):
             ctx = f"Role ({rec.get('job_type', '')}): {rec.get('job_title', '')}\n{rec.get('post_text', '')}"
             subject, body = generate_email_content(ctx, rec.get("company", ""), source=rec.get("source") or "a remote job board")
-            print(f"  [Dry-Run Email {i}] {rec['email']} | {rec.get('source')} | {rec.get('company')} — {rec.get('job_title')}")
-            print(f"      Subject: {subject}")
-            print(f"      {body[:200].replace(chr(10), ' ')}...")
+            log.info(f"  [Dry-Run Email {i}] {rec['email']} | {rec.get('source')} | {rec.get('company')} — {rec.get('job_title')}")
+            log.info(f"      Subject: {subject}")
+            log.info(f"      {body[:200].replace(chr(10), ' ')}...")
 
     # Preview top 15 matches
-    print("\n🔗 TOP WORLDWIDE REMOTE / CONTRACT / FREELANCE MATCHES:")
+    log.info("\n🔗 TOP WORLDWIDE REMOTE / CONTRACT / FREELANCE MATCHES:")
     for i, j in enumerate(relevant[:15], 1):
-        print(f"  {i:2d}. [{j['source']} | {j['job_type'].upper()}] {j['company']} — {j['title']} ({j['location']})")
-        print(f"      {j['apply_url']}")
+        log.info(f"  {i:2d}. [{j['source']} | {j['job_type'].upper()}] {j['company']} — {j['title']} ({j['location']})")
+        log.info(f"      {j['apply_url']}")
 
     if getattr(args, "open", False) and relevant:
         import webbrowser
         limit = getattr(args, "limit", None)
         n = len(relevant) if not limit else min(len(relevant), int(limit))
-        print()
-        print(f"🌐 Opening {n} job link(s) in your browser...")
+        log.info("")
+        log.info(f"🌐 Opening {n} job link(s) in your browser...")
         for j in relevant[:n]:
             if j.get("apply_url"):
                 webbrowser.open_new_tab(j["apply_url"])
 
     elapsed = str(datetime.now() - start_time).split(".")[0]
-    print(f"\n[Remote Radar] 🏁 Done in {elapsed} | Total matched: {len(relevant)} | Emails sent: {sent_count}")
+    log.info(f"\n[Remote Radar] 🏁 Done in {elapsed} | Total matched: {len(relevant)} | Emails sent: {sent_count}")
     db.close()
 
 
@@ -400,4 +404,6 @@ def parse_args(argv=None) -> argparse.Namespace:
 
 
 if __name__ == "__main__":
-    run_pipeline(parse_args())
+    args = parse_args()
+    setup_logging("remote_radar", args.profile, to_file=not getattr(args, "status", False))
+    run_pipeline(args)

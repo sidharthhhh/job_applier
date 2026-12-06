@@ -11,11 +11,15 @@ from playwright.sync_api import sync_playwright
 
 from wellfound.session.session_manager import SESSION_FILE   # default profile's cookies
 
+from applog import get_logger
+
+log = get_logger(__name__)
+
 client = MongoClient("mongodb://localhost:27017")
 db = client["linkedin_scraper"]
 col = db["wf_applied_jobs"]
 
-print("[Sync] Connecting to Wellfound to fetch actual applied list...")
+log.info("[Sync] Connecting to Wellfound to fetch actual applied list...")
 with sync_playwright() as p:
     browser = p.chromium.launch(headless=True)
     ctx = browser.new_context()
@@ -51,11 +55,11 @@ for href in apps:
     if m:
         real_applied_job_ids.add(m.group(1))
 
-print(f"[Sync] Found {len(real_applied_job_ids)} genuinely applied jobs on Wellfound.")
+log.info(f"[Sync] Found {len(real_applied_job_ids)} genuinely applied jobs on Wellfound.")
 
 # Find all records in MongoDB
 mongo_applied = list(col.find({"status": "applied"}))
-print(f"[Sync] MongoDB currently has {len(mongo_applied)} jobs marked as 'applied'.")
+log.info(f"[Sync] MongoDB currently has {len(mongo_applied)} jobs marked as 'applied'.")
 
 removed_count = 0
 kept_count = 0
@@ -69,7 +73,7 @@ for doc in mongo_applied:
         col.delete_one({"_id": doc["_id"]})
         removed_count += 1
 
-print("\n[Sync] 🏁 Complete:")
-print(f"   ✅ Kept {kept_count} genuinely applied jobs in MongoDB.")
-print(f"   🧹 Removed {removed_count} false positives from MongoDB for retry.")
-print(f"   📊 Current applied count in MongoDB: {col.count_documents({'status': 'applied'})}")
+log.info("\n[Sync] 🏁 Complete:")
+log.info(f"   ✅ Kept {kept_count} genuinely applied jobs in MongoDB.")
+log.info(f"   🧹 Removed {removed_count} false positives from MongoDB for retry.")
+log.info(f"   📊 Current applied count in MongoDB: {col.count_documents({'status': 'applied'})}")

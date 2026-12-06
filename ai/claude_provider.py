@@ -19,6 +19,10 @@ import threading
 
 import anthropic
 
+from applog import get_logger
+
+log = get_logger(__name__)
+
 # Models that accept the server-side refusal fallback (beta `server-side-fallback-2026-07-01`)
 _FALLBACK_MODELS = {"claude-fable-5-2", "claude-fable-5-1", "claude-opus-5-5", "claude-opus-5", "claude-sonnet-5-5"}
 _FALLBACK_BETA = "server-side-fallback-2026-07-01"
@@ -56,7 +60,7 @@ def _get_client(cfg) -> anthropic.Anthropic:
 def _disable(reason: str) -> None:
     global _disabled_reason
     _disabled_reason = reason
-    print(f"[Claude] ⛔ {reason} — Claude skipped for this run")
+    log.info(f"[Claude] ⛔ {reason} — Claude skipped for this run")
 
 
 def generate(prompt: str, cfg, max_tokens: int = 600) -> str | None:
@@ -76,7 +80,7 @@ def generate(prompt: str, cfg, max_tokens: int = 600) -> str | None:
         params["output_config"] = {"effort": effort}
     elif effort and not _warned_effort:
         _warned_effort = True
-        print(f"[Claude] CLAUDE_EFFORT='{effort}' is not one of {sorted(_EFFORTS)} — using the model default")
+        log.info(f"[Claude] CLAUDE_EFFORT='{effort}' is not one of {sorted(_EFFORTS)} — using the model default")
 
     try:
         client = _get_client(cfg)
@@ -88,7 +92,7 @@ def generate(prompt: str, cfg, max_tokens: int = 600) -> str | None:
                 if "fallback" not in str(e.message).lower():
                     raise
                 _fallback_unsupported = True          # this account/API doesn't take it: plain requests from now on
-                print("[Claude] Refusal fallback not available here — continuing without it")
+                log.info("[Claude] Refusal fallback not available here — continuing without it")
         if response is None:
             response = client.messages.create(**params)
     except anthropic.AuthenticationError:
@@ -101,16 +105,16 @@ def generate(prompt: str, cfg, max_tokens: int = 600) -> str | None:
         _disable(f"model '{model}' not found — check CLAUDE_MODEL")
         return None
     except anthropic.BadRequestError as e:
-        print(f"[Claude] Bad request ({model}): {e.message}")
+        log.info(f"[Claude] Bad request ({model}): {e.message}")
         return None
     except anthropic.RateLimitError:
-        print(f"[Claude] Rate limited ({model}) after SDK retries — trying the next provider")
+        log.info(f"[Claude] Rate limited ({model}) after SDK retries — trying the next provider")
         return None
     except anthropic.APIStatusError as e:
-        print(f"[Claude] API error {e.status_code} ({model}): {e.message}")
+        log.info(f"[Claude] API error {e.status_code} ({model}): {e.message}")
         return None
     except anthropic.APIConnectionError:
-        print("[Claude] Network error reaching the Anthropic API")
+        log.info("[Claude] Network error reaching the Anthropic API")
         return None
     except anthropic.AnthropicError as e:
         _disable(f"not configured: {e}")
@@ -123,10 +127,10 @@ def generate(prompt: str, cfg, max_tokens: int = 600) -> str | None:
 
     if response.stop_reason == "refusal":
         category = getattr(getattr(response, "stop_details", None), "category", None)
-        print(f"[Claude] Declined the request (category: {category or 'unspecified'}) — trying the next provider")
+        log.info(f"[Claude] Declined the request (category: {category or 'unspecified'}) — trying the next provider")
         return None
     if response.stop_reason == "max_tokens":
-        print(f"[Claude] Output cut off at max_tokens={params['max_tokens']} — raise CLAUDE_MAX_TOKENS")
+        log.info(f"[Claude] Output cut off at max_tokens={params['max_tokens']} — raise CLAUDE_MAX_TOKENS")
         return None
     # After a refusal fallback, content can hold the declining model's partial text, then a `fallback`
     # block, then the fallback model's answer — keep only what comes after the last switch point.

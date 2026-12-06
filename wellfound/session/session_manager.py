@@ -12,6 +12,10 @@ from playwright.sync_api import sync_playwright
 
 from config import data_path
 
+from applog import get_logger
+
+log = get_logger(__name__)
+
 # WELLFOUND_SESSION_DIR lets Docker keep cookies on a mounted volume (default: wellfound/session/ in your data folder)
 SESSION_DIR = Path(os.environ.get("WELLFOUND_SESSION_DIR") or data_path("wellfound", "session"))
 SESSION_FILE = SESSION_DIR / "wf_cookies.json"
@@ -85,9 +89,9 @@ def get_authenticated_browser(email: str = "", password: str = "", headless: boo
         try:
             cookies = json.loads(session_file.read_text())
             context.add_cookies(cookies)
-            print(f"[Wellfound Session] Loaded {len(cookies)} saved cookies from {session_file.name} (profile: {profile})")
+            log.info(f"[Wellfound Session] Loaded {len(cookies)} saved cookies from {session_file.name} (profile: {profile})")
         except Exception as e:
-            print(f"[Wellfound Session] ⚠️ Could not load cookies from {session_file.name}: {e}")
+            log.warning(f"[Wellfound Session] ⚠️ Could not load cookies from {session_file.name}: {e}")
 
     page = context.new_page()
 
@@ -96,15 +100,15 @@ def get_authenticated_browser(email: str = "", password: str = "", headless: boo
         page.goto(JOBS_URL, wait_until="domcontentloaded", timeout=30000)
         time.sleep(2)
         if "login" not in page.url.lower():
-            print(f"[Wellfound Session] ✅ Authenticated via existing session ({session_file.name})!")
+            log.info(f"[Wellfound Session] ✅ Authenticated via existing session ({session_file.name})!")
             return playwright, browser, context, page
     except Exception as e:
-        print(f"[Wellfound Session] ⚠️ Session check error: {e}")
+        log.warning(f"[Wellfound Session] ⚠️ Session check error: {e}")
 
     # 3. If not logged in and credentials provided, attempt automated login
-    print(f"[Wellfound Session] ⚠️ Not logged in or session expired for profile '{profile}'.")
+    log.warning(f"[Wellfound Session] ⚠️ Not logged in or session expired for profile '{profile}'.")
     if email and password:
-        print(f"[Wellfound Session] Attempting login with {email}...")
+        log.info(f"[Wellfound Session] Attempting login with {email}...")
         try:
             page.goto(LOGIN_URL, wait_until="domcontentloaded", timeout=30000)
             time.sleep(2)
@@ -118,15 +122,15 @@ def get_authenticated_browser(email: str = "", password: str = "", headless: boo
                 cookies = context.cookies()
                 save_file.parent.mkdir(parents=True, exist_ok=True)
                 save_file.write_text(json.dumps(cookies, indent=2))
-                print(f"[Wellfound Session] ✅ Logged in and saved {len(cookies)} cookies to {save_file.name}")
+                log.info(f"[Wellfound Session] ✅ Logged in and saved {len(cookies)} cookies to {save_file.name}")
                 return playwright, browser, context, page
         except Exception as err:
-            print(f"[Wellfound Session] Automated login attempt error: {err}")
+            log.info(f"[Wellfound Session] Automated login attempt error: {err}")
 
     # If headless is True and not logged in, warn user to run save_session.py
     if headless:
         prof_flag = f" --profile {profile}" if profile != "default" else ""
-        print(f"[Wellfound Session] ❌ Headless session not authenticated for profile '{profile}'.")
-        print(f"[Wellfound Session] 💡 Tip: Run 'python wellfound/tools/save_session.py{prof_flag}' in visible mode first.")
+        log.warning(f"[Wellfound Session] ❌ Headless session not authenticated for profile '{profile}'.")
+        log.info(f"[Wellfound Session] 💡 Tip: Run 'python wellfound/tools/save_session.py{prof_flag}' in visible mode first.")
 
     return playwright, browser, context, page

@@ -51,6 +51,10 @@ from company_intel.sources import (  # noqa: E402
     board_companies, domain_companies, wellfound_companies, yc_companies,
 )
 
+from applog import get_logger, setup_logging
+
+log = get_logger(__name__)
+
 EXPORT_DIR = Path(data_path("exports"))
 CSV_FIELDS = [
     "name", "domain", "website", "description", "sources", "domain_found_by", "wellfound", "yc_batch", "yc_stage", "team_size", "founded",
@@ -154,11 +158,11 @@ def _print_profile(i: int, n: int, p: dict) -> None:
     founders = ", ".join(f["name"] for f in p["founders"][:3]) or "—"
     emails = ", ".join(e["email"] for e in p["emails"][:3]) or "—"
     jobs = len(p["relevant_jobs"])
-    print(f"[{i:>3}/{n}] {p.get('name') or p['domain']:<28} | founders: {founders[:40]:<40} | "
+    log.info(f"[{i:>3}/{n}] {p.get('name') or p['domain']:<28} | founders: {founders[:40]:<40} | "
           f"emails: {emails[:45]:<45} | relevant jobs: {jobs}")
     what = (p.get("ai_summary") or {}).get("one_liner") or (p.get("company") or {}).get("tagline") or p.get("description")
     if what:
-        print(f"          ↳ {what[:150]}")
+        log.info(f"          ↳ {what[:150]}")
 
 
 def _merge(groups: list[list[dict]]) -> list[dict]:
@@ -196,15 +200,15 @@ def collect_companies(client, db, args) -> list[dict]:
     use = {"yc", "wellfound", "boards"} if want == "all" else {want}
     groups = []
     if "yc" in use:
-        print()
-        print("[Company Intel] Loading YC open dataset (yc-oss)...")
+        log.info("")
+        log.info("[Company Intel] Loading YC open dataset (yc-oss)...")
         yc = yc_companies(client, Config.COMPANY_KEYWORDS, Config.REGIONS, Config.ONLY_HIRING, Config.MAX_TEAM_SIZE)
-        print(f"[Company Intel]   YC: {len(yc)} companies match your keywords/regions")
+        log.info(f"[Company Intel]   YC: {len(yc)} companies match your keywords/regions")
         groups.append(yc)
     hiring_groups = []
     if "wellfound" in use:
         wf = wellfound_companies(db.client[Config.MONGO_DB]["wf_scraped_jobs"])
-        print(f"[Company Intel]   Wellfound (already scraped by the Wellfound automator): {len(wf)} companies")
+        log.info(f"[Company Intel]   Wellfound (already scraped by the Wellfound automator): {len(wf)} companies")
         hiring_groups.append(wf)
     if "boards" in use:
         from remote_radar.scraper.feed_fetcher import FETCHERS
@@ -213,11 +217,11 @@ def collect_companies(client, db, args) -> list[dict]:
         boards = [b.strip().lower() for b in raw.split(",") if b.strip()]
         unknown = [b for b in boards if b not in FETCHERS]
         if unknown:
-            print(f"[CLI ERROR] Unknown job board(s): {', '.join(unknown)}. Available: {', '.join(FETCHERS)}")
+            log.error(f"[CLI ERROR] Unknown job board(s): {', '.join(unknown)}. Available: {', '.join(FETCHERS)}")
             sys.exit(2)
-        print(f"[Company Intel]   Fetching remote job boards: {', '.join(boards)}")
+        log.info(f"[Company Intel]   Fetching remote job boards: {', '.join(boards)}")
         bc = board_companies(boards, keywords=Config.BOARD_SEARCH_KEYWORDS)
-        print(f"[Company Intel]   Boards: {len(bc)} companies")
+        log.info(f"[Company Intel]   Boards: {len(bc)} companies")
         hiring_groups.append(bc)
     # Wellfound / board companies: keep only those hiring for YOUR roles, most relevant openings first
     for g in hiring_groups:
@@ -229,7 +233,7 @@ def collect_companies(client, db, args) -> list[dict]:
         groups.append(kept)
     merged = _merge(groups)
     merged.sort(key=lambda c: (-c.get("matched_jobs", 0), -len(c.get("sources") or []), -len(c.get("matched_keywords") or [])))
-    print(f"[Company Intel] {len(merged)} companies after merging sources (hiring for your roles first)")
+    log.info(f"[Company Intel] {len(merged)} companies after merging sources (hiring for your roles first)")
     return merged
 
 
@@ -256,7 +260,7 @@ def run_pipeline(args=None):
     try:
         db = CompanyIntelDB(Config.MONGO_URI, Config.MONGO_DB, Config.COLLECTION)
     except Exception as e:
-        print(f"[Company Intel] ❌ MongoDB not reachable ({e}). Start it with: docker start mongodb")
+        log.warning(f"[Company Intel] ❌ MongoDB not reachable ({e}). Start it with: docker start mongodb")
         sys.exit(1)
 
     if getattr(args, "outreach", False):
@@ -265,7 +269,7 @@ def run_pipeline(args=None):
 
         profiles = list(db.col.find({"email_count": {"$gt": 0}}, {"_id": 0}).sort(
             [("relevant_job_count", -1), ("email_count", -1)]))
-        print(f"[Outreach] {len(profiles)} researched companies have public emails (profile: {BaseConfig.PROFILE_NAME})")
+        log.info(f"[Outreach] {len(profiles)} researched companies have public emails (profile: {BaseConfig.PROFILE_NAME})")
         run_outreach(Config, BaseConfig, db.client[Config.MONGO_DB], profiles,
                      dry_run=bool(getattr(args, "dry_run", False)) or BaseConfig.DRY_RUN,
                      limit=getattr(args, "limit", None), redraft=bool(getattr(args, "redraft", False)),
@@ -276,15 +280,15 @@ def run_pipeline(args=None):
         return
     if getattr(args, "status", False):
         s = db.stats()
-        print(f"\n📊 COMPANY INTEL ({Config.MONGO_DB}.{Config.COLLECTION})")
+        log.info(f"\n📊 COMPANY INTEL ({Config.MONGO_DB}.{Config.COLLECTION})")
         for k, v in s.items():
-            print(f"  {k.replace('_', ' ').title():<20}: {v}")
+            log.info(f"  {k.replace('_', ' ').title():<20}: {v}")
         db.close()
         return
     if getattr(args, "export_only", False):
         profiles = db.all_profiles()
         csv_path, json_path = export(profiles, "all")
-        print(f"[Company Intel] 📄 Exported {len(profiles)} companies → {csv_path}\n                                   {json_path}")
+        log.info(f"[Company Intel] 📄 Exported {len(profiles)} companies → {csv_path}\n                                   {json_path}")
         db.close()
         return
 
@@ -302,10 +306,10 @@ def run_pipeline(args=None):
     before = len(companies)
     companies = [c for c in companies if not c.get("domain") or c["domain"] not in recent]
     if before - len(companies):
-        print(f"[Company Intel] Skipping {before - len(companies)} researched in the last {Config.REFRESH_DAYS} days (use --refresh)")
+        log.info(f"[Company Intel] Skipping {before - len(companies)} researched in the last {Config.REFRESH_DAYS} days (use --refresh)")
     companies = companies[: Config.LIMIT]
     if not companies:
-        print("[Company Intel] Nothing to research.")
+        log.info("[Company Intel] Nothing to research.")
         db.close()
         return
 
@@ -328,9 +332,9 @@ def run_pipeline(args=None):
             company["domain"], company["website"], company["domain_resolved_by"] = dom, f"https://{dom}", how
         return research_company(company, client, Config)
 
-    print()
-    print(f"[Company Intel] Researching {len(companies)} companies ({Config.WORKERS} in parallel)...")
-    print()
+    log.info("")
+    log.info(f"[Company Intel] Researching {len(companies)} companies ({Config.WORKERS} in parallel)...")
+    log.info("")
     started = datetime.now()
     profiles: list[dict] = []
     unresolved, skipped_recent = [], 0
@@ -342,11 +346,11 @@ def run_pipeline(args=None):
             try:
                 p = fut.result()
             except Exception as err:  # one bad site never stops the run
-                print(f"[{i:>3}/{len(companies)}] {label:<28} | ERROR {err}")
+                log.info(f"[{i:>3}/{len(companies)}] {label:<28} | ERROR {err}")
                 continue
             if p is None:
                 unresolved.append(company)
-                print(f"[{i:>3}/{len(companies)}] {company['name'][:28]:<28} | website not found (listed jobs kept in export)")
+                log.info(f"[{i:>3}/{len(companies)}] {company['name'][:28]:<28} | website not found (listed jobs kept in export)")
                 continue
             if p in ("recent", "duplicate"):
                 skipped_recent += 1
@@ -355,10 +359,10 @@ def run_pipeline(args=None):
             profiles.append(p)
             _print_profile(i, len(companies), p)
     if skipped_recent:
-        print(f"[Company Intel] Skipped {skipped_recent} whose website was researched recently or already in this run")
+        log.info(f"[Company Intel] Skipped {skipped_recent} whose website was researched recently or already in this run")
     if unresolved:
-        print()
-        print(f"[Company Intel] {len(unresolved)} companies had no findable website; their listed jobs are in the export.")
+        log.info("")
+        log.info(f"[Company Intel] {len(unresolved)} companies had no findable website; their listed jobs are in the export.")
         for c in unresolved:   # export-only rows (not stored: no domain to key on)
             rel = relevant_jobs(c.get("listed_jobs", []), Config.JOB_KEYWORDS, Config.MAX_JOB_EXPERIENCE)
             info = c.get("board_info") or {}
@@ -378,7 +382,7 @@ def run_pipeline(args=None):
     with_founders = sum(1 for p in profiles if p["founders"])
     with_emails = sum(1 for p in profiles if p["emails"])
     with_jobs = sum(1 for p in profiles if p["relevant_jobs"])
-    print(f"""
+    log.info(f"""
 ╔══════════════════════════════════════════════════════════╗
 ║               COMPANY INTEL COMPLETE ✅                  ║
 ╠══════════════════════════════════════════════════════════╣
@@ -426,4 +430,6 @@ def parse_args(argv=None) -> argparse.Namespace:
 
 
 if __name__ == "__main__":
-    run_pipeline(parse_args())
+    args = parse_args()
+    setup_logging("company_intel", args.profile, to_file=not getattr(args, "status", False))
+    run_pipeline(args)

@@ -12,6 +12,10 @@ from playwright.sync_api import sync_playwright, BrowserContext, Page, TimeoutEr
 
 from config import Config  # Used for HEADLESS setting
 
+from applog import get_logger
+
+log = get_logger(__name__)
+
 
 # ── Realistic Chrome versions to rotate (only used as fallback UA) ──────────
 CHROME_VERSIONS = [
@@ -66,7 +70,7 @@ def save_cookies(context: BrowserContext):
     cookies = context.cookies()
     with open(cookie_file, "w", encoding="utf-8") as f:
         json.dump(cookies, f, indent=2)
-    print(f"[Session] ✅ Cookies saved → {cookie_file}")
+    log.info(f"[Session] ✅ Cookies saved → {cookie_file}")
 
 
 def load_cookies(context: BrowserContext) -> bool:
@@ -80,10 +84,10 @@ def load_cookies(context: BrowserContext) -> bool:
         if not isinstance(cookies, list) or not cookies:
             return False
         context.add_cookies(cookies)
-        print(f"[Session] ✅ Cookies loaded from saved session ({Config.PROFILE_NAME})")
+        log.info(f"[Session] ✅ Cookies loaded from saved session ({Config.PROFILE_NAME})")
         return True
     except Exception as e:
-        print(f"[Session] ⚠️  Failed to load saved cookies ({e}) — removing stale file")
+        log.warning(f"[Session] ⚠️  Failed to load saved cookies ({e}) — removing stale file")
         try:
             os.remove(cookie_file)
         except OSError:
@@ -111,11 +115,11 @@ def resilient_goto(page: Page, url: str, timeout_ms: int = 45000, retries: int =
                 pass
             return True
         except PlaywrightTimeoutError:
-            print(f"[Session] ⚠️  Navigation timeout ({timeout_ms // 1000}s) on attempt {attempt}/{retries}: {url[:60]}")
+            log.warning(f"[Session] ⚠️  Navigation timeout ({timeout_ms // 1000}s) on attempt {attempt}/{retries}: {url[:60]}")
             if attempt < retries:
                 time.sleep(2)
         except Exception as e:
-            print(f"[Session] ⚠️  Navigation error for {url[:60]}: {e}")
+            log.warning(f"[Session] ⚠️  Navigation error for {url[:60]}: {e}")
             return False
     return False
 
@@ -157,10 +161,10 @@ def _build_persistent_context(playwright, headless: bool = False):
             channel="chrome",
             **launch_kwargs,
         )
-        print(f"[Session] Using persistent real Chrome profile (headless={headless})")
+        log.info(f"[Session] Using persistent real Chrome profile (headless={headless})")
     except Exception:
         context = playwright.chromium.launch_persistent_context(**launch_kwargs)
-        print(f"[Session] Using persistent Chromium profile (headless={headless})")
+        log.info(f"[Session] Using persistent Chromium profile (headless={headless})")
 
     context.set_default_navigation_timeout(45000)
     context.set_default_timeout(30000)
@@ -188,20 +192,20 @@ def manual_login(page: Page, context: BrowserContext):
     Simple polling loop — checks URL every 2 seconds.
     No threading (Playwright sync API is not thread-safe).
     """
-    print("\n" + "=" * 60)
-    print("🔐  FIRST TIME SETUP — MANUAL LOGIN REQUIRED")
-    print("=" * 60)
-    print("  ⚠️  A NEW browser window has opened (separate from your Chrome)")
-    print("  ⚠️  Switch to THAT window and login there")
-    print("")
-    print("  Steps in the Playwright browser:")
-    print("    1. Enter your LinkedIn email & password")
-    print("    2. Click 'Sign in'")
-    print("    3. Complete CAPTCHA / OTP / verification if asked")
-    print("    4. WAIT until you see your LinkedIn FEED")
-    print("")
-    print("  This terminal will auto-detect when you are logged in.")
-    print("=" * 60 + "\n")
+    log.info("\n" + "=" * 60)
+    log.info("🔐  FIRST TIME SETUP — MANUAL LOGIN REQUIRED")
+    log.info("=" * 60)
+    log.warning("  ⚠️  A NEW browser window has opened (separate from your Chrome)")
+    log.warning("  ⚠️  Switch to THAT window and login there")
+    log.info("")
+    log.info("  Steps in the Playwright browser:")
+    log.info("    1. Enter your LinkedIn email & password")
+    log.info("    2. Click 'Sign in'")
+    log.info("    3. Complete CAPTCHA / OTP / verification if asked")
+    log.info("    4. WAIT until you see your LinkedIn FEED")
+    log.info("")
+    log.info("  This terminal will auto-detect when you are logged in.")
+    log.info("=" * 60 + "\n")
 
     resilient_goto(page, "https://www.linkedin.com/login", timeout_ms=45000)
     _human_pause(1, 2)
@@ -238,8 +242,8 @@ def manual_login(page: Page, context: BrowserContext):
     except Exception:
         pass
 
-    print("[Session] Checking every 2 seconds for login...")
-    print("[Session] (Waiting — do NOT press anything here yet)\n")
+    log.info("[Session] Checking every 2 seconds for login...")
+    log.info("[Session] (Waiting — do NOT press anything here yet)\n")
 
     # ── Simple polling loop — no threading ────────────────────
     # Track initial li_at cookie value so we only trigger on a NEW login/signup cookie
@@ -275,14 +279,14 @@ def manual_login(page: Page, context: BrowserContext):
 
         # Show URL change so user knows script is working
         if current_url != last_url:
-            print(f"[Session] URL changed → {current_url[:80]}")
+            log.info(f"[Session] URL changed → {current_url[:80]}")
             last_url = current_url
 
         # Handle checkpoint / OTP / post-signup onboarding pages across any open tab
         if any("/checkpoint" in u or "/challenge" in u or "/onboarding" in u for u in urls):
-            print("\n[Session] ⚠️  LinkedIn needs verification/OTP or signup onboarding.")
-            print("[Session]    Complete it in the browser window.")
-            print("[Session]    Press ENTER here AFTER you see your LinkedIn feed.\n")
+            log.warning("\n[Session] ⚠️  LinkedIn needs verification/OTP or signup onboarding.")
+            log.info("[Session]    Complete it in the browser window.")
+            log.info("[Session]    Press ENTER here AFTER you see your LinkedIn feed.\n")
             input("[Session] ▶ Press ENTER when on LinkedIn feed → ")
             _human_pause(2, 3)
             pages = [p for p in context.pages if not p.is_closed()]
@@ -292,10 +296,10 @@ def manual_login(page: Page, context: BrowserContext):
         # Check if any tab reached LinkedIn feed/home/network
         feed_page = next((p for p in context.pages if not p.is_closed() and _is_on_feed(p.url or "")), None)
         if feed_page is not None:
-            print("\n[Session] ✅ Login detected!")
+            log.info("\n[Session] ✅ Login detected!")
             _human_pause(1, 2)
             save_cookies(context)
-            print("[Session] ✅ Session saved — future runs are fully automatic!")
+            log.info("[Session] ✅ Session saved — future runs are fully automatic!")
             return
 
         # Fallback: detect a brand-new li_at cookie (e.g. Google OAuth popup or another tab)
@@ -305,22 +309,22 @@ def manual_login(page: Page, context: BrowserContext):
             if c.get("name") == "li_at" and c.get("value")
         }
         if current_li_at - initial_li_at:
-            print("\n[Session] ✅ New LinkedIn session cookie detected — verifying feed...")
+            log.info("\n[Session] ✅ New LinkedIn session cookie detected — verifying feed...")
             resilient_goto(active_page, "https://www.linkedin.com/feed/", timeout_ms=30000)
             _human_pause(1, 2)
             if _is_on_feed(active_page.url or ""):
                 save_cookies(context)
-                print("[Session] ✅ Session saved — future runs are fully automatic!")
+                log.info("[Session] ✅ Session saved — future runs are fully automatic!")
                 return
 
         # Show progress dot every 10 seconds
         if elapsed % 10 == 0:
-            print(f"[Session] Still waiting... {elapsed}s | Current URL: {current_url[:60]}")
+            log.info(f"[Session] Still waiting... {elapsed}s | Current URL: {current_url[:60]}")
 
     # ── Timeout fallback — ask user to confirm manually ───────
-    print("\n[Session] Auto-detect timed out after 5 minutes.")
-    print("[Session] If you are now on your LinkedIn feed, press ENTER.")
-    print("[Session] The script will verify and save the session.\n")
+    log.info("\n[Session] Auto-detect timed out after 5 minutes.")
+    log.info("[Session] If you are now on your LinkedIn feed, press ENTER.")
+    log.info("[Session] The script will verify and save the session.\n")
     input("[Session] ▶ Press ENTER when you are on LinkedIn feed → ")
 
     _human_pause(1, 2)
@@ -331,10 +335,10 @@ def manual_login(page: Page, context: BrowserContext):
 
     if _is_on_feed(active_page.url or ""):
         save_cookies(context)
-        print("[Session] ✅ Session saved!")
+        log.info("[Session] ✅ Session saved!")
         return
 
-    print("[Session] ❌ Still not on feed. Please re-run the script and try again.")
+    log.warning("[Session] ❌ Still not on feed. Please re-run the script and try again.")
     raise Exception("LinkedIn login could not be confirmed")
 
 
@@ -365,7 +369,7 @@ def get_authenticated_browser():
         existing_cookies = context.cookies("https://www.linkedin.com")
         has_li_at = any(c.get("name") == "li_at" for c in existing_cookies)
         if not has_li_at and os.path.exists(cookie_file):
-            print("[Session] Seeding persistent profile from cookies.json...")
+            log.info("[Session] Seeding persistent profile from cookies.json...")
             load_cookies(context)
 
         loaded = resilient_goto(page, "https://www.linkedin.com/feed/", timeout_ms=45000)
@@ -373,12 +377,12 @@ def get_authenticated_browser():
 
         if _is_on_feed(page.url):
             save_cookies(context)
-            print("[Session] ✅ Session active via persistent Chrome profile!")
+            log.info("[Session] ✅ Session active via persistent Chrome profile!")
             return playwright, context, context, page
 
         # If headless timed out (not redirected to login), retry in visible mode
         if (not loaded or "linkedin.com" not in page.url) and Config.HEADLESS:
-            print("[Session] ⚠️  Headless feed check timed out — retrying in visible Chrome...")
+            log.warning("[Session] ⚠️  Headless feed check timed out — retrying in visible Chrome...")
             context.close()
             active_context = None
             context, page = _build_persistent_context(playwright, headless=False)
@@ -387,12 +391,12 @@ def get_authenticated_browser():
             _human_pause(2, 4)
             if _is_on_feed(page.url):
                 save_cookies(context)
-                print("[Session] ✅ Session restored in visible Chrome!")
+                log.info("[Session] ✅ Session restored in visible Chrome!")
                 return playwright, context, context, page
 
         # Session genuinely expired / logged out
         if os.path.exists(cookie_file):
-            print(f"[Session] ⚠️  Saved session expired ({page.url[:60]}). Re-login required...")
+            log.warning(f"[Session] ⚠️  Saved session expired ({page.url[:60]}). Re-login required...")
             try:
                 os.remove(cookie_file)
             except OSError:
@@ -419,13 +423,13 @@ def get_authenticated_browser():
         if Config.HEADLESS:
             context.close()
             active_context = None
-            print("[Session] Switching back to headless scrape profile...")
+            log.info("[Session] Switching back to headless scrape profile...")
             context, page = _build_persistent_context(playwright, headless=True)
             active_context = context
             resilient_goto(page, "https://www.linkedin.com/feed/", timeout_ms=45000)
             _human_pause(2, 3)
 
-        print("[Session] ✅ Persistent scrape session ready!")
+        log.info("[Session] ✅ Persistent scrape session ready!")
         return playwright, context, context, page
     except Exception:
         if active_context is not None:

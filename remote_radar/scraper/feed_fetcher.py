@@ -14,6 +14,10 @@ import xml.etree.ElementTree as ET
 import requests
 from wellfound.scraper.job_scraper import _extract_emails, _parse_experience
 
+from applog import get_logger
+
+log = get_logger(__name__)
+
 HEADERS = {"User-Agent": "JobRadar/1.0"}
 
 # Search terms for boards that support keyword search (set per run from the profile / --k8s)
@@ -176,7 +180,7 @@ def fetch_himalayas() -> list[dict]:
                         rec["location"] = "India" if len(locs) == 1 else f"India + {len(locs) - 1} countries"
                 jobs.append(rec)
         except Exception as e:
-            print(f"[RR Fetch] Himalayas error: {e}")
+            log.info(f"[RR Fetch] Himalayas error: {e}")
     return jobs
 
 
@@ -210,7 +214,7 @@ def fetch_remotive() -> list[dict]:
                     posted_at=item.get("publication_date", ""),
                 ))
         except Exception as e:
-            print(f"[RR Fetch] Remotive error: {e}")
+            log.info(f"[RR Fetch] Remotive error: {e}")
     return jobs
 
 
@@ -246,7 +250,7 @@ def fetch_jobicy() -> list[dict]:
                     posted_at=item.get("pubDate", ""),
                 ))
       except Exception as e:
-        print(f"[RR Fetch] Jobicy error: {e}")
+        log.info(f"[RR Fetch] Jobicy error: {e}")
     return jobs
 
 
@@ -279,7 +283,7 @@ def fetch_remoteok() -> list[dict]:
                     posted_at=item.get("date", ""),
                 ))
       except Exception as e:
-        print(f"[RR Fetch] RemoteOK error: {e}")
+        log.info(f"[RR Fetch] RemoteOK error: {e}")
     return jobs
 
 
@@ -339,7 +343,7 @@ def fetch_hn_hiring() -> list[dict]:
                 posted_at=child.get("created_at", ""),
             ))
     except Exception as e:
-        print(f"[RR Fetch] HN Hiring error: {e}")
+        log.info(f"[RR Fetch] HN Hiring error: {e}")
     return jobs
 
 
@@ -384,7 +388,7 @@ def fetch_weworkremotely() -> list[dict]:
                 posted_at=pub_date,
             ))
       except Exception as e:
-        print(f"[RR Fetch] WeWorkRemotely error: {e}")
+        log.info(f"[RR Fetch] WeWorkRemotely error: {e}")
     return jobs
 
 
@@ -413,7 +417,7 @@ def fetch_workingnomads() -> list[dict]:
                 posted_at=j.get("pub_date", ""),
             ))
     except Exception as e:
-        print(f"[RR Fetch] WorkingNomads error: {e}")
+        log.info(f"[RR Fetch] WorkingNomads error: {e}")
     return jobs
 
 
@@ -446,7 +450,7 @@ def fetch_arbeitnow() -> list[dict]:
                 posted_at=str(j.get("created_at", "")),
             ))
     except Exception as e:
-        print(f"[RR Fetch] Arbeitnow error: {e}")
+        log.info(f"[RR Fetch] Arbeitnow error: {e}")
     return jobs
 
 
@@ -472,6 +476,6 @@ def fetch_all_remote_feeds(sources: list[str], keywords: list[str] | None = None
         if not fn:
             continue
         batch = fn()
-        print(f"[RR Fetch] {src:12s} → {len(batch)} listings")
+        log.info(f"[RR Fetch] {src:12s} → {len(batch)} listings")
         all_jobs.extend(batch)
     return all_jobs

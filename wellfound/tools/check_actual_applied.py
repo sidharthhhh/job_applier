@@ -7,6 +7,10 @@ from playwright.sync_api import sync_playwright
 
 from wellfound.session.session_manager import SESSION_FILE   # default profile's cookies
 
+from applog import get_logger
+
+log = get_logger(__name__)
+
 with sync_playwright() as p:
     browser = p.chromium.launch(headless=True)
     context = browser.new_context(
@@ -32,6 +36,6 @@ with sync_playwright() as p:
         }
         return { source: 'dom', text: document.body.innerText.substring(0, 1500) };
     }""")
-    print("Page source:", data.get("source"))
-    print("Preview:\n", data.get("text", "")[:1000])
+    log.info("%s %s", "Page source:", data.get("source"))
+    log.info("%s %s", "Preview:\n", data.get("text", "")[:1000])
     browser.close()

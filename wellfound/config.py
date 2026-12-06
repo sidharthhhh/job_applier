@@ -10,6 +10,10 @@ import re
 
 from config import Config as BaseConfig
 
+from applog import get_logger
+
+log = get_logger(__name__)
+
 
 def _yes(value: str | None, default: bool) -> bool:
     """A yes/no answer to a profile question; left empty → the default."""
@@ -120,9 +124,9 @@ class WellfoundConfig:
         BaseConfig.load(profile)
         cls.refresh()
         if cls.PROFILE_NAME != "default":
-            print(f"[Config] 👤 Loaded candidate profile: '{cls.PROFILE_NAME}' ({cls.YOUR_NAME} | {cls.YOUR_ROLE})")
-            print(f"[Config] 🎯 Wellfound roles ({len(cls.ROLE_SLUGS)}): {', '.join(cls.ROLE_SLUGS[:4])}...")
-            print(f"[Config] 🗄️ Database: {cls.MONGO_DB} | Resume: {cls.RESUME_PATH}")
+            log.info(f"[Config] 👤 Loaded candidate profile: '{cls.PROFILE_NAME}' ({cls.YOUR_NAME} | {cls.YOUR_ROLE})")
+            log.info(f"[Config] 🎯 Wellfound roles ({len(cls.ROLE_SLUGS)}): {', '.join(cls.ROLE_SLUGS[:4])}...")
+            log.info(f"[Config] 🗄️ Database: {cls.MONGO_DB} | Resume: {cls.RESUME_PATH}")
 
     @classmethod
     def refresh(cls) -> None:
@@ -209,29 +213,29 @@ class WellfoundConfig:
             mode = "🟡 BACKLOG MODE (Skip Scrape ➜ Apply to DB Jobs + Email)"
 
         max_app = limit if limit is not None else cls.MAX_APPLIES_PER_DAY
-        print("=" * 55)
-        print("📋 WELLFOUND CONFIGURATION")
-        print("=" * 55)
-        print(f"  Pipeline Mode    : {mode}")
+        log.info("=" * 55)
+        log.info("📋 WELLFOUND CONFIGURATION")
+        log.info("=" * 55)
+        log.info(f"  Pipeline Mode    : {mode}")
         if dry_run:
-            print("  Dry Run Mode     : 🧪 YES (Simulate applications without submitting)")
-        print(f"  Profile          : {cls.PROFILE_NAME}")
-        print(f"  Candidate        : {cls.YOUR_NAME} ({cls.YOUR_ROLE})")
-        print(f"  Role Pages       : {cls.ROLE_SLUGS[:3]}... ({len(cls.ROLE_SLUGS)} total)")
+            log.info("  Dry Run Mode     : 🧪 YES (Simulate applications without submitting)")
+        log.info(f"  Profile          : {cls.PROFILE_NAME}")
+        log.info(f"  Candidate        : {cls.YOUR_NAME} ({cls.YOUR_ROLE})")
+        log.info(f"  Role Pages       : {cls.ROLE_SLUGS[:3]}... ({len(cls.ROLE_SLUGS)} total)")
         from wellfound.role_filter import searched_roles
         roles = sorted(searched_roles(cls.search_terms()))
-        print(f"  Roles You Search : {', '.join(roles) if roles else '(any — your search names no role)'}")
-        print(f"  Your Answers     : {cls.answers_line()}")
-        print(f"  Location         : {cls.LOCATION_SLUG}")
-        print(f"  Auto Apply       : {'✅ Yes' if cls.AUTO_APPLY else '❌ No'}")
-        print(f"  Max Applies/Run  : {max_app}")
-        print(f"  Apply Cooldown   : {cls.APPLY_COOLDOWN_DAYS} days")
-        print(f"  Target Max Exp   : <= {cls.MAX_TARGET_EXPERIENCE} years")
-        print(f"  AI chain         : {BaseConfig.ai_chain_label()}")
-        print(f"  Database         : {cls.MONGO_DB}")
-        print(f"  MongoDB URI      : {cls.MONGO_URI}")
-        print(f"  Resume           : {cls.RESUME_PATH}")
-        print("=" * 55)
+        log.info(f"  Roles You Search : {', '.join(roles) if roles else '(any — your search names no role)'}")
+        log.info(f"  Your Answers     : {cls.answers_line()}")
+        log.info(f"  Location         : {cls.LOCATION_SLUG}")
+        log.info(f"  Auto Apply       : {'✅ Yes' if cls.AUTO_APPLY else '❌ No'}")
+        log.info(f"  Max Applies/Run  : {max_app}")
+        log.info(f"  Apply Cooldown   : {cls.APPLY_COOLDOWN_DAYS} days")
+        log.info(f"  Target Max Exp   : <= {cls.MAX_TARGET_EXPERIENCE} years")
+        log.info(f"  AI chain         : {BaseConfig.ai_chain_label()}")
+        log.info(f"  Database         : {cls.MONGO_DB}")
+        log.info(f"  MongoDB URI      : {cls.MONGO_URI}")
+        log.info(f"  Resume           : {cls.RESUME_PATH}")
+        log.info("=" * 55)
 
     @classmethod
     def validate(cls, scrape_mode: bool | None = None, check_smtp: bool = True, check_auth: bool = True) -> bool:
@@ -248,9 +252,9 @@ class WellfoundConfig:
             if not cls.SMTP_PASSWORD:
                 errors.append("SMTP_PASSWORD is required (or pass --no-email)")
         if errors:
-            print("\n[Config] ❌ Missing required settings:")
+            log.warning("\n[Config] ❌ Missing required settings:")
             for e in errors:
-                print(f"   • {e}")
+                log.info(f"   • {e}")
             return False
         return True
 

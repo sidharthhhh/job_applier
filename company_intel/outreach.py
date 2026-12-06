@@ -31,6 +31,10 @@ from pymongo import ASCENDING
 from ai.guardrails import AI_SELF_RE, EMAIL_RE, PLACEHOLDER_RE, URL_RE, contains_secret, has_phone
 from company_intel.safety import INJECTION_RE, neutralize
 
+from applog import get_logger
+
+log = get_logger(__name__)
+
 # ── Recipient selection ─────────────────────────────────────
 HIRING_INBOXES = ("careers", "career", "jobs", "job", "hiring", "talent", "recruiting", "recruitment", "people", "hr", "work")
 FOUNDER_INBOXES = ("founders", "founder", "ceo", "cto", "cofounders")
@@ -556,12 +560,12 @@ def draft_all(pairs, store: OutreachStore, cfg, c, redraft: bool = False, draft_
             try:
                 profile, rcpt, draft, problems, reused = fut.result()
             except Exception as err:   # one failure never stops the batch
-                print(f"[Outreach] ❌ draft error: {err}")
+                log.warning(f"[Outreach] ❌ draft error: {err}")
                 continue
             dom = profile["domain"]
             if not draft:
                 store.save(dom, status="skipped", email=rcpt["email"], kind=rcpt["kind"], problems=problems)
-                print(f"[Outreach] ⏭️  {profile.get('name') or dom}: no safe draft ({'; '.join(problems)[:120]})")
+                log.info(f"[Outreach] ⏭️  {profile.get('name') or dom}: no safe draft ({'; '.join(problems)[:120]})")
                 continue
             if not reused:
                 store.save(dom, status="drafted", email=rcpt["email"], kind=rcpt["kind"], recipient_reason=rcpt["reason"],
@@ -581,19 +585,19 @@ def send_all(ready: list[dict], store: OutreachStore, mailer, cfg, db, daily_cap
     owner = owner or f"run-{random.getrandbits(32):08x}"
     for i, item in enumerate(ready):
         if sends_today(db) >= daily_cap:
-            print(f"[Outreach] 🛑 Daily email cap reached ({daily_cap} across all platforms) — stopping")
+            log.info(f"[Outreach] 🛑 Daily email cap reached ({daily_cap} across all platforms) — stopping")
             break
         p, rcpt, draft = item["profile"], item["recipient"], item["draft"]
         if not store.claim(p["domain"], owner):
             stats["duplicate"] += 1
-            print(f"[Outreach] ⏭️  {p.get('name') or p['domain']}: another run already has this company — skipped")
+            log.info(f"[Outreach] ⏭️  {p.get('name') or p['domain']}: another run already has this company — skipped")
             continue
         res = mailer.send_email(rcpt["email"], draft["subject"], draft["body"])
         status = res.get("status")
         if status == "sent":
             stats["sent"] += 1
             store.save(p["domain"], status="sent", sent_at=datetime.now(timezone.utc))
-            print(f"[Outreach] ✉️  Sent to {rcpt['email']} ({rcpt['kind']}: {rcpt['reason']}) — {draft['subject']}")
+            log.info(f"[Outreach] ✉️  Sent to {rcpt['email']} ({rcpt['kind']}: {rcpt['reason']}) — {draft['subject']}")
         elif status == "skipped_duplicate":
             stats["duplicate"] += 1
             store.save(p["domain"], status="skipped", problems=["already emailed (duplicate guard)"])
@@ -603,12 +607,12 @@ def send_all(ready: list[dict], store: OutreachStore, mailer, cfg, db, daily_cap
             # permanent (e.g. 550 no such user) → never retried; transient → retried next run
             store.save(p["domain"], status="bounced" if res.get("permanent_failure") else "failed",
                        error=str(res.get("error"))[:300])
-            print(f"[Outreach] ❌ {rcpt['email']}: {res.get('error')}")
+            log.warning(f"[Outreach] ❌ {rcpt['email']}: {res.get('error')}")
             if "auth" in str(res.get("error", "")).lower() or "daily limit" in str(res.get("error", "")).lower():
                 break
         if i < len(ready) - 1:
             wait = human_delay(cfg)
-            print(f"[Outreach] ⏳ waiting {wait:.0f}s before the next email…")
+            log.info(f"[Outreach] ⏳ waiting {wait:.0f}s before the next email…")
             sleep(wait)
     return stats
 
@@ -830,33 +834,33 @@ def run_import(base_config, store: OutreachStore, profiles: list[dict], export_d
     name = getattr(base_config, "PROFILE_NAME", "default")
     manifest = latest_manifest(export_dir, name)
     if not manifest:
-        print(f"[Outreach] ❌ No prompt pack found for profile '{name}'. Run with --assisted-batch export first.")
+        log.warning(f"[Outreach] ❌ No prompt pack found for profile '{name}'. Run with --assisted-batch export first.")
         return {"imported": 0}
     if answers:
         raw = Path(answers).read_text(encoding="utf-8")
-        print(f"[Outreach] 📥 Reading the chat answer from {answers}")
+        log.info(f"[Outreach] 📥 Reading the chat answer from {answers}")
     else:
         from ai import clipboard
         raw = clipboard.read() or ""
-        print("[Outreach] 📥 Reading the chat answer from your clipboard")
+        log.info("[Outreach] 📥 Reading the chat answer from your clipboard")
     try:
         res = import_pack(raw, manifest, store, base_config, {p["domain"]: p for p in profiles if p.get("domain")})
     except ValueError as err:
-        print(f"[Outreach] ❌ {err}")
+        log.warning(f"[Outreach] ❌ {err}")
         return {"imported": 0}
     if not (res["saved"] or res["rejected"] or res["already_done"]):
-        print("[Outreach] ❌ No emails found in the answer — copy the chat's whole JSON reply (or pass --answers FILE).")
+        log.warning("[Outreach] ❌ No emails found in the answer — copy the chat's whole JSON reply (or pass --answers FILE).")
         return {"imported": 0}
-    print(f"[Outreach] ✅ {len(res['saved'])} drafts saved from {manifest.name}")
+    log.info(f"[Outreach] ✅ {len(res['saved'])} drafts saved from {manifest.name}")
     for domain, problems in res["rejected"]:
-        print(f"[Outreach] 🛡️  {domain}: rejected — {'; '.join(problems)}")
+        log.info(f"[Outreach] 🛡️  {domain}: rejected — {'; '.join(problems)}")
     for domain in res["already_done"]:
-        print(f"[Outreach] ⏭️  {domain}: already emailed — ignored")
+        log.info(f"[Outreach] ⏭️  {domain}: already emailed — ignored")
     if res["ignored"]:
-        print(f"[Outreach] ⚠️  Ignored ids not in this pack: {', '.join(res['ignored'])}")
+        log.warning(f"[Outreach] ⚠️  Ignored ids not in this pack: {', '.join(res['ignored'])}")
     if res["missing"]:
-        print(f"[Outreach] ℹ️  Not answered yet: {len(res['missing'])} (another part? import it the same way)")
-    print("[Outreach] Next:  --outreach --review  to approve / edit / reject  ·  --outreach --send  to send the approved ones")
+        log.info(f"[Outreach] ℹ️  Not answered yet: {len(res['missing'])} (another part? import it the same way)")
+    log.info("[Outreach] Next:  --outreach --review  to approve / edit / reject  ·  --outreach --send  to send the approved ones")
     return {"imported": len(res["saved"]), "rejected": len(res["rejected"])}
 
 
@@ -923,18 +927,18 @@ def review_drafts(store: OutreachStore, companies: dict[str, dict], c, export_di
     docs = list(store.col.find({"status": "drafted", "candidate_profile": me}, {"_id": 0}).sort("drafted_at", 1))
     stats = {"approved": 0, "rejected": 0, "edited": 0, "skipped": 0, "waiting": len(docs)}
     if not docs:
-        print(f"[Review] Nothing to review for profile '{me}'. Draft some first:  --outreach")
+        log.info(f"[Review] Nothing to review for profile '{me}'. Draft some first:  --outreach")
         return stats
-    print(f"[Review] {len(docs)} draft(s) waiting for your review (profile: {me}). Nothing is sent from here.")
+    log.info(f"[Review] {len(docs)} draft(s) waiting for your review (profile: {me}). Nothing is sent from here.")
     for i, doc in enumerate(docs, 1):
         domain = doc["domain"]
         company = companies.get(domain) or {"domain": domain, "name": doc.get("company")}
         while True:
             problems = _check_saved(doc, company, spam_check)
-            print(f"\n════ [{i}/{len(docs)}] {doc.get('company') or domain}  →  {doc.get('email')}"
+            log.info(f"\n════ [{i}/{len(docs)}] {doc.get('company') or domain}  →  {doc.get('email')}"
                   f"  ({doc.get('kind')}: {doc.get('recipient_reason')})")
-            print(f"Subject: {doc.get('subject')}\n\n{doc.get('body')}\n")
-            print(f"({len((doc.get('body') or '').split())} words)"
+            log.info(f"Subject: {doc.get('subject')}\n\n{doc.get('body')}\n")
+            log.info(f"({len((doc.get('body') or '').split())} words)"
                   + (f"  ⚠️  needs fixing: {'; '.join(problems)}" if problems else "  🛡️ checks OK"))
             try:
                 choice = input_fn("[a]pprove · [e]dit · [r]eject · [s]kip · [q]uit > ").strip().lower()
@@ -942,18 +946,18 @@ def review_drafts(store: OutreachStore, companies: dict[str, dict], c, export_di
                 choice = "q"
             if choice == "a":
                 if problems:
-                    print("[Review] Can't approve until the problems above are fixed — choose [e]dit.")
+                    log.info("[Review] Can't approve until the problems above are fixed — choose [e]dit.")
                     continue
                 store.save(domain, status="approved", approved_at=datetime.now(timezone.utc), approved_by=me,
                            approved_hash=draft_hash(doc["subject"], doc["body"]))
                 stats["approved"] += 1
                 stats["waiting"] -= 1
-                print("[Review] ✅ Approved — it will be sent by:  --outreach --send")
+                log.info("[Review] ✅ Approved — it will be sent by:  --outreach --send")
                 break
             if choice == "e":
                 edited = edit_fn(doc.get("subject") or "", doc.get("body") or "")
                 if not edited:
-                    print("[Review] Edit cancelled (keep 'Subject: …' as the first line).")
+                    log.info("[Review] Edit cancelled (keep 'Subject: …' as the first line).")
                     continue
                 subj, body = edited
                 body = finalize_body(body.replace(OPT_OUT, "").strip())
@@ -965,15 +969,15 @@ def review_drafts(store: OutreachStore, companies: dict[str, dict], c, export_di
                 store.save(domain, status="rejected", rejected_at=datetime.now(timezone.utc))
                 stats["rejected"] += 1
                 stats["waiting"] -= 1
-                print("[Review] 🗑️  Rejected — this company won't be drafted again (unless --redraft).")
+                log.info("[Review] 🗑️  Rejected — this company won't be drafted again (unless --redraft).")
                 break
             if choice == "s":
                 stats["skipped"] += 1
                 break
             if choice == "q":
-                print(f"[Review] Stopped. {stats['approved']} approved so far; the rest stay waiting for review.")
+                log.info(f"[Review] Stopped. {stats['approved']} approved so far; the rest stay waiting for review.")
                 return stats
-            print("[Review] Please type a, e, r, s or q.")
+            log.info("[Review] Please type a, e, r, s or q.")
     return stats
 
 
@@ -1024,32 +1028,32 @@ def run_send(cfg, base_config, mongo_db, store: OutreachStore, companies: dict[s
     finally:
         registry.close()
     if skipped:
-        print("[Outreach] ⏭️  Not sent: " + ", ".join(f"{k} ×{v}" for k, v in skipped.items()))
+        log.info("[Outreach] ⏭️  Not sent: " + ", ".join(f"{k} ×{v}" for k, v in skipped.items()))
     if not ready:
-        print("[Outreach] Nothing approved to send. Review drafts first:  --outreach --review")
+        log.info("[Outreach] Nothing approved to send. Review drafts first:  --outreach --review")
         return {"approved": 0, "sent": 0, "skipped": skipped}
     daily_cap = base_config.MAX_EMAILS_PER_DAY
     room = max(0, daily_cap - sends_today(mongo_db))
     ready = ready[: min(room, limit or len(ready))]
     if dry_run or not ready:
         for it in ready:
-            print(f"[Outreach] 🧪 would send → {it['recipient']['email']}: {it['draft']['subject']}")
+            log.info(f"[Outreach] 🧪 would send → {it['recipient']['email']}: {it['draft']['subject']}")
         if not ready:
-            print(f"[Outreach] 🛑 Daily email cap reached ({daily_cap} across all platforms).")
+            log.info(f"[Outreach] 🛑 Daily email cap reached ({daily_cap} across all platforms).")
         return {"approved": len(ready), "sent": 0, "skipped": skipped}
 
     from mailer.smtp_handler import SMTPHandler
 
     mailer = SMTPHandler(source="company_intel")
     if mailer.registry is None or not mailer.test_connection():
-        print("[Outreach] ❌ Mailer not ready (duplicate guard or SMTP login failed) — nothing sent.")
+        log.warning("[Outreach] ❌ Mailer not ready (duplicate guard or SMTP login failed) — nothing sent.")
         return {"approved": len(ready), "sent": 0}
-    print(f"[Outreach] 📤 Sending {len(ready)} approved email(s) with random "
+    log.info(f"[Outreach] 📤 Sending {len(ready)} approved email(s) with random "
           f"{cfg.OUTREACH_DELAY_MIN:.0f}–{cfg.OUTREACH_DELAY_MAX:.0f}s gaps…")
     try:
         stats = send_all(ready, store, mailer, cfg, mongo_db, daily_cap)
     except KeyboardInterrupt:
-        print("\n[Outreach] ⚠️  Interrupted — everything sent so far is recorded; the rest stay approved.")
+        log.warning("\n[Outreach] ⚠️  Interrupted — everything sent so far is recorded; the rest stay approved.")
         stats = {}
     return {"approved": len(ready), **stats, "skipped": skipped}
 
@@ -1084,7 +1088,7 @@ def run_outreach(cfg, base_config, mongo_db, profiles: list[dict], *, dry_run: b
     pairs, skipped = plan(profiles, store, registry, cfg, run_limit, verify=verify_email, redraft=redraft,
                           profile_name=getattr(base_config, "PROFILE_NAME", "default"))
     registry.close()
-    print(f"[Outreach] 🎯 {len(pairs)} companies to email (one each)"
+    log.info(f"[Outreach] 🎯 {len(pairs)} companies to email (one each)"
           + (f" | skipped: {', '.join(f'{k} ×{v}' for k, v in skipped.items())}" if skipped else ""))
     if not pairs:
         return {"planned": 0, "skipped": skipped}
@@ -1092,29 +1096,29 @@ def run_outreach(cfg, base_config, mongo_db, profiles: list[dict], *, dry_run: b
     if batch == "export":
         pack = export_pack(pairs, base_config, export_dir)
         site = getattr(base_config, "ASSISTED_SITE", "chatgpt")
-        print(f"[Outreach] 📦 Prompt pack for {pack['count']} companies ({len(pack['parts'])} part(s)) — nothing sent:")
+        log.info(f"[Outreach] 📦 Prompt pack for {pack['count']} companies ({len(pack['parts'])} part(s)) — nothing sent:")
         for part in pack["parts"]:
-            print(f"           {part}")
-        print(f"[Outreach] {'✅ Part 1 copied to your clipboard' if pack['copied'] else '📄 Open part 1 and copy it'}"
+            log.info(f"           {part}")
+        log.info(f"[Outreach] {'✅ Part 1 copied to your clipboard' if pack['copied'] else '📄 Open part 1 and copy it'}"
               f" — paste it into a NEW {site} chat and send it.")
-        print("[Outreach] Then copy the AI's whole JSON answer and run:")
-        print(f"           python main.py --company-intel --profile {base_config.PROFILE_NAME} --outreach --assisted-batch import"
+        log.info("[Outreach] Then copy the AI's whole JSON answer and run:")
+        log.info(f"           python main.py --company-intel --profile {base_config.PROFILE_NAME} --outreach --assisted-batch import"
               "   (reads the clipboard; or add --answers FILE)")
         if len(pack["parts"]) > 1:
-            print("[Outreach] Do the same for each further part (import after each one).")
+            log.info("[Outreach] Do the same for each further part (import after each one).")
         return {"planned": len(pairs), "exported": pack["count"], "parts": pack["parts"]}
 
     founders = sum(1 for _, r in pairs if r["kind"] == "founder")
-    print(f"[Outreach] ✍️  Drafting with AI ({founders} to founders, {len(pairs) - founders} to company inboxes)…")
+    log.info(f"[Outreach] ✍️  Drafting with AI ({founders} to founders, {len(pairs) - founders} to company inboxes)…")
     ready = draft_all(pairs, store, cfg, base_config, redraft=redraft)
-    print(f"[Outreach] ✅ {len(ready)} drafts passed the safety & quality checks")
+    log.info(f"[Outreach] ✅ {len(ready)} drafts passed the safety & quality checks")
 
     for it in ready[:5]:
         p, r, d = it["profile"], it["recipient"], it["draft"]
-        print(f"\n── {p.get('name')} → {r['email']} ({r['kind']}: {r['reason']})\nSubject: {d['subject']}\n{d['body']}")
+        log.info(f"\n── {p.get('name')} → {r['email']} ({r['kind']}: {r['reason']})\nSubject: {d['subject']}\n{d['body']}")
     path = export_drafts(ready, export_dir) if ready else None
-    print(f"\n[Outreach] 📝 {len(ready)} draft(s) saved — NOTHING was sent." + (f" CSV: {path}" if path else ""))
+    log.info(f"\n[Outreach] 📝 {len(ready)} draft(s) saved — NOTHING was sent." + (f" CSV: {path}" if path else ""))
     profile_flag = f" --profile {base_config.PROFILE_NAME}" if getattr(base_config, "PROFILE_NAME", "default") != "default" else ""
-    print(f"[Outreach] Next: review them →  python main.py --company-intel{profile_flag} --outreach --review")
-    print(f"[Outreach] Then send the approved ones →  python main.py --company-intel{profile_flag} --outreach --send")
+    log.info(f"[Outreach] Next: review them →  python main.py --company-intel{profile_flag} --outreach --review")
+    log.info(f"[Outreach] Then send the approved ones →  python main.py --company-intel{profile_flag} --outreach --send")
     return {"planned": len(pairs), "drafted": len(ready), "sent": 0, "skipped": skipped}

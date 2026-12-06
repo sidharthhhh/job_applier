@@ -16,19 +16,23 @@ from playwright.sync_api import sync_playwright
 from naukri.session.session_manager import save_cookies, session_file, USER_AGENT
 from naukri.config import NaukriConfig
 
+from applog import get_logger
+
+log = get_logger(__name__)
+
 if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 
 
 def login_interactively():
-    print("=" * 60)
-    print("🔑 NAUKRI.COM MANUAL LOGIN & SESSION SAVER")
-    print("=" * 60)
-    print("1. A visible Chrome browser will open at the Naukri login page.")
-    print("2. Enter your Email / Mobile and Password / OTP to log in.")
-    print("3. Once you reach your homepage or profile dashboard, your")
-    print("   session cookies will be saved automatically.")
-    print("=" * 60)
+    log.info("=" * 60)
+    log.info("🔑 NAUKRI.COM MANUAL LOGIN & SESSION SAVER")
+    log.info("=" * 60)
+    log.info("1. A visible Chrome browser will open at the Naukri login page.")
+    log.info("2. Enter your Email / Mobile and Password / OTP to log in.")
+    log.info("3. Once you reach your homepage or profile dashboard, your")
+    log.info("   session cookies will be saved automatically.")
+    log.info("=" * 60)
 
     with sync_playwright() as p:
         browser = p.chromium.launch(
@@ -53,7 +57,7 @@ def login_interactively():
 
         page = context.new_page()
 
-        print("\n[Naukri] Opening Naukri login page...")
+        log.info("\n[Naukri] Opening Naukri login page...")
         page.goto("https://www.naukri.com/nlogin/login", wait_until="load", timeout=45000)
 
         # Pre-fill email/password if available in .env
@@ -62,16 +66,16 @@ def login_interactively():
                 email_input = page.query_selector("input#usernameField, input[placeholder*='Email']")
                 if email_input:
                     email_input.fill(NaukriConfig.EMAIL)
-                    print(f"[Naukri] Pre-filled email from .env: {NaukriConfig.EMAIL}")
+                    log.info(f"[Naukri] Pre-filled email from .env: {NaukriConfig.EMAIL}")
             if NaukriConfig.PASSWORD:
                 pwd_input = page.query_selector("input#passwordField, input[type='password']")
                 if pwd_input:
                     pwd_input.fill(NaukriConfig.PASSWORD)
-                    print("[Naukri] Pre-filled password from .env")
+                    log.info("[Naukri] Pre-filled password from .env")
         except Exception:
             pass
 
-        print("\n👉 Please complete login in the browser window now (enter OTP if prompted)...")
+        log.info("\n👉 Please complete login in the browser window now (enter OTP if prompted)...")
 
         # Actively poll for successful login
         logged_in = False
@@ -103,7 +107,7 @@ def login_interactively():
                 if "closed" in str(e).lower():
                     logged_in = _has_auth_cookie()
                     if not logged_in:
-                        print("\n⚠️  Browser window was closed before login completed.")
+                        log.warning("\n⚠️  Browser window was closed before login completed.")
                     break
 
             if _has_auth_cookie() and "login" not in (page.url or "").lower():
@@ -115,13 +119,13 @@ def login_interactively():
         if logged_in:
             time.sleep(3)  # Let post-login cookies settle
             save_cookies(context, session_file())
-            print("\n" + "=" * 60)
-            print("🎉 SUCCESS: Naukri login detected and session cookies saved!")
-            print(f"📁 Cookie file: {session_file()}")
-            print("You can now run: python main.py --naukri" + (f" --profile {NaukriConfig.PROFILE_NAME}" if NaukriConfig.PROFILE_NAME != "default" else ""))
-            print("=" * 60)
+            log.info("\n" + "=" * 60)
+            log.info("🎉 SUCCESS: Naukri login detected and session cookies saved!")
+            log.info(f"📁 Cookie file: {session_file()}")
+            log.info("You can now run: python main.py --naukri" + (f" --profile {NaukriConfig.PROFILE_NAME}" if NaukriConfig.PROFILE_NAME != "default" else ""))
+            log.info("=" * 60)
         else:
-            print("\n❌ Login timed out (5 minutes). Please try running again.")
+            log.warning("\n❌ Login timed out (5 minutes). Please try running again.")
 
         try:
             browser.close()

@@ -13,6 +13,10 @@ import requests
 from config import Config
 from ai.guardrails import UNTRUSTED_NOTE, fence, neutralize, output_problems
 
+from applog import get_logger
+
+log = get_logger(__name__)
+
 
 # ─────────────────────────────────────────────────────────────────────────────
 # SPAM TRIGGER WORDS — LLM is instructed to NEVER use these
@@ -278,7 +282,7 @@ def _post_with_rate_limit(
 
             if response.status_code in (400, 401, 403, 404):
                 err_msg = response.text[:300].replace("\n", " ")
-                print(f"[{state.name}] HTTP {response.status_code} ({model_label}): {err_msg}")
+                log.info(f"[{state.name}] HTTP {response.status_code} ({model_label}): {err_msg}")
                 if response.status_code in (401, 403):
                     state.circuit_open = True
                 return None
@@ -288,7 +292,7 @@ def _post_with_rate_limit(
                 err_msg = response.text[:250].replace("\n", " ")
                 if _is_daily_quota_error(err_msg):
                     state.circuit_open = True
-                    print(
+                    log.info(
                         f"[{state.name}] ⚠️  Daily quota exhausted ({err_msg}) — "
                         f"disabling {state.name} for this run."
                     )
@@ -301,14 +305,14 @@ def _post_with_rate_limit(
                     wait_s = (2 ** attempt) * 2.5 + random.uniform(0.5, 2.0)
 
                 state.pacing_sec = min(10.0, state.pacing_sec + 1.5)
-                print(f"[{state.name}] HTTP 429 throttled on attempt {attempt}/{retries} ({err_msg}) — waiting {wait_s:.1f}s")
+                log.info(f"[{state.name}] HTTP 429 throttled on attempt {attempt}/{retries} ({err_msg}) — waiting {wait_s:.1f}s")
                 if attempt < retries:
                     time.sleep(wait_s)
                     continue
                 break
 
             if response.status_code in (500, 502, 503, 504):
-                print(f"[{state.name}] Transient HTTP {response.status_code} on attempt {attempt}/{retries}")
+                log.info(f"[{state.name}] Transient HTTP {response.status_code} on attempt {attempt}/{retries}")
                 if attempt < retries:
                     time.sleep(attempt * 2.0)
                     continue
@@ -319,20 +323,20 @@ def _post_with_rate_limit(
             if resp_text:
                 state.consecutive_429 = 0
                 return resp_text
-            print(f"[{state.name}] Empty response on attempt {attempt}/{retries}")
+            log.info(f"[{state.name}] Empty response on attempt {attempt}/{retries}")
         except requests.exceptions.Timeout:
-            print(f"[{state.name}] Timeout on attempt {attempt}/{retries}")
+            log.info(f"[{state.name}] Timeout on attempt {attempt}/{retries}")
         except requests.exceptions.ConnectionError:
-            print(f"[{state.name}] Connection error reaching {url.split('/v1')[0].split('/model')[0]}")
+            log.info(f"[{state.name}] Connection error reaching {url.split('/v1')[0].split('/model')[0]}")
             return None
         except Exception as e:
-            print(f"[{state.name}] Generation failed (attempt {attempt}/{retries}): {e}")
+            log.info(f"[{state.name}] Generation failed (attempt {attempt}/{retries}): {e}")
 
     if saw_429:
         state.consecutive_429 += 1
         if state.consecutive_429 >= 3:
             state.circuit_open = True
-            print(
+            log.info(
                 f"[{state.name}] ⚠️  Repeated HTTP 429 throttling across 3 requests — "
                 f"switching away from {state.name} for this run."
             )
@@ -364,7 +368,7 @@ def _call_bedrock(prompt: str, max_tokens: int = 550, temperature: float = 0.7, 
     token = Config.AWS_BEARER_TOKEN_BEDROCK
     if not token:
         if not _BEDROCK_STATE.circuit_open:
-            print("[Bedrock] AWS_BEARER_TOKEN_BEDROCK is not configured")
+            log.info("[Bedrock] AWS_BEARER_TOKEN_BEDROCK is not configured")
             _BEDROCK_STATE.circuit_open = True
         return None
 
@@ -394,7 +398,7 @@ def _call_gemini(prompt: str, max_tokens: int = 600, temperature: float = 0.7, r
     api_key = Config.GEMINI_API_KEY
     if not api_key:
         if not _GEMINI_STATE.circuit_open:
-            print("[Gemini] GEMINI_API_KEY is not configured")
+            log.info("[Gemini] GEMINI_API_KEY is not configured")
             _GEMINI_STATE.circuit_open = True
         return None
 
@@ -439,7 +443,7 @@ def _call_grok(prompt: str, max_tokens: int = 600, temperature: float = 0.7, ret
     api_key = Config.GROK_API_KEY
     if not api_key:
         if not _GROK_STATE.circuit_open:
-            print("[Grok/Groq] GROK_API_KEY is not configured")
+            log.info("[Grok/Groq] GROK_API_KEY is not configured")
             _GROK_STATE.circuit_open = True
         return None
 
@@ -476,7 +480,7 @@ def _call_openai(prompt: str, max_tokens: int = 600, temperature: float = 0.7, r
     api_key = Config.OPENAI_API_KEY
     if not api_key:
         if not _OPENAI_STATE.circuit_open:
-            print("[OpenAI] OPENAI_API_KEY is not configured")
+            log.info("[OpenAI] OPENAI_API_KEY is not configured")
             _OPENAI_STATE.circuit_open = True
         return None
 
@@ -504,7 +508,7 @@ def _call_claude(prompt: str, max_tokens: int = 600, temperature: float = 0.7) -
     try:
         from ai import claude_provider
     except ImportError:
-        print("[Claude] The 'anthropic' package is not installed — run: pip install -r requirements.txt")
+        log.info("[Claude] The 'anthropic' package is not installed — run: pip install -r requirements.txt")
         return None
     return claude_provider.generate(prompt, Config, max_tokens=max_tokens)
 
@@ -531,14 +535,14 @@ def _call_ollama(prompt: str, max_tokens: int = 600, temperature: float = 0.7, r
             resp_text = (data.get("response") or "").strip()
             if resp_text:
                 return resp_text
-            print(f"[Ollama] Empty response on attempt {attempt}/{retries}")
+            log.info(f"[Ollama] Empty response on attempt {attempt}/{retries}")
         except requests.exceptions.Timeout:
-            print(f"[Ollama] Timeout on attempt {attempt}/{retries} (model may be slow)")
+            log.info(f"[Ollama] Timeout on attempt {attempt}/{retries} (model may be slow)")
         except requests.exceptions.ConnectionError:
-            print(f"[Ollama] Connection error at {Config.OLLAMA_BASE_URL}")
+            log.info(f"[Ollama] Connection error at {Config.OLLAMA_BASE_URL}")
             return None
         except Exception as e:
-            print(f"[Ollama] Generation failed (attempt {attempt}/{retries}): {e}")
+            log.info(f"[Ollama] Generation failed (attempt {attempt}/{retries}): {e}")
     return None
 
 
@@ -570,7 +574,7 @@ def _print_no_key_hint() -> None:
     if _NO_KEY_HINT_SHOWN:
         return
     _NO_KEY_HINT_SHOWN = True
-    print("[AI] 💡 No API key? Free options (see README → 'No API key? Start here'):\n"
+    log.info("[AI] 💡 No API key? Free options (see README → 'No API key? Start here'):\n"
           "       1. Gemini free key (2 min, no card): https://aistudio.google.com/apikey → GEMINI_API_KEY=… and AI_PROVIDER=gemini\n"
           "       2. Groq free key: https://console.groq.com/keys → GROK_API_KEY=gsk_…\n"
           "       3. Ollama (offline, no key): https://ollama.com → ollama pull gemma3:12b\n"
@@ -589,13 +593,13 @@ def _generate_text(prompt: str, max_tokens: int, temperature: float,
     """
     providers = [p for p in Config.ai_provider_chain() if p != "assisted" or purpose in Config.ASSISTED_FOR]
     if not providers:
-        print("[AI] ⚠️  No AI provider is enabled and configured — using templates")
+        log.warning("[AI] ⚠️  No AI provider is enabled and configured — using templates")
         _print_no_key_hint()
         return None, "templates"
 
     for idx, provider in enumerate(providers):
         if idx > 0:
-            print(f"[AI] ↪ Trying fallback provider ({provider.upper()}: {_provider_model_name(provider)})")
+            log.info(f"[AI] ↪ Trying fallback provider ({provider.upper()}: {_provider_model_name(provider)})")
         if provider == "assisted":
             result = _call_assisted(prompt, purpose=purpose, label=label)
         else:
@@ -695,7 +699,7 @@ def _body_is_safe(body: str, provider: str = "ai") -> bool:
     """Guardrails on an AI email body: no secrets, placeholders, AI self-talk, injected text, links/emails/phones."""
     problems = output_problems(body, min_words=25, max_words=400)
     if problems:
-        print(f"[{(provider or 'ai').upper()}] 🛡️  Guardrail rejected AI body ({'; '.join(problems)}) — using fallback template")
+        log.info(f"[{(provider or 'ai').upper()}] 🛡️  Guardrail rejected AI body ({'; '.join(problems)}) — using fallback template")
         return False
     return True
 
@@ -705,7 +709,7 @@ def _subject_is_safe(subject: str, provider: str = "ai") -> bool:
     if "\n" in subject or "\r" in subject:
         problems.append("multi-line subject")
     if problems:
-        print(f"[{(provider or 'ai').upper()}] 🛡️  Guardrail rejected AI subject ({'; '.join(problems)}) — using fallback subject")
+        log.info(f"[{(provider or 'ai').upper()}] 🛡️  Guardrail rejected AI subject ({'; '.join(problems)}) — using fallback subject")
         return False
     return True
 
@@ -733,7 +737,7 @@ def generate_email_body(post_text: str, company: str = "", source: str = "Linked
     provider_label = _provider_model_name(used_provider)
 
     if not body:
-        print(f"[{used_provider.upper()}] ⚠️  No response from model — using fallback template")
+        log.info(f"[{used_provider.upper()}] ⚠️  No response from model — using fallback template")
         return _fallback_email_body(post_text)
 
     body = clean_email_body(body)
@@ -742,14 +746,14 @@ def generate_email_body(post_text: str, company: str = "", source: str = "Linked
 
     spam = check_spam_score(body)
     if spam["score"] > 0:
-        print(f"[{used_provider.upper()}] Spam score: {spam['score']} | Issues: {spam}")
+        log.info(f"[{used_provider.upper()}] Spam score: {spam['score']} | Issues: {spam}")
         if spam["triggered_spam_words"] or spam["score"] >= 4:
-            print(f"[{used_provider.upper()}] ⚠️  Generated body flagged spam check — using fallback template")
+            log.info(f"[{used_provider.upper()}] ⚠️  Generated body flagged spam check — using fallback template")
             return _fallback_email_body(post_text)
     else:
-        print(f"[{used_provider.upper()}] Email is spam-clean (score: 0)")
+        log.info(f"[{used_provider.upper()}] Email is spam-clean (score: 0)")
 
-    print(f"[{used_provider.upper()}] Email generated ({len(body.split())} words) via {provider_label}")
+    log.info(f"[{used_provider.upper()}] Email generated ({len(body.split())} words) via {provider_label}")
     return body
 
 
@@ -777,17 +781,17 @@ def generate_subject_line(post_text: str, company: str = "") -> str:
     subject = clean_subject(subject)
 
     if not subject or len(subject) > 85 or len(subject) < 8:
-        print(f"[{used_provider.upper()}] Subject length {len(subject)} out of range — using fallback subject")
+        log.info(f"[{used_provider.upper()}] Subject length {len(subject)} out of range — using fallback subject")
         return _fallback_subject(company, post_text)
 
     spam = check_spam_score(subject)
     if spam["score"] > 0:
-        print(f"[{used_provider.upper()}] Subject spam score {spam['score']} — using fallback subject")
+        log.info(f"[{used_provider.upper()}] Subject spam score {spam['score']} — using fallback subject")
         return _fallback_subject(company, post_text)
     if not _subject_is_safe(subject, used_provider):
         return _fallback_subject(company, post_text)
 
-    print(f"[{used_provider.upper()}] Subject: '{subject}'")
+    log.info(f"[{used_provider.upper()}] Subject: '{subject}'")
     return subject
 
 
@@ -816,7 +820,7 @@ def generate_email_content(post_text: str, company: str = "", source: str = "Lin
     provider_label = _provider_model_name(used_provider)
 
     if not raw:
-        print("[AI] ⚠️  All AI providers unavailable — using profile fallback template")
+        log.warning("[AI] ⚠️  All AI providers unavailable — using profile fallback template")
         return _fallback_subject(company, post_text), _fallback_email_body(post_text)
 
     subject_raw = ""
@@ -852,10 +856,10 @@ def generate_email_content(post_text: str, company: str = "", source: str = "Lin
     else:
         spam = check_spam_score(body)
         if spam["triggered_spam_words"] or spam["score"] >= 4:
-            print(f"[{used_provider.upper()}] ⚠️  Generated body flagged spam check — using DevOps fallback template")
+            log.info(f"[{used_provider.upper()}] ⚠️  Generated body flagged spam check — using DevOps fallback template")
             body = _fallback_email_body(post_text)
 
-    print(f"[{used_provider.upper()}] Drafted ({len(body.split())} words) via {provider_label} | Subject: '{subject}'")
+    log.info(f"[{used_provider.upper()}] Drafted ({len(body.split())} words) via {provider_label} | Subject: '{subject}'")
     return subject, body
 
 

@@ -7,6 +7,10 @@ from profiles/<name>/profile.env (via --profile <name> or PROFILE env var).
 import os
 from dotenv import dotenv_values
 
+from applog import get_logger
+
+log = get_logger(__name__)
+
 CODE_DIR = os.path.dirname(os.path.abspath(__file__))
 # Your data folder (BASE_DIR) holds .env, profiles/, session/, exports/ and assets/: this project folder, or the
 # folder named by JOB_APPLIER_HOME. Set that in the shell (it says where .env is), e.g. to keep your data outside
@@ -587,10 +591,10 @@ class Config:
         """AI chain + every provider's switch / key state (keys are never printed)."""
         chain = cls.ai_provider_chain()
         how = "AI_PROVIDERS / --ai" if cls.AI_PROVIDERS else "AI_PROVIDER → AI_FALLBACK_PROVIDER → ENABLE_* → grok → ollama"
-        print(f"  AI chain         : {cls.ai_chain_label()}   [{how}]")
+        log.info(f"  AI chain         : {cls.ai_chain_label()}   [{how}]")
         unknown = cls.unknown_provider_names(cls.setting("AI_PROVIDERS"))
         if unknown:
-            print(f"  ⚠️  Ignored unknown AI provider name(s): {', '.join(unknown)} "
+            log.warning(f"  ⚠️  Ignored unknown AI provider name(s): {', '.join(unknown)} "
                   f"(known: {', '.join(cls.ALL_AI_PROVIDERS)}, chatgpt, anthropic)")
         key_names = {"bedrock": "AWS_BEARER_TOKEN_BEDROCK", "gemini": "GEMINI_API_KEY", "grok": "GROK_API_KEY",
                      "openai": "OPENAI_API_KEY", "claude": "ANTHROPIC_API_KEY", "ollama": "OLLAMA_BASE_URL",
@@ -606,7 +610,7 @@ class Config:
                 state = f"⚠️ {key_names[name]} not set"
             else:
                 state = f"standby (not primary/fallback — ENABLE_{name.upper()}=true adds it)"
-            print(f"    {name:<8} {state}")
+            log.info(f"    {name:<8} {state}")
 
     @classmethod
     def unknown_provider_names(cls, raw: str) -> list[str]:
@@ -848,43 +852,43 @@ class Config:
     @classmethod
     def display(cls, scrape_only: bool = False):
         """Print current config (masks passwords/keys)."""
-        print("=" * 50)
-        print("📋 CURRENT CONFIGURATION")
-        print("=" * 50)
+        log.info("=" * 50)
+        log.info("📋 CURRENT CONFIGURATION")
+        log.info("=" * 50)
         if scrape_only:
             mode_label = "🔍 SCRAPE-ONLY (LinkedIn ➜ Extract ➜ MongoDB)"
         elif cls.SCRAPE_MODE:
             mode_label = "🟢 FULL PIPELINE (Scrape + Email)"
         else:
             mode_label = "🟡 EMAIL-ONLY MODE (MongoDB Backlog)"
-        print(f"  Active Profile   : {cls.PROFILE_NAME}")
-        print(f"  Pipeline Mode    : {mode_label}")
+        log.info(f"  Active Profile   : {cls.PROFILE_NAME}")
+        log.info(f"  Pipeline Mode    : {mode_label}")
         if cls.KUBERNETES_MODE:
-            print("  Role Focus       : ☸️  KUBERNETES ONLY (--kubernetes)")
-        print(f"  Scrape Days      : {cls.LINKEDIN_SCRAPE_DAYS}")
-        print(f"  Search Queries   : {len(cls.LINKEDIN_HASHTAGS)} configured")
+            log.info("  Role Focus       : ☸️  KUBERNETES ONLY (--kubernetes)")
+        log.info(f"  Scrape Days      : {cls.LINKEDIN_SCRAPE_DAYS}")
+        log.info(f"  Search Queries   : {len(cls.LINKEDIN_HASHTAGS)} configured")
         cls.display_ai_providers()
-        print(f"  SMTP Email       : {cls.SMTP_EMAIL}")
-        print(f"  MongoDB DB       : {cls.MONGO_DB}")
-        print(f"  Session Dir      : {cls.get_session_dir()}")
-        print(f"  Candidate        : {cls.YOUR_NAME} ({cls.YOUR_ROLE})")
-        print(f"  Target Max Exp   : <= {cls.MAX_TARGET_EXPERIENCE} years")
-        print(f"  Role Keywords    : {', '.join(cls.TARGET_ROLE_KEYWORDS[:5])}...")
-        print(f"  Your Mobile      : {cls.YOUR_MOBILE}")
+        log.info(f"  SMTP Email       : {cls.SMTP_EMAIL}")
+        log.info(f"  MongoDB DB       : {cls.MONGO_DB}")
+        log.info(f"  Session Dir      : {cls.get_session_dir()}")
+        log.info(f"  Candidate        : {cls.YOUR_NAME} ({cls.YOUR_ROLE})")
+        log.info(f"  Target Max Exp   : <= {cls.MAX_TARGET_EXPERIENCE} years")
+        log.info(f"  Role Keywords    : {', '.join(cls.TARGET_ROLE_KEYWORDS[:5])}...")
+        log.info(f"  Your Mobile      : {cls.YOUR_MOBILE}")
         if cls.YOUR_LOCATION:
-            print(f"  Location         : {cls.YOUR_LOCATION}")
+            log.info(f"  Location         : {cls.YOUR_LOCATION}")
         if cls.YOUR_LINKEDIN:
-            print(f"  Your LinkedIn    : {cls.YOUR_LINKEDIN}")
+            log.info(f"  Your LinkedIn    : {cls.YOUR_LINKEDIN}")
         if cls.YOUR_GITHUB:
-            print(f"  Your GitHub      : {cls.YOUR_GITHUB}")
+            log.info(f"  Your GitHub      : {cls.YOUR_GITHUB}")
         if cls.YOUR_PORTFOLIO:
-            print(f"  Your Portfolio   : {cls.YOUR_PORTFOLIO}")
-        print(f"  Cooldown Days    : {cls.EMAIL_COOLDOWN_DAYS}")
-        print(f"  Max Emails/Day   : {cls.MAX_EMAILS_PER_DAY}")
-        print(f"  Skip Personal    : {cls.SKIP_PERSONAL_EMAILS}")
-        print(f"  Dry Run          : {cls.DRY_RUN}")
-        print(f"  Resume           : {cls.RESUME_PATH}")
-        print("=" * 50)
+            log.info(f"  Your Portfolio   : {cls.YOUR_PORTFOLIO}")
+        log.info(f"  Cooldown Days    : {cls.EMAIL_COOLDOWN_DAYS}")
+        log.info(f"  Max Emails/Day   : {cls.MAX_EMAILS_PER_DAY}")
+        log.info(f"  Skip Personal    : {cls.SKIP_PERSONAL_EMAILS}")
+        log.info(f"  Dry Run          : {cls.DRY_RUN}")
+        log.info(f"  Resume           : {cls.RESUME_PATH}")
+        log.info("=" * 50)
 
 
 # Load default configuration on import so module-level access remains seamless

@@ -25,6 +25,10 @@ from ai import clipboard
 from ai.guardrails import output_problems
 from config import data_path
 
+from applog import get_logger
+
+log = get_logger(__name__)
+
 SITES = {"chatgpt": "https://chatgpt.com/", "claude": "https://claude.ai/new", "gemini": "https://gemini.google.com/app"}
 SITE_NAMES = {"chatgpt": "ChatGPT", "claude": "Claude", "gemini": "Gemini"}
 EXPORT_ROOT = Path(data_path("exports", "assisted"))
@@ -97,7 +101,7 @@ def _run_dir() -> Path:
 
 
 def _read_pasted() -> str:
-    print("    Paste the answer below, then type END on its own line and press Enter:")
+    log.info("    Paste the answer below, then type END on its own line and press Enter:")
     lines = []
     while True:
         try:
@@ -114,7 +118,7 @@ def _consent(cfg) -> bool:
     if _state["consented"]:
         return True
     site = SITE_NAMES[cfg.ASSISTED_SITE]
-    print(f"\n[Assisted] You'll paste prompts into {site} ({SITES[cfg.ASSISTED_SITE]}) and copy the answers back.\n"
+    log.info(f"\n[Assisted] You'll paste prompts into {site} ({SITES[cfg.ASSISTED_SITE]}) and copy the answers back.\n"
           f"           The prompts contain your profile and the job/company text, and will be saved in your {site} history.\n"
           "           Nothing is typed into the website by this app — you stay in control.")
     try:
@@ -123,7 +127,7 @@ def _consent(cfg) -> bool:
         ans = "n"
     if ans in ("n", "no", "q"):
         _state["stopped"] = True
-        print("[Assisted] Off for this run — using the next provider / templates.")
+        log.info("[Assisted] Off for this run — using the next provider / templates.")
         return False
     _state["consented"] = True
     return True
@@ -137,7 +141,7 @@ def generate(prompt: str, cfg, purpose: str = "general", label: str = "") -> str
         if _state["count"] >= cfg.ASSISTED_MAX_PER_RUN:
             if not _state["limit_notice"]:
                 _state["limit_notice"] = True
-                print(f"[Assisted] Reached ASSISTED_MAX_PER_RUN={cfg.ASSISTED_MAX_PER_RUN} — no more prompts this run.")
+                log.info(f"[Assisted] Reached ASSISTED_MAX_PER_RUN={cfg.ASSISTED_MAX_PER_RUN} — no more prompts this run.")
             return None
         if not _consent(cfg):
             return None
@@ -146,32 +150,32 @@ def generate(prompt: str, cfg, purpose: str = "general", label: str = "") -> str
         full_prompt = prompt + (FOOTER_JSON if purpose in JSON_PURPOSES else FOOTER_TEXT)
         site, site_name = cfg.ASSISTED_SITE, SITE_NAMES[cfg.ASSISTED_SITE]
 
-        print(f"\n──────── Assisted AI [{n}] {label or purpose} ────────")
+        log.info(f"\n──────── Assisted AI [{n}] {label or purpose} ────────")
         mode = cfg.ASSISTED_INPUT
         prompt_file = answer_file = None
         if mode != "file" and clipboard.copy(full_prompt):
-            print(f" ✅ Prompt copied to your clipboard ({len(full_prompt):,} characters).")
+            log.info(f" ✅ Prompt copied to your clipboard ({len(full_prompt):,} characters).")
         else:
             if mode != "file":
-                print(" ⚠️  Couldn't use the clipboard — using files instead.")
+                log.warning(" ⚠️  Couldn't use the clipboard — using files instead.")
                 mode = "file"
             prompt_file = _run_dir() / f"{n:03d}_prompt.txt"
             answer_file = _run_dir() / f"{n:03d}_answer.txt"
             prompt_file.write_text(full_prompt, encoding="utf-8")
-            print(f" 📄 Prompt saved to: {prompt_file}")
+            log.info(f" 📄 Prompt saved to: {prompt_file}")
         if cfg.ASSISTED_OPEN_BROWSER:
             try:
                 webbrowser.open(SITES[site], new=2)
-                print(f" 🌐 Opened {SITES[site]}")
+                log.info(f" 🌐 Opened {SITES[site]}")
             except Exception:
-                print(f" 🌐 Open {SITES[site]} in your browser")
-        print(f" 1. Paste the prompt into a NEW {site_name} chat and send it.")
+                log.info(f" 🌐 Open {SITES[site]} in your browser")
+        log.info(f" 1. Paste the prompt into a NEW {site_name} chat and send it.")
         if mode == "file":
-            print(f" 2. Save the whole answer as: {answer_file}")
-            print(" 3. Press Enter here.   (p = paste here instead · s = skip · q = stop assisted mode)")
+            log.info(f" 2. Save the whole answer as: {answer_file}")
+            log.info(" 3. Press Enter here.   (p = paste here instead · s = skip · q = stop assisted mode)")
         else:
-            print(" 2. Copy the whole answer (the copy button under the reply).")
-            print(" 3. Press Enter here.   (p = paste here instead · s = skip · q = stop assisted mode)")
+            log.info(" 2. Copy the whole answer (the copy button under the reply).")
+            log.info(" 3. Press Enter here.   (p = paste here instead · s = skip · q = stop assisted mode)")
 
         for _ in range(MAX_ATTEMPTS):
             try:
@@ -179,34 +183,34 @@ def generate(prompt: str, cfg, purpose: str = "general", label: str = "") -> str
             except EOFError:
                 return None
             if choice == "s":
-                print(" ⏭️  Skipped — using the next provider / template.")
+                log.info(" ⏭️  Skipped — using the next provider / template.")
                 return None
             if choice == "q":
                 _state["stopped"] = True
-                print(" ⏹️  Assisted mode stopped for this run.")
+                log.info(" ⏹️  Assisted mode stopped for this run.")
                 return None
             if choice == "p":
                 raw = _read_pasted()
             elif mode == "file":
                 raw = answer_file.read_text(encoding="utf-8") if answer_file and answer_file.exists() else ""
                 if not raw:
-                    print(f" ⏳ No answer file yet at {answer_file}")
+                    log.info(f" ⏳ No answer file yet at {answer_file}")
                     continue
             else:
                 raw = clipboard.read() or ""
             if not raw.strip() or raw.strip() in (full_prompt.strip(), prompt.strip()):
-                print(" 📋 That's still the prompt (or empty) — copy the ANSWER first, then press Enter.")
+                log.info(" 📋 That's still the prompt (or empty) — copy the ANSWER first, then press Enter.")
                 continue
 
             text = clean_answer(raw, purpose)
             problems = check_answer(text, purpose)
             if problems:
-                print(f" 🛡️  Guardrails rejected this answer: {'; '.join(problems)}")
-                print("    Ask the chat to fix it (or regenerate), copy the new answer and press Enter · p · s · q")
+                log.info(f" 🛡️  Guardrails rejected this answer: {'; '.join(problems)}")
+                log.info("    Ask the chat to fix it (or regenerate), copy the new answer and press Enter · p · s · q")
                 continue
             words = len(text.split())
-            print(f" 📋 Answer received ({words} words) — 🛡️ guardrails OK")
-            print("    " + text[:600].replace("\n", "\n    ") + (" …" if len(text) > 600 else ""))
+            log.info(f" 📋 Answer received ({words} words) — 🛡️ guardrails OK")
+            log.info("    " + text[:600].replace("\n", "\n    ") + (" …" if len(text) > 600 else ""))
             if cfg.ASSISTED_AUTO_ACCEPT:
                 return text
             try:
@@ -217,6 +221,6 @@ def generate(prompt: str, cfg, purpose: str = "general", label: str = "") -> str
                 return text
             if ok == "s":
                 return None
-            print(" Copy the other answer and press Enter (or p / s / q).")
-        print(" ⏭️  Too many attempts — moving on.")
+            log.info(" Copy the other answer and press Enter (or p / s / q).")
+        log.info(" ⏭️  Too many attempts — moving on.")
         return None

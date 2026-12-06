@@ -59,10 +59,14 @@ from ai.llm_handler import (
 from mailer.smtp_handler import SMTPHandler
 from mailer.email_verifier import verify_email
 
+from applog import get_logger, setup_logging
+
+log = get_logger(__name__)
+
 
 # ── Helpers & Banners ────────────────────────────────────────────
 def print_banner():
-    print("""
+    log.info("""
 ╔══════════════════════════════════════════════════════════╗
 ║        Wellfound AI Job Application Automator            ║
 ║        Scrape → Filter → Auto-Apply + Email → Send       ║
@@ -71,27 +75,27 @@ def print_banner():
 
 
 def print_step(n: int, label: str):
-    print(f"\n{'=' * 55}")
-    print(f"  STEP {n}: {label}")
-    print(f"{'=' * 55}")
+    log.info(f"\n{'=' * 55}")
+    log.info(f"  STEP {n}: {label}")
+    log.info(f"{'=' * 55}")
 
 
 def print_mode_banner(scrape_mode: bool):
     if scrape_mode:
-        print("┌─────────────────────────────────────────────────────┐")
-        print("│  🟢 MODE: FULL PIPELINE                             │")
-        print("│     Scrape ➜ Filter ➜ Auto-Apply ➜ AI Email         │")
-        print("└─────────────────────────────────────────────────────┘")
+        log.info("┌─────────────────────────────────────────────────────┐")
+        log.info("│  🟢 MODE: FULL PIPELINE                             │")
+        log.info("│     Scrape ➜ Filter ➜ Auto-Apply ➜ AI Email         │")
+        log.info("└─────────────────────────────────────────────────────┘")
     else:
-        print("┌─────────────────────────────────────────────────────┐")
-        print("│  🟡 MODE: BACKLOG MODE (MongoDB Jobs)               │")
-        print("│     Skip Scrape ➜ Apply to Saved Jobs ➜ AI Email    │")
-        print("└─────────────────────────────────────────────────────┘")
+        log.info("┌─────────────────────────────────────────────────────┐")
+        log.info("│  🟡 MODE: BACKLOG MODE (MongoDB Jobs)               │")
+        log.info("│     Skip Scrape ➜ Apply to Saved Jobs ➜ AI Email    │")
+        log.info("└─────────────────────────────────────────────────────┘")
 
 
 def print_apply_only_banner(max_applies: int, dry_run: bool = False):
     dry_tag = " [DRY-RUN SIMULATION]" if dry_run else ""
-    print(f"""┌─────────────────────────────────────────────────────┐
+    log.info(f"""┌─────────────────────────────────────────────────────┐
 │  ⚡ MODE: APPLY-ONLY (MongoDB Unapplied Backlog){dry_tag:<4}│
 │     Skip Scrape ➜ Load DB ➜ AI Note ➜ Auto-Apply    │
 │     Batch Limit : {max_applies:<34}│
@@ -99,7 +103,7 @@ def print_apply_only_banner(max_applies: int, dry_run: bool = False):
 
 
 def print_scrape_only_banner():
-    print("""┌─────────────────────────────────────────────────────┐
+    log.info("""┌─────────────────────────────────────────────────────┐
 │  🔍 MODE: SCRAPE-ONLY                               │
 │     Scrape Wellfound ➜ Extract Jobs ➜ Save to DB    │
 │     (Applications skipped)                          │
@@ -148,15 +152,15 @@ def print_skip_summary(skipped, top: int = 4, label: str = "Not your profile") -
     if not skipped:
         return
     parts = [f"{reason} ({count})" for reason, count in skipped.most_common(top)]
-    print(f"[Filter] 🚫 {label}: {sum(skipped.values())} — " + "; ".join(parts))
+    log.info(f"[Filter] 🚫 {label}: {sum(skipped.values())} — " + "; ".join(parts))
 
 
 # ── Status Inspection ─────────────────────────────────────────────
 def print_status_report(cooldown_days: int = 30):
     print_banner()
-    print("┌─────────────────────────────────────────────────────┐")
-    print("│  📊 WELLFOUND DATABASE & APPLICATION STATUS         │")
-    print("└─────────────────────────────────────────────────────┘")
+    log.info("┌─────────────────────────────────────────────────────┐")
+    log.info("│  📊 WELLFOUND DATABASE & APPLICATION STATUS         │")
+    log.info("└─────────────────────────────────────────────────────┘")
     try:
         db = WellfoundMongoHandler(
             uri=Config.MONGO_URI,
@@ -167,7 +171,7 @@ def print_status_report(cooldown_days: int = 30):
             sent_col=Config.WF_SENT_COLLECTION,
         )
     except Exception as e:
-        print(f"[Status] ❌ Could not connect to MongoDB: {e}")
+        log.warning(f"[Status] ❌ Could not connect to MongoDB: {e}")
         return
 
     stats = db.stats()
@@ -176,42 +180,42 @@ def print_status_report(cooldown_days: int = 30):
 
     applied_breakdown = Counter(d.get("status", "unknown") for d in db.applied.find({}, {"status": 1}))
 
-    print(f"\n  👤 Candidate Profile         : '{Config.PROFILE_NAME}' ({Config.YOUR_NAME} | {Config.YOUR_ROLE})")
-    print(f"  🗄️ Target Database           : {Config.MONGO_DB}")
-    print(f"  📄 Resume Path               : {Config.RESUME_PATH}")
-    print(f"  🎯 Target Role Slugs         : {', '.join(Config.ROLE_SLUGS[:4])} ({len(Config.ROLE_SLUGS)} total)")
+    log.info(f"\n  👤 Candidate Profile         : '{Config.PROFILE_NAME}' ({Config.YOUR_NAME} | {Config.YOUR_ROLE})")
+    log.info(f"  🗄️ Target Database           : {Config.MONGO_DB}")
+    log.info(f"  📄 Resume Path               : {Config.RESUME_PATH}")
+    log.info(f"  🎯 Target Role Slugs         : {', '.join(Config.ROLE_SLUGS[:4])} ({len(Config.ROLE_SLUGS)} total)")
     titles = desired_title_keywords()
-    print(f"  🏷️  Desired Job Titles        : {', '.join(titles[:8])}{'…' if len(titles) > 8 else ''} ({len(titles)})")
+    log.info(f"  🏷️  Desired Job Titles        : {', '.join(titles[:8])}{'…' if len(titles) > 8 else ''} ({len(titles)})")
     from wellfound.role_filter import searched_roles
     roles = sorted(searched_roles(Config.search_terms()))
-    print(f"  🧭 Roles You Search For      : {', '.join(roles) if roles else '(any: your search names no role)'}")
-    print(f"  ✅ Your Answers              : {Config.answers_line()}")
-    print("  ──────────────────────────────────────────")
-    print(f"  📦 Total Scraped Jobs in DB  : {stats['total_jobs_scraped']}")
-    print(f"     • scraped for this profile: {db.jobs.count_documents({'scraped_for': Config.PROFILE_NAME})}")
-    print(f"  📋 Total History Records      : {stats['total_applied']}")
+    log.info(f"  🧭 Roles You Search For      : {', '.join(roles) if roles else '(any: your search names no role)'}")
+    log.info(f"  ✅ Your Answers              : {Config.answers_line()}")
+    log.info("  ──────────────────────────────────────────")
+    log.info(f"  📦 Total Scraped Jobs in DB  : {stats['total_jobs_scraped']}")
+    log.info(f"     • scraped for this profile: {db.jobs.count_documents({'scraped_for': Config.PROFILE_NAME})}")
+    log.info(f"  📋 Total History Records      : {stats['total_applied']}")
     for st, count in sorted(applied_breakdown.items()):
-        print(f"     • {st:<18}: {count}")
-    print("  ──────────────────────────────────────────")
-    print(f"  ⚡ Unapplied Jobs in Backlog : {len(unapplied)}")
-    print(f"  🎯 Your Roles (will apply)   : {len(relevant)}")
-    print(f"  📧 Recruiter Emails Stored   : {stats['total_emails_found']}")
-    print(f"  📤 Cold Emails Sent          : {stats['total_emails_sent']}")
+        log.info(f"     • {st:<18}: {count}")
+    log.info("  ──────────────────────────────────────────")
+    log.info(f"  ⚡ Unapplied Jobs in Backlog : {len(unapplied)}")
+    log.info(f"  🎯 Your Roles (will apply)   : {len(relevant)}")
+    log.info(f"  📧 Recruiter Emails Stored   : {stats['total_emails_found']}")
+    log.info(f"  📤 Cold Emails Sent          : {stats['total_emails_sent']}")
 
     if relevant:
-        print("\n  🔍 Next 5 Relevant Unapplied Jobs Ready to Apply:")
+        log.info("\n  🔍 Next 5 Relevant Unapplied Jobs Ready to Apply:")
         for idx, j in enumerate(relevant[:5], 1):
             title = j.get("title", "Unknown")
             comp = j.get("company", "Unknown")
             url = j.get("apply_url", "")
-            print(f"     {idx}. {title} @ {comp}\n        Apply URL: {url}")
+            log.info(f"     {idx}. {title} @ {comp}\n        Apply URL: {url}")
 
-    print("\n  💡 Action Commands:")
-    print("     • Apply to unapplied jobs : python wellfound/main.py --apply-only")
-    print("     • Apply with custom limit : python wellfound/main.py --apply-only --limit 20")
-    print("     • Preview apply (dry-run) : python wellfound/main.py --apply-only --dry-run")
-    print("     • Apply to all roles      : python wellfound/main.py --apply-only --all-roles")
-    print("=" * 55)
+    log.info("\n  💡 Action Commands:")
+    log.info("     • Apply to unapplied jobs : python wellfound/main.py --apply-only")
+    log.info("     • Apply with custom limit : python wellfound/main.py --apply-only --limit 20")
+    log.info("     • Preview apply (dry-run) : python wellfound/main.py --apply-only --dry-run")
+    log.info("     • Apply to all roles      : python wellfound/main.py --apply-only --all-roles")
+    log.info("=" * 55)
     db.close()
 
 
@@ -314,11 +318,11 @@ def run_pipeline(args=None):
     try:
         Config.load(getattr(args, "profile", None))
     except ValueError as e:                     # unknown --profile: the message lists the ones that exist
-        print(f"\n{e}")
+        log.info(f"\n{e}")
         sys.exit(1)
     if Config.PROFILE_NAME == "default" and not getattr(args, "status", False):
         # the default person's own search (root .env): role pages from it when WELLFOUND_ROLE_SLUGS isn't set
-        print(f"[Config] ℹ️  No --profile: using the root .env search ({len(Config.ROLE_SLUGS)} role pages). "
+        log.info(f"[Config] ℹ️  No --profile: using the root .env search ({len(Config.ROLE_SLUGS)} role pages). "
               "Pass --profile <name> to search that person's roles.")
 
     cooldown_days = args.cooldown if getattr(args, "cooldown", None) is not None else Config.APPLY_COOLDOWN_DAYS
@@ -361,24 +365,24 @@ def run_pipeline(args=None):
         check_smtp=not no_email and not scrape_only and not dry_run and not apply_only,
         check_auth=not scrape_only,
     ):
-        print("\n[Pipeline] ❌ Fix config errors above and retry.")
+        log.warning("\n[Pipeline] ❌ Fix config errors above and retry.")
         return
 
     # AI Provider check
-    print("\n[Init] Checking AI Provider status...")
+    log.info("\n[Init] Checking AI Provider status...")
     try:
         llm = check_llm_status()
         if llm.get("running"):
-            print(f"[Init] ✅ Primary AI ({llm.get('provider', 'active')}) is ready")
+            log.info(f"[Init] ✅ Primary AI ({llm.get('provider', 'active')}) is ready")
         elif llm.get("fallback", {}).get("running"):
-            print("[Init] ↪ Primary AI unavailable — Fallback AI is ready")
+            log.info("[Init] ↪ Primary AI unavailable — Fallback AI is ready")
         else:
-            print("[Init] ℹ️ AI provider offline or using local/direct templates")
+            log.info("[Init] ℹ️ AI provider offline or using local/direct templates")
     except Exception as e:
-        print(f"[Init] ℹ️ AI check notice: {e}")
+        log.info(f"[Init] ℹ️ AI check notice: {e}")
 
     # MongoDB
-    print("\n[Init] Connecting to MongoDB...")
+    log.info("\n[Init] Connecting to MongoDB...")
     db = WellfoundMongoHandler(
         uri=Config.MONGO_URI,
         db_name=Config.MONGO_DB,
@@ -397,16 +401,16 @@ def run_pipeline(args=None):
     if scrape_mode:
         print_step(1, "SCRAPE WELLFOUND JOB LISTINGS")
         if not Config.ROLE_SLUGS:
-            print(f"[Scrape] ⚠️  Profile '{Config.PROFILE_NAME}' has no Wellfound role pages to search: set "
+            log.warning(f"[Scrape] ⚠️  Profile '{Config.PROFILE_NAME}' has no Wellfound role pages to search: set "
                   "WELLFOUND_ROLE_SLUGS, or job titles in YOUR_ROLE / TARGET_ROLE_KEYWORDS (e.g. 'devops engineer').")
         if all_roles:
-            print(f"[Scrape] 🌐 --all-roles: every listing on {len(Config.ROLE_SLUGS)} role pages is kept")
+            log.info(f"[Scrape] 🌐 --all-roles: every listing on {len(Config.ROLE_SLUGS)} role pages is kept")
         else:
-            print(f"[Scrape] 👤 Profile '{Config.PROFILE_NAME}': searching {len(Config.ROLE_SLUGS)} role pages "
+            log.info(f"[Scrape] 👤 Profile '{Config.PROFILE_NAME}': searching {len(Config.ROLE_SLUGS)} role pages "
                   f"({', '.join(Config.ROLE_SLUGS[:5])}{'…' if len(Config.ROLE_SLUGS) > 5 else ''})")
             extra = " + any tech job" if Config.ANY_TECH_JOB else ""
-            print(f"[Scrape] 🎯 Saving your roles: {', '.join(desired_title_keywords()[:8])}…{extra}")
-            print(f"[Scrape] ✅ Applying only to jobs that fit your answers: {Config.answers_line()}")
+            log.info(f"[Scrape] 🎯 Saving your roles: {', '.join(desired_title_keywords()[:8])}…{extra}")
+            log.info(f"[Scrape] ✅ Applying only to jobs that fit your answers: {Config.answers_line()}")
         playwright, browser, context, page = get_authenticated_browser(
             Config.EMAIL, Config.PASSWORD, headless, profile=Config.PROFILE_NAME
         )
@@ -427,35 +431,35 @@ def run_pipeline(args=None):
 
         if not all_roles and scrape_stats.get("listings"):
             fit = sum(1 for j in all_jobs if is_job_relevant(j)[0])
-            print(f"[Filter] 🎯 {len(all_jobs)}/{scrape_stats['listings']} listings are your roles — saved; "
+            log.info(f"[Filter] 🎯 {len(all_jobs)}/{scrape_stats['listings']} listings are your roles — saved; "
                   f"{fit} fit all your answers and can be applied to")
             print_skip_summary(scrape_stats.get("skipped"))
         if not all_jobs:
             why = "No new jobs for your profile" if scrape_stats.get("listings") else "No jobs scraped"
-            print(f"[Pipeline] ⚠️  {why} — falling back to MongoDB backlog...")
+            log.warning(f"[Pipeline] ⚠️  {why} — falling back to MongoDB backlog...")
             all_jobs = list(db.jobs.find({}))
         else:
             new_jobs = sum(1 for j in all_jobs if db.save_job(j, profile=Config.PROFILE_NAME))
-            print(f"[Pipeline] 💾 {new_jobs} new jobs saved ({len(all_jobs) - new_jobs} duplicates)")
+            log.info(f"[Pipeline] 💾 {new_jobs} new jobs saved ({len(all_jobs) - new_jobs} duplicates)")
 
         if scrape_only:
-            print("\n[Pipeline] 🏁 --scrape-only complete. Saved scraped jobs to MongoDB.")
+            log.info("\n[Pipeline] 🏁 --scrape-only complete. Saved scraped jobs to MongoDB.")
             db.close()
             return
     elif apply_only:
         print_step(1, "LOAD UNAPPLIED JOBS FROM MONGODB (SCRAPING SKIPPED)")
-        print("\n[Pipeline] ⚡ --apply-only active: Skipping web scrape")
+        log.info("\n[Pipeline] ⚡ --apply-only active: Skipping web scrape")
         all_unapplied = db.get_jobs_not_applied(cooldown_days, include_failed=retry_failed)
-        print(f"[Pipeline] 📂 Found {len(all_unapplied)} unapplied jobs in MongoDB backlog")
+        log.info(f"[Pipeline] 📂 Found {len(all_unapplied)} unapplied jobs in MongoDB backlog")
         all_jobs = all_unapplied
     else:
         print_step(1, "LOAD JOBS FROM MONGODB (SCRAPING SKIPPED)")
-        print("\n[Pipeline] ⏭️  WF_SCRAPE_MODE=false — Skipping web scrape")
+        log.info("\n[Pipeline] ⏭️  WF_SCRAPE_MODE=false — Skipping web scrape")
         all_jobs = list(db.jobs.find({}))
-        print(f"[Pipeline] 📂 Loaded {len(all_jobs)} existing jobs from MongoDB backlog")
+        log.info(f"[Pipeline] 📂 Loaded {len(all_jobs)} existing jobs from MongoDB backlog")
 
     if not all_jobs:
-        print("[Pipeline] ⚠️  No jobs found in MongoDB backlog. Set WF_SCRAPE_MODE=true or run without --apply-only to scrape new jobs.")
+        log.warning("[Pipeline] ⚠️  No jobs found in MongoDB backlog. Set WF_SCRAPE_MODE=true or run without --apply-only to scrape new jobs.")
         db.close()
         return
 
@@ -463,7 +467,7 @@ def run_pipeline(args=None):
     print_step(2, "FILTER BY RELEVANCY & EXPERIENCE")
     if all_roles:
         relevant = all_jobs
-        print(f"[Filter] 🌐 --all-roles enabled: Bypassing keyword filter ({len(relevant)} jobs queued)")
+        log.info(f"[Filter] 🌐 --all-roles enabled: Bypassing keyword filter ({len(relevant)} jobs queued)")
     else:
         skip_reasons: Counter = Counter()
         for j in all_jobs:
@@ -472,7 +476,7 @@ def run_pipeline(args=None):
                 relevant.append(j)
             else:
                 skip_reasons[reason] += 1
-        print(f"[Filter] 🎯 {len(relevant)} jobs fit your roles and answers ({sum(skip_reasons.values())} skipped)")
+        log.info(f"[Filter] 🎯 {len(relevant)} jobs fit your roles and answers ({sum(skip_reasons.values())} skipped)")
         print_skip_summary(skip_reasons, label="Not applying")
 
     # Check already-applied status for clarity
@@ -507,7 +511,7 @@ def run_pipeline(args=None):
     relevant_ids = {j.get("job_id") for j in relevant if j.get("job_id")}
     already_done = len(relevant_ids.intersection(already_applied_ids))
     pending_new  = len(relevant) - already_done
-    print(f"[Filter] 📊 Breakdown: {already_done} already handled | {pending_new} pending new application")
+    log.info(f"[Filter] 📊 Breakdown: {already_done} already handled | {pending_new} pending new application")
 
     # ── STEP 3: Auto-Apply (native Wellfound) ────────────────
     auto_apply_enabled = Config.AUTO_APPLY or apply_only
@@ -520,7 +524,7 @@ def run_pipeline(args=None):
             pending = [j for j in jobs_to_apply if j.get("job_id") in relevant_ids][:max_applies]
 
         if pending:
-            print(f"[Apply] 📋 {len(pending)} jobs queued for application (out of {pending_new} remaining unapplied)")
+            log.info(f"[Apply] 📋 {len(pending)} jobs queued for application (out of {pending_new} remaining unapplied)")
             playwright2, browser2, context2, page2 = get_authenticated_browser(
                 Config.EMAIL, Config.PASSWORD, headless, profile=Config.PROFILE_NAME
             )
@@ -530,7 +534,7 @@ def run_pipeline(args=None):
                     try:
                         title_clean   = job.get("title", "")
                         company_clean = job.get("company", "")
-                        print(f"\n[Apply] [{i}/{len(pending)}] {title_clean} @ {company_clean}")
+                        log.info(f"\n[Apply] [{i}/{len(pending)}] {title_clean} @ {company_clean}")
                         result = auto_apply_to_job(
                             page2, job,
                             Config.YOUR_NAME, Config.YOUR_ROLE,
@@ -547,34 +551,34 @@ def run_pipeline(args=None):
 
                         st = result.get("status")
                         if st == "applied":
-                            print(f"[Apply] ✅ Applied: {result['message']}")
+                            log.info(f"[Apply] ✅ Applied: {result['message']}")
                             applied_count += 1
                         elif st == "external_ats":
-                            print(f"[Apply] 🔗 External ATS → {result['message'][:80]}")
+                            log.info(f"[Apply] 🔗 External ATS → {result['message'][:80]}")
                             external_count += 1
                         elif st == "ineligible":
-                            print(f"[Apply] 🚫 Ineligible — {result['message'][:80]}")
+                            log.info(f"[Apply] 🚫 Ineligible — {result['message'][:80]}")
                             ineligible_count += 1
                         elif st == "not_available":
-                            print(f"[Apply] ⚠️  Not Available — {result['message'][:80]}")
+                            log.warning(f"[Apply] ⚠️  Not Available — {result['message'][:80]}")
                             not_avail_count += 1
                         elif st == "already_applied":
-                            print("[Apply] ⏭️  Already applied — skipping")
+                            log.info("[Apply] ⏭️  Already applied — skipping")
                         elif st == "closed":
-                            print(f"[Apply] 🔒 Job Closed — {result['message']}")
+                            log.info(f"[Apply] 🔒 Job Closed — {result['message']}")
                         elif st == "dry_run":
-                            print(f"[Apply] 🧪 Dry Run: {result['message']}")
+                            log.info(f"[Apply] 🧪 Dry Run: {result['message']}")
                             applied_count += 1
                         else:
-                            print(f"[Apply] ❌ Failed: {result['message']}")
+                            log.warning(f"[Apply] ❌ Failed: {result['message']}")
                             failed_count += 1
 
                         apply_results.append(result)
                     except KeyboardInterrupt:
-                        print("\n[Apply] ⏸️  Process paused by user (Ctrl+C). Successfully saved completed applications.")
+                        log.info("\n[Apply] ⏸️  Process paused by user (Ctrl+C). Successfully saved completed applications.")
                         break
                     except Exception as loop_err:
-                        print(f"[Apply] ⚠️  Error on job {i}: {loop_err}")
+                        log.warning(f"[Apply] ⚠️  Error on job {i}: {loop_err}")
 
                     time.sleep(random.uniform(Config.DELAY_BETWEEN_ACTIONS,
                                              Config.DELAY_BETWEEN_ACTIONS + 2))
@@ -582,15 +586,15 @@ def run_pipeline(args=None):
                 browser2.close()
                 playwright2.stop()
 
-            print(f"\n[Apply] 🏁 Applications Finished: Applied: {applied_count} | External ATS: {external_count} | Ineligible: {ineligible_count} | Not Available: {not_avail_count} | Failed: {failed_count}")
+            log.info(f"\n[Apply] 🏁 Applications Finished: Applied: {applied_count} | External ATS: {external_count} | Ineligible: {ineligible_count} | Not Available: {not_avail_count} | Failed: {failed_count}")
         else:
-            print("[Apply] ✅ All relevant jobs already applied or on cooldown!")
+            log.info("[Apply] ✅ All relevant jobs already applied or on cooldown!")
     elif not auto_apply_enabled:
-        print("\n[Apply] ⏭️  WF_AUTO_APPLY=false — Skipping native apply step")
+        log.info("\n[Apply] ⏭️  WF_AUTO_APPLY=false — Skipping native apply step")
 
     # ── STEP 4-6: Recruiter Cold Outreach (Skipped if --no-email or apply-only focus) ─
     if no_email or apply_only:
-        print("\n[Pipeline] ⏭️  Email outreach skipped (--no-email or apply-only active).")
+        log.info("\n[Pipeline] ⏭️  Email outreach skipped (--no-email or apply-only active).")
         _print_summary(start_time, all_jobs, apply_results, [], 0, db)
         db.close()
         return
@@ -610,7 +614,7 @@ def run_pipeline(args=None):
             }
             if db.save_email(record):
                 email_records_new += 1
-    print(f"[Pipeline] 💾 {email_records_new} new recruiter emails saved to MongoDB")
+    log.info(f"[Pipeline] 💾 {email_records_new} new recruiter emails saved to MongoDB")
 
     # ── STEP 5: DNS Verify Emails ─────────────────────────────────
     print_step(5, "VERIFY RECIPIENT EMAILS (DNS & MX RECORDS)")
@@ -624,11 +628,11 @@ def run_pipeline(args=None):
         pending_emails, dup_count = registry.filter_unsent(pending_emails)
         registry.close()
         if dup_count or repaired:
-            print(f"[Pipeline] 🛡️  Skipped {dup_count} already-emailed address(es) "
+            log.info(f"[Pipeline] 🛡️  Skipped {dup_count} already-emailed address(es) "
                   f"(marked {repaired} stale record(s) as sent)")
 
     if not pending_emails:
-        print("[Pipeline] ✅ No new emails to send (every saved recruiter was already emailed)")
+        log.info("[Pipeline] ✅ No new emails to send (every saved recruiter was already emailed)")
         _print_summary(start_time, all_jobs, apply_results, [], 0, db)
         db.close()
         return
@@ -638,12 +642,12 @@ def run_pipeline(args=None):
         em = rec.get("email", "")
         ok, _ = verify_email(em)
         if ok:
-            print(f"[Verifier] ✅ {em} → Active Mail Server confirmed")
+            log.info(f"[Verifier] ✅ {em} → Active Mail Server confirmed")
             verified.append(rec)
         else:
-            print(f"[Verifier] ❌ {em} → MX not found — skipped")
+            log.warning(f"[Verifier] ❌ {em} → MX not found — skipped")
 
-    print(f"[Pipeline] 🎯 {len(verified)} verified emails ready to send")
+    log.info(f"[Pipeline] 🎯 {len(verified)} verified emails ready to send")
 
     # ── STEP 6: AI Email Generation + Send ───────────────────────
     print_step(6, f"GENERATE EMAILS WITH AI ({BaseConfig.ai_chain_label()})")
@@ -651,7 +655,7 @@ def run_pipeline(args=None):
     sent_count = 0
     mailer     = SMTPHandler(source="wellfound", extra_dbs=[Config.MONGO_DB])
     if mailer.registry is None:
-        print("[Pipeline] ❌ Duplicate guard unavailable (MongoDB) — not sending to avoid repeat emails.")
+        log.warning("[Pipeline] ❌ Duplicate guard unavailable (MongoDB) — not sending to avoid repeat emails.")
         to_send = []
 
     for i, rec in enumerate(to_send, 1):
@@ -659,7 +663,7 @@ def run_pipeline(args=None):
         company = rec.get("company", "")
         post    = rec.get("post_text", "")
 
-        print(f"\n[AI Mailer] [{i}/{len(to_send)}] Generating email for: {email}")
+        log.info(f"\n[AI Mailer] [{i}/{len(to_send)}] Generating email for: {email}")
         # one AI call for subject + body (same as LinkedIn/Naukri/Remote Radar; one paste in assisted mode)
         subject, body = generate_email_content(post, company, source="Wellfound")
 
@@ -673,12 +677,12 @@ def run_pipeline(args=None):
         if result.get("status") == "sent":
             db.log_sent_email(email, subject, company)
             sent_count += 1
-            print(f"[Mailer] ✅ Sent → {email}")
+            log.info(f"[Mailer] ✅ Sent → {email}")
         elif result.get("status") == "skipped_duplicate":
             db.emails.update_one({"email": email}, {"$set": {"status": "sent"}})
             continue
         else:
-            print(f"[Mailer] ❌ Failed → {email} | {result.get('error', '')}")
+            log.warning(f"[Mailer] ❌ Failed → {email} | {result.get('error', '')}")
 
         time.sleep(random.uniform(3, 6))
 
@@ -694,7 +698,7 @@ def _print_summary(start_time, all_jobs, apply_results, emails_sent_list,
     external      = sum(1 for r in apply_results if r.get("status") == "external_ats")
     not_available = sum(1 for r in apply_results if r.get("status") in ("not_available", "closed", "ineligible"))
 
-    print(f"""
+    log.info(f"""
 {'=' * 55}
   ✅ WELLFOUND PIPELINE COMPLETE
 {'=' * 55}
@@ -714,4 +718,6 @@ def _print_summary(start_time, all_jobs, apply_results, emails_sent_list,
 
 
 if __name__ == "__main__":
-    run_pipeline()
+    args = parse_args()
+    setup_logging("wellfound", args.profile, to_file=not getattr(args, "status", False))
+    run_pipeline(args)

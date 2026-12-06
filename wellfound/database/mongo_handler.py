@@ -8,6 +8,10 @@ from datetime import datetime, timedelta, timezone
 from pymongo import MongoClient, ASCENDING
 from pymongo.errors import DuplicateKeyError
 
+from applog import get_logger
+
+log = get_logger(__name__)
+
 
 class WellfoundMongoHandler:
     def __init__(self, uri: str, db_name: str,
@@ -20,7 +24,7 @@ class WellfoundMongoHandler:
         self.emails  = self.db[emails_col]
         self.sent    = self.db[sent_col]
         self._ensure_indexes()
-        print(f"[WF MongoDB] ✅ Connected to '{db_name}'")
+        log.info(f"[WF MongoDB] ✅ Connected to '{db_name}'")
 
     def _ensure_indexes(self):
         # Jobs: unique by job_id
@@ -48,7 +52,7 @@ class WellfoundMongoHandler:
                 self.jobs.update_one({"job_id": job["job_id"]}, {"$addToSet": {"scraped_for": profile}})
             return False
         except Exception as e:
-            print(f"[WF MongoDB] save_job error: {e}")
+            log.info(f"[WF MongoDB] save_job error: {e}")
             return False
 
     TERMINAL_STATUSES = [
@@ -102,7 +106,7 @@ class WellfoundMongoHandler:
         try:
             res = self.applied.delete_many({"status": "already_applied", "message": "Already applied"})
             if res.deleted_count > 0:
-                print(f"[WF MongoDB] 🧹 Cleaned {res.deleted_count} false 'already applied' entries for retry")
+                log.info(f"[WF MongoDB] 🧹 Cleaned {res.deleted_count} false 'already applied' entries for retry")
         except Exception:
             pass
 
@@ -118,7 +122,7 @@ class WellfoundMongoHandler:
                 self.applied.insert_one(doc)
             return True
         except Exception as e:
-            print(f"[WF MongoDB] save_application error: {e}")
+            log.info(f"[WF MongoDB] save_application error: {e}")
             return False
 
     def was_applied(self, job_id: str) -> bool:
@@ -134,7 +138,7 @@ class WellfoundMongoHandler:
         except DuplicateKeyError:
             return False
         except Exception as e:
-            print(f"[WF MongoDB] save_email error: {e}")
+            log.info(f"[WF MongoDB] save_email error: {e}")
             return False
 
     def get_pending_emails(self, cooldown_days: int = 15) -> list[dict]:
@@ -167,7 +171,7 @@ class WellfoundMongoHandler:
                 {"$set": {"status": "sent", "last_sent_at": datetime.utcnow()}},
             )
         except Exception as e:
-            print(f"[WF MongoDB] log_sent_email error: {e}")
+            log.info(f"[WF MongoDB] log_sent_email error: {e}")
 
     # ── Stats ─────────────────────────────────────────────────────
     def stats(self) -> dict:

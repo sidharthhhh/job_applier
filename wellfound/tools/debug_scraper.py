@@ -15,6 +15,10 @@ ROOT = Path(__file__).resolve().parent.parent.parent
 from playwright.sync_api import sync_playwright
 
 from wellfound.session.session_manager import SESSION_FILE   # default profile's cookies
+
+from applog import get_logger
+
+log = get_logger(__name__)
 DEBUG_DIR    = ROOT / "wellfound" / "tools" / "debug_output"
 DEBUG_DIR.mkdir(exist_ok=True)
 
@@ -23,7 +27,7 @@ TEST_URL = "https://wellfound.com/role/r/machine-learning-engineer"
 
 
 def run():
-    print("[Debug] Opening Wellfound page...")
+    log.info("[Debug] Opening Wellfound page...")
     with sync_playwright() as p:
         browser = p.chromium.launch(headless=False)
         context = browser.new_context(
@@ -41,15 +45,15 @@ def run():
         if SESSION_FILE.exists():
             cookies = json.loads(SESSION_FILE.read_text())
             context.add_cookies(cookies)
-            print(f"[Debug] Loaded {len(cookies)} cookies")
+            log.info(f"[Debug] Loaded {len(cookies)} cookies")
         else:
-            print("[Debug] No saved cookies — continuing without login")
+            log.info("[Debug] No saved cookies — continuing without login")
 
         page = context.new_page()
-        print(f"[Debug] Loading: {TEST_URL}")
+        log.info(f"[Debug] Loading: {TEST_URL}")
         page.goto(TEST_URL, wait_until="load", timeout=40000)
 
-        print("[Debug] Waiting 8s for React...")
+        log.info("[Debug] Waiting 8s for React...")
         time.sleep(8)
 
         # Scroll
@@ -60,13 +64,13 @@ def run():
         # Screenshot
         shot = DEBUG_DIR / "snapshot.png"
         page.screenshot(path=str(shot), full_page=True)
-        print(f"[Debug] Screenshot: {shot}")
+        log.info(f"[Debug] Screenshot: {shot}")
 
         # HTML
         html = page.content()
         html_file = DEBUG_DIR / "page.html"
         html_file.write_text(html, encoding="utf-8")
-        print(f"[Debug] HTML saved ({len(html)} bytes): {html_file}")
+        log.info(f"[Debug] HTML saved ({len(html)} bytes): {html_file}")
 
         # __NEXT_DATA__
         nd = page.evaluate(
@@ -75,8 +79,8 @@ def run():
         )
         nd_file = DEBUG_DIR / "next_data.json"
         nd_file.write_text(nd, encoding="utf-8")
-        print(f"[Debug] __NEXT_DATA__ ({len(nd)} chars): {nd_file}")
-        print(f"[Debug] __NEXT_DATA__ preview: {nd[:300]}")
+        log.info(f"[Debug] __NEXT_DATA__ ({len(nd)} chars): {nd_file}")
+        log.info(f"[Debug] __NEXT_DATA__ preview: {nd[:300]}")
 
         # All hrefs
         hrefs = page.evaluate("""
@@ -85,22 +89,22 @@ def run():
                        .filter(h => h.includes('wellfound'))
                        .slice(0, 30)
         """)
-        print(f"\n[Debug] Wellfound links on page ({len(hrefs)}):")
+        log.info(f"\n[Debug] Wellfound links on page ({len(hrefs)}):")
         for h in hrefs:
-            print(f"   {h}")
+            log.info(f"   {h}")
 
         # Text preview
         body_text = page.evaluate("() => document.body.innerText")
         txt_file = DEBUG_DIR / "page_text.txt"
         txt_file.write_text(body_text, encoding="utf-8")
-        print("\n[Debug] Page text preview (first 1000 chars):")
-        print(body_text[:1000])
-        print(f"\n[Debug] Full text saved: {txt_file}")
-        print(f"[Debug] Final URL: {page.url}")
+        log.info("\n[Debug] Page text preview (first 1000 chars):")
+        log.info(body_text[:1000])
+        log.info(f"\n[Debug] Full text saved: {txt_file}")
+        log.info(f"[Debug] Final URL: {page.url}")
 
         browser.close()
 
-    print(f"\n[Debug] Done. Files saved to: {DEBUG_DIR}")
+    log.info(f"\n[Debug] Done. Files saved to: {DEBUG_DIR}")
 
 
 if __name__ == "__main__":

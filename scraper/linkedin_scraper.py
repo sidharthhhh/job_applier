@@ -17,6 +17,10 @@ from playwright.sync_api import Page
 from config import Config
 from scraper.session_manager import resilient_goto
 
+from applog import get_logger
+
+log = get_logger(__name__)
+
 
 class SessionInterruptedError(Exception):
     """Raised when LinkedIn redirects an active scrape to login/checkpoint."""
@@ -237,10 +241,10 @@ def scrape_posts_for_hashtag(page: Page, hashtag_query: str) -> list[dict]:
     date_filter = Config.get_linkedin_date_filter()
     url = build_search_url(hashtag_query, date_filter)
 
-    print(f"\n[Scraper] 🔍 Search Query: '{hashtag_query}' | Last {Config.LINKEDIN_SCRAPE_DAYS} days")
+    log.info(f"\n[Scraper] 🔍 Search Query: '{hashtag_query}' | Last {Config.LINKEDIN_SCRAPE_DAYS} days")
 
     if not _navigate_like_human(page, url):
-        print(f"[Scraper] ⚠️  Timed out loading search page for '{hashtag_query}' — skipping query.")
+        log.warning(f"[Scraper] ⚠️  Timed out loading search page for '{hashtag_query}' — skipping query.")
         return []
 
     if any(p in page.url for p in ["/login", "/authwall", "/checkpoint", "/challenge"]):
@@ -288,11 +292,11 @@ def scrape_posts_for_hashtag(page: Page, hashtag_query: str) -> list[dict]:
                     };
                 }""")
                 if isinstance(debug_info, dict):
-                    print(f"[Scraper Debug] Search page: '{debug_info.get('title', '')}' | ResultCards: {debug_info.get('searchResults', 0)} | FeedCards: {debug_info.get('feedCards', 0)} | Buttons: {debug_info.get('btnCount', 0)} | NoResults: {debug_info.get('noResults', 0)}")
+                    log.info(f"[Scraper Debug] Search page: '{debug_info.get('title', '')}' | ResultCards: {debug_info.get('searchResults', 0)} | FeedCards: {debug_info.get('feedCards', 0)} | Buttons: {debug_info.get('btnCount', 0)} | NoResults: {debug_info.get('noResults', 0)}")
                     if debug_info.get('searchResults', 0) == 0 and debug_info.get('feedCards', 0) == 0:
-                        print(f"[Scraper Debug] Page text preview: {debug_info.get('bodyPreview', '')[:150]}")
+                        log.info(f"[Scraper Debug] Page text preview: {debug_info.get('bodyPreview', '')[:150]}")
             except Exception as e:
-                print(f"[Scraper Debug] Note: {e}")
+                log.info(f"[Scraper Debug] Note: {e}")
 
         # ── 1. Expand truncated post text ('...see more' toggles only) ─
         try:
@@ -464,7 +468,7 @@ def scrape_posts_for_hashtag(page: Page, hashtag_query: str) -> list[dict]:
                 return uniqueCards;
             }""")
         except Exception as e:
-            print(f"[Scraper] ⚠️ Extraction error: {e}")
+            log.warning(f"[Scraper] ⚠️ Extraction error: {e}")
             extracted_batch = []
 
         before_count = len(posts_data)
@@ -496,7 +500,7 @@ def scrape_posts_for_hashtag(page: Page, hashtag_query: str) -> list[dict]:
             posts_data.append(post_record)
 
             display_preview = clean_text[:70].replace('\n', ' ')
-            print(f"[Scraper] 📌 Post #{len(posts_data)} collected: {post_record['poster_name']} - '{display_preview}...'")
+            log.info(f"[Scraper] 📌 Post #{len(posts_data)} collected: {post_record['poster_name']} - '{display_preview}...'")
 
             if len(posts_data) >= Config.MAX_POSTS_PER_SEARCH:
                 break
@@ -505,20 +509,20 @@ def scrape_posts_for_hashtag(page: Page, hashtag_query: str) -> list[dict]:
         if len(posts_data) == before_count:
             no_new_streak += 1
             if no_new_streak >= 5:
-                print("[Scraper] No new posts after several scrolls — stopping.")
+                log.info("[Scraper] No new posts after several scrolls — stopping.")
                 break
         else:
             no_new_streak = 0
 
-        print(f"[Scraper] 📄 Total collected so far: {len(posts_data)} posts")
+        log.info(f"[Scraper] 📄 Total collected so far: {len(posts_data)} posts")
 
         # ── Check 'no results' indicator ──────────────────────
         if page.query_selector(".search-no-results__image"):
-            print("[Scraper] LinkedIn says: no more results.")
+            log.info("[Scraper] LinkedIn says: no more results.")
             break
 
         # ── Human-like scroll down with configured pause ──────
-        print("[Scraper] ⏳ Scrolling down to load more posts...")
+        log.info("[Scraper] ⏳ Scrolling down to load more posts...")
         human_scroll(page, direction="down", intensity="normal")
 
         _sleep(random.uniform(pause_base * 0.8, pause_base * 1.4))
@@ -528,7 +532,7 @@ def scrape_posts_for_hashtag(page: Page, hashtag_query: str) -> list[dict]:
 
         scroll_count += 1
 
-    print(f"[Scraper] ✅ '{hashtag_query}' → {len(posts_data)} posts scraped")
+    log.info(f"[Scraper] ✅ '{hashtag_query}' → {len(posts_data)} posts scraped")
     return posts_data
 
 
@@ -591,9 +595,9 @@ def run_scraper(page: Page, on_batch=None, skip_query=None, on_query_done=None) 
     if getattr(Config, "LINKEDIN_BLOCK_MEDIA", False):
         try:
             stop_media_block = _start_media_block(page)
-            print("[Scraper] 🖼️  Images & videos are skipped while scraping (LINKEDIN_BLOCK_MEDIA=true)")
+            log.info("[Scraper] 🖼️  Images & videos are skipped while scraping (LINKEDIN_BLOCK_MEDIA=true)")
         except Exception as err:     # non-Chromium browser etc. — never fall back to page.route (kills the cache)
-            print(f"[Scraper] ℹ️  Media skipping not available here ({err}) — continuing normally")
+            log.info(f"[Scraper] ℹ️  Media skipping not available here ({err}) — continuing normally")
     try:
         return _scrape_queries(page, on_batch, skip_query, on_query_done)
     finally:
@@ -621,23 +625,23 @@ def _scrape_queries(page: Page, on_batch, skip_query=None, on_query_done=None) -
         done_before = [q for q in unique_queries if skip_query(q)]
         if done_before:
             unique_queries = [q for q in unique_queries if q not in done_before]
-            print(f"[Scraper] ⏭️  Skipping {len(done_before)} queries already searched recently "
+            log.info(f"[Scraper] ⏭️  Skipping {len(done_before)} queries already searched recently "
                   f"({len(unique_queries)} left) — use --rescrape to search them again")
         if not unique_queries:
-            print("[Scraper] ✅ Every query was searched recently — nothing new to scrape.")
+            log.info("[Scraper] ✅ Every query was searched recently — nothing new to scrape.")
             return all_posts
 
     for i, hashtag_query in enumerate(unique_queries):
         try:
             posts = scrape_posts_for_hashtag(page, hashtag_query)
         except SessionInterruptedError as e:
-            print(f"\n[Scraper] 🛑 LinkedIn session interrupted ({e})")
-            print("[Scraper]    Stopping further queries cleanly instead of looping on a logged-out browser.")
+            log.info(f"\n[Scraper] 🛑 LinkedIn session interrupted ({e})")
+            log.info("[Scraper]    Stopping further queries cleanly instead of looping on a logged-out browser.")
             cookie_file = Config.get_cookie_file()
             if os.path.exists(cookie_file):
                 try:
                     os.remove(cookie_file)
-                    print("[Scraper]    Removed expired cookies.json — next run will re-authenticate.")
+                    log.info("[Scraper]    Removed expired cookies.json — next run will re-authenticate.")
                 except OSError:
                     pass
             break
@@ -661,11 +665,11 @@ def _scrape_queries(page: Page, on_batch, skip_query=None, on_query_done=None) -
         # Human-like gap between different searches
         if i < len(unique_queries) - 1:
             gap = random.uniform(6.0, 14.0)
-            print(f"\n[Scraper] ⏳ Waiting {gap:.1f}s before next search query (human behaviour)...")
+            log.info(f"\n[Scraper] ⏳ Waiting {gap:.1f}s before next search query (human behaviour)...")
             human_scroll(page, intensity="slow")
             remaining = gap - 2.0
             if remaining > 0:
                 _sleep(remaining)
 
-    print(f"\n[Scraper] 🎯 Total unique posts: {total}")
+    log.info(f"\n[Scraper] 🎯 Total unique posts: {total}")
     return all_posts

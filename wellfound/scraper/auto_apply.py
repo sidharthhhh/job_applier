@@ -28,6 +28,10 @@ import random
 import requests
 from playwright.sync_api import Page
 
+from applog import get_logger
+
+log = get_logger(__name__)
+
 if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 if hasattr(sys.stderr, "reconfigure"):
@@ -79,7 +83,7 @@ def intro_note_is_safe(text: str, max_words: int = 80) -> bool:
     # small allowance over the requested length; anything far longer is not what was asked for
     problems = output_problems(text.strip(), min_words=10, max_words=int(max_words * 1.5))
     if problems:
-        print(f"[Wellfound] 🛡️  Guardrail rejected AI intro note ({'; '.join(problems)}) — using profile note")
+        log.info(f"[Wellfound] 🛡️  Guardrail rejected AI intro note ({'; '.join(problems)}) — using profile note")
         return False
     return True
 
@@ -450,7 +454,7 @@ def auto_apply_to_job(
         # If restricted or submit button disabled from start
         if restriction_match or (submit_btn and submit_btn.get_attribute("disabled") is not None):
             reason = restriction_match or "Employer disabled application from candidate's location/profile"
-            print(f"[WF Apply] 🚫 Ineligible: {reason}")
+            log.info(f"[WF Apply] 🚫 Ineligible: {reason}")
             result["status"]  = "ineligible"
             result["message"] = f"Ineligible: {reason}"
             _close_any_blocking_modal(page)
@@ -478,8 +482,8 @@ def auto_apply_to_job(
 
         # ── Auto-fill screening questions & textareas ─────────────
         screening_logs = _handle_screening_questions(modal, candidate_data, job)
-        for log in screening_logs:
-            print(f"[WF Apply] 📝 {log}")
+        for entry in screening_logs:
+            log.info(f"[WF Apply] 📝 {entry}")
 
         time.sleep(random.uniform(1.0, 1.8))
 
@@ -500,7 +504,7 @@ def auto_apply_to_job(
 
         # Check if submit button is still disabled
         if submit_btn.get_attribute("disabled") is not None:
-            print("[WF Apply] ⚠️  Submit button remained disabled after filling form")
+            log.warning("[WF Apply] ⚠️  Submit button remained disabled after filling form")
             result["status"]  = "ineligible"
             result["message"] = "Ineligible or unfilled custom constraint"
             _close_any_blocking_modal(page)
@@ -508,7 +512,7 @@ def auto_apply_to_job(
 
         # ── Click Submit (or preview in dry-run) ──────────────────
         if dry_run:
-            print(f"[WF Apply] 🧪 DRY-RUN: Skipping submit click. Intro note preview ({len(intro_note.split())} words):\n    \"{intro_note}\"")
+            log.info(f"[WF Apply] 🧪 DRY-RUN: Skipping submit click. Intro note preview ({len(intro_note.split())} words):\n    \"{intro_note}\"")
             result["status"]  = "dry_run"
             result["message"] = f"Dry run: simulated application for {job.get('title')}"
             _close_any_blocking_modal(page)

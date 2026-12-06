@@ -51,7 +51,7 @@ def fence(label: str, text: str, limit: int) -> str:
 
 
 # ── Secrets ─────────────────────────────────────────────────
-_SECRET_SHAPES = re.compile(
+SECRET_SHAPES = re.compile(
     # word-boundary anchored, and the generic sk- shape must contain a digit, so words like
     # "task-scheduling-microservices" or "risk-assessment-dashboard" are never mistaken for keys
     r"\bAKIA[0-9A-Z]{16}\b|\bAIza[0-9A-Za-z_\-]{30,}|\bgsk_[A-Za-z0-9]{20,}|\bxai-[A-Za-z0-9]{20,}|"
@@ -84,7 +84,7 @@ def configured_secrets() -> list[str]:
 def contains_secret(text: str) -> bool:
     if not text:
         return False
-    if _SECRET_SHAPES.search(text):
+    if SECRET_SHAPES.search(text):
         return True
     compact = re.sub(r"\s+", "", text)
     return any(s in text or s.replace(" ", "") in compact for s in configured_secrets())

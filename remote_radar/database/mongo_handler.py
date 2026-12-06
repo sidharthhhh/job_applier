@@ -7,6 +7,10 @@ from datetime import datetime, timedelta, timezone
 from pymongo import MongoClient, ASCENDING
 from pymongo.errors import DuplicateKeyError
 
+from applog import get_logger
+
+log = get_logger(__name__)
+
 
 class RemoteRadarMongoHandler:
     def __init__(self, uri: str, db_name: str, jobs_col: str, emails_col: str, sent_col: str):
@@ -16,7 +20,7 @@ class RemoteRadarMongoHandler:
         self.emails = self.db[emails_col]
         self.sent   = self.db[sent_col]
         self._ensure_indexes()
-        print(f"[RR MongoDB] ✅ Connected to '{db_name}'")
+        log.info(f"[RR MongoDB] ✅ Connected to '{db_name}'")
 
     def _ensure_indexes(self):
         self.jobs.create_index([("job_id", ASCENDING)], unique=True, sparse=True)
@@ -51,7 +55,7 @@ class RemoteRadarMongoHandler:
                     pass
             return False
         except Exception as e:
-            print(f"[RR MongoDB] save_job error: {e}")
+            log.info(f"[RR MongoDB] save_job error: {e}")
             return False
 
     def clean_irrelevant_jobs(self, job_ids: list[str]) -> int:
@@ -65,7 +69,7 @@ class RemoteRadarMongoHandler:
             res = self.jobs.delete_many({"job_id": {"$in": unique_ids}})
             return res.deleted_count
         except Exception as e:
-            print(f"[RR MongoDB] ⚠️ Error cleaning irrelevant jobs: {e}")
+            log.warning(f"[RR MongoDB] ⚠️ Error cleaning irrelevant jobs: {e}")
             return 0
 
     def save_email(self, record: dict) -> bool:
@@ -75,7 +79,7 @@ class RemoteRadarMongoHandler:
         except DuplicateKeyError:
             return False
         except Exception as e:
-            print(f"[RR MongoDB] save_email error: {e}")
+            log.info(f"[RR MongoDB] save_email error: {e}")
             return False
 
     def mark_email_invalid(self, email: str, reason: str = "invalid"):
@@ -119,7 +123,7 @@ class RemoteRadarMongoHandler:
                 {"$set": {"status": "sent", "last_sent_at": now}},
             )
         except Exception as e:
-            print(f"[RR MongoDB] log_sent_email error: {e}")
+            log.info(f"[RR MongoDB] log_sent_email error: {e}")
 
     def close(self):
         self.client.close()

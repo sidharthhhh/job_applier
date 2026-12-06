@@ -8,6 +8,10 @@ from __future__ import annotations
 
 from config import Config as BaseConfig
 
+from applog import get_logger
+
+log = get_logger(__name__)
+
 
 def _list(raw: str) -> list[str]:
     return [x.strip() for x in (raw or "").split(",") if x.strip()]
@@ -136,22 +140,22 @@ class CompanyIntelConfig:
 
     @classmethod
     def display(cls):
-        print("=" * 55)
-        print("🏢 COMPANY INTEL CONFIGURATION")
-        print("=" * 55)
-        print(f"  Active Profile   : {cls.PROFILE_NAME}")
-        print(f"  Source           : {cls.SOURCE}")
+        log.info("=" * 55)
+        log.info("🏢 COMPANY INTEL CONFIGURATION")
+        log.info("=" * 55)
+        log.info(f"  Active Profile   : {cls.PROFILE_NAME}")
+        log.info(f"  Source           : {cls.SOURCE}")
         if cls.SOURCE in ("boards", "all"):
-            print(f"  Job boards       : {', '.join(cls.BOARDS)}")
+            log.info(f"  Job boards       : {', '.join(cls.BOARDS)}")
         if cls.SOURCE in ("yc", "all"):
-            print(f"  Company keywords : {', '.join(cls.COMPANY_KEYWORDS[:8])}{'…' if len(cls.COMPANY_KEYWORDS) > 8 else ''}")
-            print(f"  Regions          : {', '.join(cls.REGIONS) or 'any'}")
-            print(f"  Hiring only      : {cls.ONLY_HIRING} | Max team size: {cls.MAX_TEAM_SIZE or 'any'}")
-        print(f"  Companies/run    : {cls.LIMIT} | Workers: {cls.WORKERS} | Pages/site: {cls.MAX_PAGES_PER_SITE}")
-        print(f"  Job keywords     : {', '.join(cls.JOB_KEYWORDS[:8])}{'…' if len(cls.JOB_KEYWORDS) > 8 else ''}")
-        print(f"  Wikidata/GitHub  : {cls.USE_WIKIDATA}/{cls.USE_GITHUB} | MX check: {cls.VERIFY_EMAIL_MX} | AI summary: {cls.AI_SUMMARY}")
-        print(f"  MongoDB          : {cls.MONGO_DB}.{cls.COLLECTION}")
-        print("=" * 55)
+            log.info(f"  Company keywords : {', '.join(cls.COMPANY_KEYWORDS[:8])}{'…' if len(cls.COMPANY_KEYWORDS) > 8 else ''}")
+            log.info(f"  Regions          : {', '.join(cls.REGIONS) or 'any'}")
+            log.info(f"  Hiring only      : {cls.ONLY_HIRING} | Max team size: {cls.MAX_TEAM_SIZE or 'any'}")
+        log.info(f"  Companies/run    : {cls.LIMIT} | Workers: {cls.WORKERS} | Pages/site: {cls.MAX_PAGES_PER_SITE}")
+        log.info(f"  Job keywords     : {', '.join(cls.JOB_KEYWORDS[:8])}{'…' if len(cls.JOB_KEYWORDS) > 8 else ''}")
+        log.info(f"  Wikidata/GitHub  : {cls.USE_WIKIDATA}/{cls.USE_GITHUB} | MX check: {cls.VERIFY_EMAIL_MX} | AI summary: {cls.AI_SUMMARY}")
+        log.info(f"  MongoDB          : {cls.MONGO_DB}.{cls.COLLECTION}")
+        log.info("=" * 55)
 
 
 # The person the root Config loaded at import (never reloads it); run_pipeline loads --profile

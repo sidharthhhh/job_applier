@@ -21,6 +21,10 @@ from typing import Callable
 
 from playwright.sync_api import Page
 
+from applog import get_logger
+
+log = get_logger(__name__)
+
 WELLFOUND_BASE = "https://wellfound.com"
 
 
@@ -157,7 +161,7 @@ def _parse_apollo_state(page: Page) -> list[dict]:
         return jobs
 
     except Exception as e:
-        print(f"[WF Scraper] Apollo parse error: {e}")
+        log.info(f"[WF Scraper] Apollo parse error: {e}")
         return []
 
 
@@ -215,7 +219,7 @@ def _scrape_role_pages(
             else:
                 url = f"{base_url}?page={pg}"
 
-            print(f"[WF Scraper]   Page {pg}: {url}")
+            log.info(f"[WF Scraper]   Page {pg}: {url}")
             try:
                 page.goto(url, wait_until="load", timeout=40000)
                 _wait_for_react(page, seconds=7)
@@ -237,10 +241,10 @@ def _scrape_role_pages(
                 stats["kept"] += len(kept)
                 all_jobs.extend(kept)
                 if keep:
-                    print(f"[WF Scraper]   → {len(new)} listings on page {pg}, "
+                    log.info(f"[WF Scraper]   → {len(new)} listings on page {pg}, "
                           f"{len(kept)} match your profile ({len(all_jobs)} kept)")
                 else:
-                    print(f"[WF Scraper]   → {len(new)} jobs on page {pg} ({len(all_jobs)} total)")
+                    log.info(f"[WF Scraper]   → {len(new)} jobs on page {pg} ({len(all_jobs)} total)")
 
                 # An empty page = no more pages. A page of jobs already seen (on another role page or the
                 # worldwide feed) is NOT the end: later pages can still hold new ones, so keep going.
@@ -248,7 +252,7 @@ def _scrape_role_pages(
                     break
 
             except Exception as e:
-                print(f"[WF Scraper]   Page {pg} error: {e}")
+                log.info(f"[WF Scraper]   Page {pg} error: {e}")
                 break
 
             time.sleep(random.uniform(2, 4))
@@ -280,7 +284,7 @@ def scrape_wellfound_jobs(
         stats.setdefault(k, v)
 
     for slug in role_slugs:
-        print(f"\n[WF Scraper] Scraping role: '{slug}' | Location: '{location_slug or 'worldwide'}'")
+        log.info(f"\n[WF Scraper] Scraping role: '{slug}' | Location: '{location_slug or 'worldwide'}'")
 
         # Scrape up to 3 pages per role (deduplicated across roles through the shared seen_ids)
         max_pages = max(1, min(3, max_per_role // 20))
@@ -289,12 +293,12 @@ def scrape_wellfound_jobs(
         all_jobs.extend(jobs)
 
         status = "📌" if jobs else "⚠️ "
-        print(f"[WF Scraper] {status} {len(jobs)} {'matching' if keep else 'unique'} jobs added from '{slug}'")
+        log.info(f"[WF Scraper] {status} {len(jobs)} {'matching' if keep else 'unique'} jobs added from '{slug}'")
         time.sleep(random.uniform(2, 3))
 
     if keep:
-        print(f"\n[WF Scraper] Total: {len(all_jobs)} jobs for your profile, from {stats['listings']} listings "
+        log.info(f"\n[WF Scraper] Total: {len(all_jobs)} jobs for your profile, from {stats['listings']} listings "
               f"on {stats['pages']} pages across {len(role_slugs)} roles")
     else:
-        print(f"\n[WF Scraper] Total: {len(all_jobs)} jobs across {len(role_slugs)} roles")
+        log.info(f"\n[WF Scraper] Total: {len(all_jobs)} jobs across {len(role_slugs)} roles")
     return all_jobs

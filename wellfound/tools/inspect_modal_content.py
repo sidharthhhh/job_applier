@@ -4,6 +4,10 @@ from playwright.sync_api import sync_playwright
 
 from wellfound.session.session_manager import SESSION_FILE   # default profile's cookies
 
+from applog import get_logger
+
+log = get_logger(__name__)
+
 with sync_playwright() as p:
     browser = p.chromium.launch(headless=True)
     ctx = browser.new_context()
@@ -51,9 +55,9 @@ with sync_playwright() as p:
             return results;
         }""")
         for g in groups:
-            print("---")
-            print("Name:", g['name'])
-            print("Type:", g['type'])
-            print("ParentText:", repr(g['parentText']))
-            print("LabelText:", repr(g['labelText']))
+            log.info("---")
+            log.info("%s %s", "Name:", g['name'])
+            log.info("%s %s", "Type:", g['type'])
+            log.info("%s %s", "ParentText:", repr(g['parentText']))
+            log.info("%s %s", "LabelText:", repr(g['labelText']))
     browser.close()

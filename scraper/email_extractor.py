@@ -5,6 +5,10 @@ Extracts email addresses from LinkedIn post text using Regex
 
 import re
 
+from applog import get_logger
+
+log = get_logger(__name__)
+
 
 # Standard email regex pattern — local part starts & ends with alphanumeric (1+ chars)
 EMAIL_REGEX = re.compile(
@@ -111,5 +115,5 @@ def extract_emails_from_posts(posts: list[dict]) -> list[dict]:
                     "hashtags": post.get("hashtags", []),
                 })
 
-    print(f"[EmailExtractor] Found {len(email_records)} unique emails from {len(posts)} posts")
+    log.info(f"[EmailExtractor] Found {len(email_records)} unique emails from {len(posts)} posts")
     return email_records

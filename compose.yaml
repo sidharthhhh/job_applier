@@ -68,6 +68,7 @@ services:
       - ./wellfound/session:/data/sessions/wellfound     # Wellfound cookies
       - ./naukri/session:/data/sessions/naukri           # Naukri cookies
       - ./exports:/app/exports                           # Remote Radar CSV output
+      - ./logs:/app/logs                                 # one log file per run (secrets masked)
       - chrome-profiles:/data/chrome-profiles            # Linux browser profiles (never the host's Chrome)
     shm_size: 1gb                 # Chromium needs more than Docker's 64 MB default /dev/shm
     security_opt:

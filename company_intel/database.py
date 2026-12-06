@@ -6,6 +6,10 @@ from datetime import datetime, timedelta, timezone
 
 from pymongo import ASCENDING, DESCENDING, MongoClient
 
+from applog import get_logger
+
+log = get_logger(__name__)
+
 
 class CompanyIntelDB:
     def __init__(self, uri: str, db_name: str, collection: str = "company_profiles"):
@@ -15,7 +19,7 @@ class CompanyIntelDB:
         self.col.create_index([("domain", ASCENDING)], unique=True)
         self.col.create_index([("researched_at", DESCENDING)])
         self.col.create_index([("relevant_job_count", DESCENDING)])
-        print(f"[Company Intel] ✅ Connected to '{db_name}.{collection}'")
+        log.info(f"[Company Intel] ✅ Connected to '{db_name}.{collection}'")
 
     def recently_researched(self, days: int) -> set[str]:
         if days <= 0:

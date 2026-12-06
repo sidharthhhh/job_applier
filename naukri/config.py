@@ -17,6 +17,10 @@ if hasattr(sys.stderr, "reconfigure"):
 
 from config import Config as BaseConfig
 
+from applog import get_logger
+
+log = get_logger(__name__)
+
 
 def _list(raw: str) -> list[str]:
     return [x.strip() for x in (raw or "").split(",") if x.strip()]
@@ -168,34 +172,34 @@ class NaukriConfig:
         )
         fresh_display = f"Last {cls.FRESHNESS_DAYS} days" if cls.FRESHNESS_DAYS > 0 else "All Time"
 
-        print("=" * 55)
-        print("📋 NAUKRI CONFIGURATION")
-        print("=" * 55)
-        print(f"  Active Profile   : {cls.PROFILE_NAME}")
-        print(f"  Pipeline Mode    : {mode}")
+        log.info("=" * 55)
+        log.info("📋 NAUKRI CONFIGURATION")
+        log.info("=" * 55)
+        log.info(f"  Active Profile   : {cls.PROFILE_NAME}")
+        log.info(f"  Pipeline Mode    : {mode}")
         if cls.KUBERNETES_MODE:
-            print("  Role Focus       : ☸️  KUBERNETES ONLY (--kubernetes)")
+            log.info("  Role Focus       : ☸️  KUBERNETES ONLY (--kubernetes)")
         if cls.DRY_RUN:
-            print("  Dry Run          : 🧪 YES (no applications, no emails)")
-        print(f"  Keywords         : {', '.join(cls.KEYWORDS)}")
-        print(f"  Locations        : {loc_display}")
-        print(f"  Freshness Filter : {fresh_display}")
-        print(f"  Target Max Exp   : <= {cls.MAX_TARGET_EXPERIENCE} years")
-        print(f"  Browser Mode     : {'Headless' if cls.HEADLESS else 'Visible Chrome (safe from Akamai WAF)'}")
-        print(f"  Auto Apply       : {'✅ Yes' if cls.AUTO_APPLY else '❌ No'}")
-        print(f"  AI chain         : {BaseConfig.ai_chain_label()}")
-        print(f"  Candidate        : {c['name']} ({c['role']})")
-        print(f"  Total Exp        : {c['exp']} (Relevant: {c['relevant_exp']})")
-        print(f"  Current CTC      : {c['current_ctc'] or '⚠️ not set'}")
-        print(f"  Expected CTC     : {c['expected_ctc'] or '⚠️ not set'}")
-        print(f"  Notice Period    : {c['notice_period'] or '⚠️ not set'}")
-        print(f"  Location         : {c['current_location'] or '⚠️ not set'}")
-        print(f"  Qualification    : {c['highest_qualification'] or '⚠️ not set'}")
-        print(f"  Max Applies/Day  : {cls.MAX_APPLIES_PER_DAY}")
-        print(f"  Apply Cooldown   : {cls.APPLY_COOLDOWN_DAYS} days")
-        print(f"  MongoDB DB       : {cls.MONGO_DB}")
-        print(f"  Resume           : {cls.RESUME_PATH}")
-        print("=" * 55)
+            log.info("  Dry Run          : 🧪 YES (no applications, no emails)")
+        log.info(f"  Keywords         : {', '.join(cls.KEYWORDS)}")
+        log.info(f"  Locations        : {loc_display}")
+        log.info(f"  Freshness Filter : {fresh_display}")
+        log.info(f"  Target Max Exp   : <= {cls.MAX_TARGET_EXPERIENCE} years")
+        log.info(f"  Browser Mode     : {'Headless' if cls.HEADLESS else 'Visible Chrome (safe from Akamai WAF)'}")
+        log.info(f"  Auto Apply       : {'✅ Yes' if cls.AUTO_APPLY else '❌ No'}")
+        log.info(f"  AI chain         : {BaseConfig.ai_chain_label()}")
+        log.info(f"  Candidate        : {c['name']} ({c['role']})")
+        log.info(f"  Total Exp        : {c['exp']} (Relevant: {c['relevant_exp']})")
+        log.info(f"  Current CTC      : {c['current_ctc'] or '⚠️ not set'}")
+        log.info(f"  Expected CTC     : {c['expected_ctc'] or '⚠️ not set'}")
+        log.info(f"  Notice Period    : {c['notice_period'] or '⚠️ not set'}")
+        log.info(f"  Location         : {c['current_location'] or '⚠️ not set'}")
+        log.info(f"  Qualification    : {c['highest_qualification'] or '⚠️ not set'}")
+        log.info(f"  Max Applies/Day  : {cls.MAX_APPLIES_PER_DAY}")
+        log.info(f"  Apply Cooldown   : {cls.APPLY_COOLDOWN_DAYS} days")
+        log.info(f"  MongoDB DB       : {cls.MONGO_DB}")
+        log.info(f"  Resume           : {cls.RESUME_PATH}")
+        log.info("=" * 55)
 
 
 # The person the root Config loaded at import (never reloads it); run_pipeline loads --profile

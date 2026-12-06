@@ -18,6 +18,10 @@ from playwright.sync_api import Page
 
 from config import data_path
 
+from applog import get_logger
+
+log = get_logger(__name__)
+
 if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 
@@ -326,7 +330,7 @@ def screening_answer_is_safe(answer: str, candidate: dict) -> bool:
     own = tuple(str(v) for v in (candidate or {}).values() if isinstance(v, str) and len(v) >= 6)
     problems = output_problems(answer, min_words=1, max_words=30, allowed_values=own)
     if problems:
-        print(f"[Naukri] 🛡️  Guardrail rejected AI answer ({'; '.join(problems)}) — using profile answer")
+        log.info(f"[Naukri] 🛡️  Guardrail rejected AI answer ({'; '.join(problems)}) — using profile answer")
         return False
     return True
 
@@ -819,7 +823,7 @@ def auto_apply_to_job(page: Page, job: dict, candidate: dict, **_ignored) -> dic
 
         chatbot_solved = False
         if chatbot:
-            print("[Naukri Apply] 📝 Screening questionnaire detected — solving answers...")
+            log.info("[Naukri Apply] 📝 Screening questionnaire detected — solving answers...")
             for turn in range(8):
                 drawer = page.query_selector(".chatbot_Drawer, .chatbot_content, .questContainer, form[name='chatbotForm']")
                 if not drawer or not drawer.is_visible():
@@ -906,18 +910,18 @@ def auto_apply_to_job(page: Page, job: dict, candidate: dict, **_ignored) -> dic
                             candidate=candidate,
                             job=job,
                         )
-                        print(f"[Naukri Apply] 🤖 Screening Answer: \"{ai_answer}\"")
+                        log.info(f"[Naukri Apply] 🤖 Screening Answer: \"{ai_answer}\"")
                         text_input.click()
                         time.sleep(0.3)
                         page.keyboard.type(ai_answer, delay=15)
                         time.sleep(0.8)
                     except Exception as err:
-                        print(f"[Naukri Apply] ⚠️ Error typing answer: {err}")
+                        log.warning(f"[Naukri Apply] ⚠️ Error typing answer: {err}")
 
                 # Also run general form solver for static inputs if any
                 form_logs = _solve_naukri_screening_form(page, candidate)
                 for fl in form_logs:
-                    print(f"[Naukri Apply] 📝 {fl}")
+                    log.info(f"[Naukri Apply] 📝 {fl}")
 
                 # 3. Click Send / Save button
                 send_btn = page.query_selector(
