@@ -7,7 +7,7 @@ clipboard and opens the chat site. YOU paste it, send it and copy the answer; th
 cleans it, checks it with the guardrails and continues. Every answer is checked again by the normal
 email/outreach validators afterwards.
 
-Rules (see assets/ASSISTED_AI_MODE_PLAN.md):
+Rules:
   · the chat websites are NEVER automated (no typing into them, no reading their pages) — a person does that
   · only drafting tasks (ASSISTED_FOR: email, outreach, summary) — never live-apply steps
   · never runs without a person at the keyboard (NON_INTERACTIVE / no terminal → unavailable)

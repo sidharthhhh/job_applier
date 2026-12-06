@@ -40,14 +40,11 @@ debug_output/
 *.jpg
 *.jpeg
 *.html
-a.jpeg
 # ─── Personal Documents & Resumes ───────────────────────────
 *.pdf
 *.docx
 *.doc
 !assets/README.txt
-# private feature plans (never committed)
-assets/ASSISTED_AI_MODE_PLAN.md
 # private product research & reports (never committed)
 research_notes/
 reports/
