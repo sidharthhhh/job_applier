@@ -23,10 +23,11 @@ from pathlib import Path
 
 from ai import clipboard
 from ai.guardrails import output_problems
+from config import data_path
 
 SITES = {"chatgpt": "https://chatgpt.com/", "claude": "https://claude.ai/new", "gemini": "https://gemini.google.com/app"}
 SITE_NAMES = {"chatgpt": "ChatGPT", "claude": "Claude", "gemini": "Gemini"}
-EXPORT_ROOT = Path(__file__).resolve().parent.parent / "exports" / "assisted"
+EXPORT_ROOT = Path(data_path("exports", "assisted"))
 JSON_PURPOSES = {"outreach", "summary"}
 MAX_ATTEMPTS = 5
 

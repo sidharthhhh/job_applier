@@ -3,10 +3,9 @@ Inspect Wellfound applications page to see the exact 57 applied jobs.
 """
 import json
 import time
-from pathlib import Path
 from playwright.sync_api import sync_playwright
 
-SESSION_FILE = Path(__file__).resolve().parent.parent / "session" / "wf_cookies.json"
+from wellfound.session.session_manager import SESSION_FILE   # default profile's cookies
 
 with sync_playwright() as p:
     browser = p.chromium.launch(headless=True)

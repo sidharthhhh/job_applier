@@ -9,13 +9,15 @@ import json
 from pathlib import Path
 from playwright.sync_api import sync_playwright, Playwright, Browser, BrowserContext, Page
 
+from config import data_path
+
 if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 if hasattr(sys.stderr, "reconfigure"):
     sys.stderr.reconfigure(encoding="utf-8", errors="replace")
 
-# NAUKRI_SESSION_DIR lets Docker keep cookies on a mounted volume (default: this folder)
-SESSION_DIR = Path(os.environ.get("NAUKRI_SESSION_DIR") or Path(__file__).resolve().parent)
+# NAUKRI_SESSION_DIR lets Docker keep cookies on a mounted volume (default: naukri/session/ in your data folder)
+SESSION_DIR = Path(os.environ.get("NAUKRI_SESSION_DIR") or data_path("naukri", "session"))
 SESSION_FILE = SESSION_DIR / "naukri_cookies.json"  # default profile
 
 

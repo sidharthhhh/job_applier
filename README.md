@@ -185,7 +185,7 @@ pip install -e .                      # pinned requirements + the `job-applier` 
 python -m playwright install chromium
 ```
 
-`job-applier` is the same command as `python main.py`: every example in this README works with either (`job-applier --wellfound --profile myname --status`). Already have a checkout? Run `pip install -e .` once after pulling. Keep it editable (`-e`): the app reads `.env`, `profiles/` and sessions from this folder.
+`job-applier` is the same command as `python main.py`: every example in this README works with either (`job-applier --wellfound --profile myname --status`). Already have a checkout? Run `pip install -e .` once after pulling. Your settings and data (`.env`, `profiles/`, sessions, `exports/`, `assets/`) are read from this folder, whatever folder you run the command from. To keep them somewhere else, set `JOB_APPLIER_HOME` in your shell (e.g. `$env:JOB_APPLIER_HOME="D:/job-data"`); relative paths such as `RESUME_PATH=assets/resume.pdf` then mean inside that folder.
 
 ### 2. Configure
 

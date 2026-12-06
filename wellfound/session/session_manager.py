@@ -10,8 +10,10 @@ import time
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 
-# WELLFOUND_SESSION_DIR lets Docker keep cookies on a mounted volume (default: this folder)
-SESSION_DIR = Path(os.environ.get("WELLFOUND_SESSION_DIR") or Path(__file__).resolve().parent)
+from config import data_path
+
+# WELLFOUND_SESSION_DIR lets Docker keep cookies on a mounted volume (default: wellfound/session/ in your data folder)
+SESSION_DIR = Path(os.environ.get("WELLFOUND_SESSION_DIR") or data_path("wellfound", "session"))
 SESSION_FILE = SESSION_DIR / "wf_cookies.json"
 LOGIN_URL = "https://wellfound.com/login"
 JOBS_URL = "https://wellfound.com/jobs"
@@ -32,7 +34,7 @@ def get_session_file(profile: str = "default") -> Path:
         if p_file.exists():
             return p_file
         # Check session/<profile>/wf_cookies.json
-        root_prof_file = SESSION_DIR.parent.parent / "session" / prof / "wf_cookies.json"
+        root_prof_file = Path(data_path("session", prof, "wf_cookies.json"))
         if root_prof_file.exists():
             return root_prof_file
     # Fallback to default wf_cookies.json

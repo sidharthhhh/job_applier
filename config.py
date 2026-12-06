@@ -7,9 +7,24 @@ from profiles/<name>/profile.env (via --profile <name> or PROFILE env var).
 import os
 from dotenv import dotenv_values
 
-BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+CODE_DIR = os.path.dirname(os.path.abspath(__file__))
+# Your data folder (BASE_DIR) holds .env, profiles/, session/, exports/ and assets/: this project folder, or the
+# folder named by JOB_APPLIER_HOME. Set that in the shell (it says where .env is), e.g. to keep your data outside
+# the code or after a non-editable `pip install .`.
+BASE_DIR = os.path.abspath(os.path.expanduser(os.environ.get("JOB_APPLIER_HOME", "").strip() or CODE_DIR))
 ROOT_ENV_PATH = os.path.join(BASE_DIR, ".env")
 PROFILES_DIR = os.path.join(BASE_DIR, "profiles")
+
+
+def data_path(*parts: str) -> str:
+    """A path inside your data folder (BASE_DIR), e.g. data_path("exports", "jobs.csv")."""
+    return os.path.join(BASE_DIR, *parts)
+
+
+def resolve_data_path(path: str) -> str:
+    """A relative path from your settings (RESUME_PATH=assets/resume.pdf) means inside the data folder, from any cwd."""
+    path = os.path.expanduser((path or "").strip())
+    return os.path.normpath(path if os.path.isabs(path) else data_path(path)) if path else ""
 
 # Snapshot shell-exported env vars before reading .env files so shell overrides still win.
 # A value identical to the root .env is NOT a shell override: it was copied into os.environ by some
@@ -284,7 +299,7 @@ class Config:
         cls.YOUR_LINKEDIN = get_personal("YOUR_LINKEDIN", "").strip()
         cls.YOUR_GITHUB = get_personal("YOUR_GITHUB", "").strip()
         cls.YOUR_PORTFOLIO = get_personal("YOUR_PORTFOLIO", "").strip()
-        cls.RESUME_PATH = get_personal("RESUME_PATH", "assets/resume.pdf").strip()
+        cls.RESUME_PATH = resolve_data_path(get_personal("RESUME_PATH", "assets/resume.pdf"))
 
         # ─── AI PROVIDER & FALLBACK ─────────────────────────
         _alias = {"chatgpt": "openai", "gpt": "openai", "anthropic": "claude", "groq": "grok", "xai": "grok"}

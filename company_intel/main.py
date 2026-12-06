@@ -40,8 +40,7 @@ if hasattr(sys.stderr, "reconfigure"):
 if not __package__:
     sys.path[0] = str(Path(__file__).resolve().parents[1])
 
-ROOT = Path(__file__).resolve().parent.parent
-
+from config import data_path
 from company_intel.config import CompanyIntelConfig as Config  # noqa: E402
 from company_intel.database import CompanyIntelDB  # noqa: E402
 from company_intel.http import PoliteClient  # noqa: E402
@@ -52,7 +51,7 @@ from company_intel.sources import (  # noqa: E402
     board_companies, domain_companies, wellfound_companies, yc_companies,
 )
 
-EXPORT_DIR = ROOT / "exports"
+EXPORT_DIR = Path(data_path("exports"))
 CSV_FIELDS = [
     "name", "domain", "website", "description", "sources", "domain_found_by", "wellfound", "yc_batch", "yc_stage", "team_size", "founded",
     "location", "regions", "founders", "founder_linkedins", "founder_x", "emails", "role_emails",

@@ -16,8 +16,8 @@ dynamic = ["dependencies"]
 [project.scripts]
 job-applier = "main:cli"
 
-# Install with `pip install -e .` (editable). The app still keeps its data next to the code
-# (.env, profiles/, session/, exports/), so a regular `pip install .` copy would not find it.
+# Install with `pip install -e .` (editable). Your data (.env, profiles/, session/, exports/, assets/) is read from
+# the project folder, or from the folder in JOB_APPLIER_HOME: set that when you install with a plain `pip install .`.
 [tool.setuptools]
 py-modules = ["config", "main"]
 

@@ -12,9 +12,6 @@ from playwright.sync_api import sync_playwright, BrowserContext, Page, TimeoutEr
 
 from config import Config  # Used for HEADLESS setting
 
-COOKIE_FILE = os.path.join(os.path.dirname(__file__), "..", "session", "cookies.json")
-SESSION_DIR  = os.path.join(os.path.dirname(__file__), "..", "session")
-PROFILE_DIR  = os.path.join(SESSION_DIR, "chrome_profile")
 
 # ── Realistic Chrome versions to rotate (only used as fallback UA) ──────────
 CHROME_VERSIONS = [

@@ -15,11 +15,10 @@ Usage:
 import json
 import time
 import argparse
-from pathlib import Path
 from playwright.sync_api import sync_playwright
 
-ROOT         = Path(__file__).resolve().parent.parent.parent
-SESSION_DIR  = Path(__file__).resolve().parent.parent / "session"
+from wellfound.session.session_manager import get_target_save_file   # the file the pipeline reads
+
 LOGIN_URL    = "https://wellfound.com/login"
 JOBS_URL     = "https://wellfound.com/jobs"
 
@@ -38,7 +37,7 @@ def parse_args():
 def main():
     args = parse_args()
     prof = (args.profile or "default").strip().lower()
-    session_file = SESSION_DIR / (f"wf_cookies_{prof}.json" if prof not in ("default", "") else "wf_cookies.json")
+    session_file = get_target_save_file(prof)
 
     print("=" * 55)
     print(f"  Wellfound — One-Time Session Saver (Profile: {prof})")

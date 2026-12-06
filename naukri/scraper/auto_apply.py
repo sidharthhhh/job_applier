@@ -16,10 +16,11 @@ import json
 from pathlib import Path
 from playwright.sync_api import Page
 
+from config import data_path
+
 if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 
-ROOT = Path(__file__).resolve().parents[2]
 
 EMAIL_REGEX = re.compile(r"[a-zA-Z0-9._%+\-]+@[a-zA-Z0-9.\-]+\.[a-zA-Z]{2,}")
 IGNORE_DOMAINS = {
@@ -38,7 +39,7 @@ def _load_custom_rules() -> list[dict]:
     if _RULES_CACHE is not None:
         return _RULES_CACHE
     _RULES_CACHE = []
-    for p in (ROOT / "screening_qa.json", Path.cwd() / "screening_qa.json"):
+    for p in (Path(data_path("screening_qa.json")), Path.cwd() / "screening_qa.json"):
         if p.is_file():
             try:
                 _RULES_CACHE = json.loads(p.read_text(encoding="utf-8")).get("keyword_qa_rules", [])

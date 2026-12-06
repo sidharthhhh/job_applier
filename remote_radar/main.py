@@ -29,8 +29,7 @@ if hasattr(sys.stderr, "reconfigure"):
 if not __package__:
     sys.path[0] = str(Path(__file__).resolve().parents[1])
 
-ROOT = Path(__file__).resolve().parent.parent
-
+from config import data_path
 from remote_radar.config import RemoteRadarConfig as Config
 from remote_radar.database.mongo_handler import RemoteRadarMongoHandler
 from remote_radar.scraper.feed_fetcher import fetch_all_remote_feeds, FETCHERS
@@ -38,8 +37,8 @@ from config import Config as BaseConfig
 from ai.relevance_filter import K8S_ROLE_REGEX
 from mailer.email_verifier import verify_email
 
-EXPORT_CSV = ROOT / "exports" / "remote_contract_jobs.csv"
-EXPORT_CSV_K8S = ROOT / "exports" / "remote_contract_jobs_k8s.csv"
+EXPORT_CSV = Path(data_path("exports", "remote_contract_jobs.csv"))
+EXPORT_CSV_K8S = Path(data_path("exports", "remote_contract_jobs_k8s.csv"))
 
 
 _TITLE_SUFFIX = ""    # set by --title so a narrow run never overwrites the full CSV

@@ -14,7 +14,7 @@ ROOT = Path(__file__).resolve().parent.parent.parent
 
 from playwright.sync_api import sync_playwright
 
-SESSION_FILE = ROOT / "wellfound" / "session" / "wf_cookies.json"
+from wellfound.session.session_manager import SESSION_FILE   # default profile's cookies
 DEBUG_DIR    = ROOT / "wellfound" / "tools" / "debug_output"
 DEBUG_DIR.mkdir(exist_ok=True)
 
