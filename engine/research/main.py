@@ -260,7 +260,7 @@ def run_pipeline(args=None):
 
     if getattr(args, "outreach", False):
         from engine.core.config import Config as BaseConfig
-        from engine.research.outreach import run_outreach
+        from engine.research.outreach.pipeline import run_outreach
 
         profiles = list(db.col.find({"email_count": {"$gt": 0}}, {"_id": 0}).sort(
             [("relevant_job_count", -1), ("email_count", -1)]))

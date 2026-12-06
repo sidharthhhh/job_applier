@@ -277,7 +277,7 @@ def test_importing_wellfound_config_does_not_touch_os_environ():
 def test_outreach_drops_other_profiles_fit_and_rematches_jobs():
     from types import SimpleNamespace
 
-    from engine.research.outreach import for_active_profile
+    from engine.research.outreach.pipeline import for_active_profile
 
     cfg = SimpleNamespace(PROFILE_NAME="sidharth_fullstack", JOB_KEYWORDS=["backend engineer"], MAX_JOB_EXPERIENCE=3)
     rec = {"domain": "acme.dev",

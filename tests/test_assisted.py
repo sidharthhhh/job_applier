@@ -241,7 +241,7 @@ def test_clean_answer(raw, purpose, expected):
 
 
 def test_outreach_drafting_is_one_at_a_time_in_assisted_mode():
-    from engine.research.outreach import draft_all
+    from engine.research.outreach.pipeline import draft_all
 
     seen_threads = set()
 
@@ -297,7 +297,7 @@ def _body(company, greeting="Hi there,"):
 
 
 def test_export_pack_writes_parts_and_manifest(tmp_path):
-    from engine.research.outreach import export_pack
+    from engine.research.outreach.assisted_batch import export_pack
 
     copied = []
     res = export_pack(_pairs(3), _candidate(), tmp_path, spam_words=["free"], copy_fn=lambda t: copied.append(t) or True)
@@ -327,12 +327,12 @@ class _FakeStore:
 
 
 def _export(tmp_path):
-    from engine.research.outreach import export_pack
+    from engine.research.outreach.assisted_batch import export_pack
     return export_pack(_pairs(4), _candidate(ASSISTED_BATCH_SIZE=10), tmp_path, spam_words=["free"], copy_fn=lambda t: True)
 
 
 def test_import_pack_validates_and_saves(tmp_path):
-    from engine.research.outreach import import_pack
+    from engine.research.outreach.assisted_batch import import_pack
 
     res = _export(tmp_path)
     answer = "Here are your emails:\n```json\n" + json.dumps([
@@ -354,7 +354,7 @@ def test_import_pack_validates_and_saves(tmp_path):
 
 
 def test_import_refuses_other_profile_and_old_packs(tmp_path):
-    from engine.research.outreach import import_pack
+    from engine.research.outreach.assisted_batch import import_pack
 
     res = _export(tmp_path)
     with pytest.raises(ValueError, match="made for profile 'sidharth'"):
@@ -373,13 +373,14 @@ def test_import_refuses_other_profile_and_old_packs(tmp_path):
     ("not json at all", 0),
 ])
 def test_parse_pack_answer_shapes(raw, n):
-    from engine.research.outreach import parse_pack_answer
+    from engine.research.outreach.assisted_batch import parse_pack_answer
     assert len(parse_pack_answer(raw)) == n
 
 
 def test_imported_drafts_are_reused_by_the_normal_send_step(tmp_path):
     """An imported draft must look exactly like a dry-run draft to _reusable() (same address + profile, fresh)."""
-    from engine.research.outreach import _reusable, import_pack
+    from engine.research.outreach.pipeline import _reusable
+    from engine.research.outreach.assisted_batch import import_pack
 
     res = _export(tmp_path)
     answer = json.dumps([{"id": "acme.dev", "subject": "Infra tooling at Acme and my DevOps work",

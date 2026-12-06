@@ -12,7 +12,7 @@ import pytest
 from pymongo import MongoClient
 from pymongo.errors import PyMongoError
 
-from engine.research import outreach as o
+from engine.research.outreach import drafts, pipeline, review, storage
 
 URI = os.environ.get("MONGO_TEST_URI", "mongodb://localhost:27017")
 
@@ -48,9 +48,8 @@ def env(monkeypatch):
     import engine.mail.smtp_handler as smtp
 
     monkeypatch.setattr(ev, "verify_email", lambda e: (True, "ok"))
-    monkeypatch.setattr(o, "draft_email", lambda p, r, c: ({"subject": f"Platform work at {p['name']}",
-                                                           "body": o.finalize_body(_body(p["name"]))}, []))
-    monkeypatch.setattr(o, "check_spam_score", lambda t: {}, raising=False)
+    monkeypatch.setattr(pipeline, "draft_email", lambda p, r, c: ({"subject": f"Platform work at {p['name']}",
+                                                           "body": drafts.finalize_body(_body(p["name"]))}, []))
     import engine.ai.spam_check as spam
     monkeypatch.setattr(spam, "check_spam_score", lambda t: {})
 
@@ -59,13 +58,13 @@ def env(monkeypatch):
             raise AssertionError("drafting / reviewing must never create a mailer")
 
     monkeypatch.setattr(smtp, "SMTPHandler", NeverSend)
-    yield SimpleNamespace(db=db, base=base, cfg=cfg, store=o.OutreachStore(db), smtp=smtp)
+    yield SimpleNamespace(db=db, base=base, cfg=cfg, store=storage.OutreachStore(db), smtp=smtp)
     client.drop_database(name)
     client.close()
 
 
 def run(env, tmp_path, **kw):
-    return o.run_outreach(env.cfg, env.base, env.db, [dict(c) for c in COMPANIES], dry_run=False, limit=None,
+    return pipeline.run_outreach(env.cfg, env.base, env.db, [dict(c) for c in COMPANIES], dry_run=False, limit=None,
                           redraft=False, export_dir=tmp_path, **kw)
 
 
@@ -83,7 +82,7 @@ def test_review_approve_edit_reject(env, tmp_path):
     run(env, tmp_path)
     answers = iter(["a", "e", "a", "r"])
     edited = ("Better subject for Beta", _body("Beta").replace("short chat", "15-minute call"))
-    stats = o.review_drafts(env.store, {c["domain"]: c for c in COMPANIES}, env.base, tmp_path,
+    stats = review.review_drafts(env.store, {c["domain"]: c for c in COMPANIES}, env.base, tmp_path,
                             input_fn=lambda _: next(answers), edit_fn=lambda s, b: edited,
                             spam_check=lambda t: {})
     assert stats["approved"] == 2 and stats["rejected"] == 1 and stats["edited"] == 1
@@ -100,7 +99,7 @@ def test_a_draft_that_fails_the_checks_cannot_be_approved(env, tmp_path):
     env.db["company_outreach"].update_one({"domain": "acme.dev"},
                                           {"$set": {"body": "Call me on +91 98765 43210 " + _body("Acme")}})
     answers = iter(["a", "s", "q"])
-    stats = o.review_drafts(env.store, {}, env.base, tmp_path, input_fn=lambda _: next(answers),
+    stats = review.review_drafts(env.store, {}, env.base, tmp_path, input_fn=lambda _: next(answers),
                             spam_check=lambda t: {})
     assert stats["approved"] == 0
     assert env.db["company_outreach"].find_one({"domain": "acme.dev"})["status"] == "drafted"
@@ -109,7 +108,7 @@ def test_a_draft_that_fails_the_checks_cannot_be_approved(env, tmp_path):
 def _approve_all(env, tmp_path):
     run(env, tmp_path)
     answers = iter(["a", "a", "a"])
-    o.review_drafts(env.store, {}, env.base, tmp_path, input_fn=lambda _: next(answers), spam_check=lambda t: {})
+    review.review_drafts(env.store, {}, env.base, tmp_path, input_fn=lambda _: next(answers), spam_check=lambda t: {})
 
 
 def test_only_unchanged_fresh_approvals_are_sendable(env, tmp_path):
@@ -118,7 +117,7 @@ def test_only_unchanged_fresh_approvals_are_sendable(env, tmp_path):
     col.update_one({"domain": "beta.dev"}, {"$set": {"body": col.find_one({"domain": "beta.dev"})["body"] + " P.S. hi"}})
     col.update_one({"domain": "gamma.dev"},
                    {"$set": {"approved_at": datetime.now(timezone.utc) - timedelta(days=30)}})
-    ready, skipped = o.approved_items(env.store, {}, env.base, spam_check=lambda t: {})
+    ready, skipped = review.approved_items(env.store, {}, env.base, spam_check=lambda t: {})
     assert [it["recipient"]["email"] for it in ready] == ["careers@acme.dev"]
     assert skipped == {"changed after approval → review again": 1, "approval older than 14 days → review again": 1}
     assert col.find_one({"domain": "beta.dev"})["status"] == "drafted"      # back in the review queue
@@ -127,7 +126,7 @@ def test_only_unchanged_fresh_approvals_are_sendable(env, tmp_path):
 def test_send_sends_only_approved_drafts(env, tmp_path, monkeypatch):
     run(env, tmp_path)
     answers = iter(["a", "s", "r"])                     # approve Acme, skip Beta, reject Gamma
-    o.review_drafts(env.store, {}, env.base, tmp_path, input_fn=lambda _: next(answers), spam_check=lambda t: {})
+    review.review_drafts(env.store, {}, env.base, tmp_path, input_fn=lambda _: next(answers), spam_check=lambda t: {})
     sent = []
 
     class FakeMailer:
@@ -153,7 +152,7 @@ def test_send_sends_only_approved_drafts(env, tmp_path, monkeypatch):
 
 def test_send_dry_run_lists_without_sending(env, tmp_path):
     _approve_all(env, tmp_path)
-    res = o.run_outreach(env.cfg, env.base, env.db, [dict(c) for c in COMPANIES], dry_run=True, limit=None,
+    res = pipeline.run_outreach(env.cfg, env.base, env.db, [dict(c) for c in COMPANIES], dry_run=True, limit=None,
                          redraft=False, export_dir=tmp_path, send=True)
     assert res["approved"] == 3 and res["sent"] == 0              # NeverSend mailer was not touched
 
@@ -175,7 +174,7 @@ def test_other_tracks_pending_draft_is_never_overwritten(env, tmp_path):
 def test_gui_editors_are_told_to_wait(monkeypatch, editor, expected):
     monkeypatch.delenv("VISUAL", raising=False)
     monkeypatch.setenv("EDITOR", editor)
-    assert o.default_editor() == expected
+    assert review.default_editor() == expected
 
 
 def test_review_or_send_flags_never_start_a_research_run(monkeypatch):

@@ -121,7 +121,7 @@ def test_smtp_handler_refuses_duplicates_without_connecting(test_db, monkeypatch
 def test_outreach_claim_is_atomic_on_real_mongodb(test_db):
     from datetime import datetime, timedelta, timezone
 
-    from engine.research.outreach import OutreachStore
+    from engine.research.outreach.storage import OutreachStore
 
     db, _name = test_db
     store = OutreachStore(db)
