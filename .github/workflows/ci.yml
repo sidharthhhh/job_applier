@@ -79,6 +79,8 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements-dev.txt
           pip install -e .   # the `job-applier` command; lets every script import the project
+      - name: Chromium for the browser tests (Naukri apply flow on local pages)
+        run: python -m playwright install --with-deps chromium
       - name: Lint (ruff)
         run: ruff check . --output-format=github
       - name: Byte-compile all modules
