@@ -1,7 +1,7 @@
 """Company Intel: Wellfound / job-board sources, cross-source merging and website resolution (offline)."""
 
-from company_intel.resolver import DomainResolver, domain_from_links, norm_name
-from company_intel.sources import group_by_company, wellfound_companies
+from engine.research.resolver import DomainResolver, domain_from_links, norm_name
+from engine.research.sources import group_by_company, wellfound_companies
 
 
 def test_norm_name_matches_same_company_across_sources():
@@ -55,7 +55,7 @@ def test_same_company_on_two_boards_becomes_one_entry():
 
 
 def test_merge_across_yc_wellfound_and_boards():
-    from company_intel.main import _merge
+    from engine.research.main import _merge
 
     yc = [{"name": "Acme", "domain": "acme.dev", "website": "https://acme.dev", "source": "yc", "yc": {"batch": "W24"}}]
     wf = [{"name": "Acme", "domain": "", "source": "wellfound", "sources": ["wellfound"], "matched_jobs": 2,
@@ -131,7 +131,7 @@ def test_short_names_never_match_apply_links():
 
 
 def test_label_is_name():
-    from company_intel.resolver import _label_is_name
+    from engine.research.resolver import _label_is_name
 
     assert _label_is_name("acme.com", "acme") and _label_is_name("getacme.com", "acme") and _label_is_name("acmehq.io", "acme")
     assert not _label_is_name("tryhackme.com", "acme")
@@ -146,7 +146,7 @@ class ProbeClient:
 
 
 def test_guessed_job_board_must_belong_to_this_company():
-    from company_intel.research import _probe_is_this_company as probe
+    from engine.research.research import _probe_is_this_company as probe
 
     assert probe(ProbeClient("Acme"), "greenhouse", "acme", "acme.dev", "Acme")
     assert not probe(ProbeClient("ACME Industrial Supplies"), "greenhouse", "acme", "acme.dev", "Acme")
@@ -155,8 +155,8 @@ def test_guessed_job_board_must_belong_to_this_company():
 
 
 def test_region_locked_board_jobs_are_ignored(monkeypatch):
-    import remote_radar.scraper.feed_fetcher as ff
-    from company_intel.sources import board_companies
+    import engine.discovery.scraper.feed_fetcher as ff
+    from engine.research.sources import board_companies
 
     monkeypatch.setattr(ff, "fetch_all_remote_feeds", lambda sources, keywords=None: [
         {"company": "USOnly Inc", "title": "DevOps Engineer", "apply_url": "u1", "source": "Remotive", "eligible": False},

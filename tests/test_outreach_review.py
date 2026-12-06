@@ -12,7 +12,7 @@ import pytest
 from pymongo import MongoClient
 from pymongo.errors import PyMongoError
 
-from company_intel import outreach as o
+from engine.research import outreach as o
 
 URI = os.environ.get("MONGO_TEST_URI", "mongodb://localhost:27017")
 
@@ -44,14 +44,14 @@ def env(monkeypatch):
     cfg = SimpleNamespace(OUTREACH_MAX_PER_RUN=10, OUTREACH_REQUIRE_RELEVANT_JOB=False, OUTREACH_RECONTACT_DAYS=0,
                           OUTREACH_TARGET="auto", OUTREACH_AI_CONCURRENCY=1, JOB_KEYWORDS=[], MAX_JOB_EXPERIENCE=3,
                           PROFILE_NAME="sidharth", OUTREACH_DELAY_MIN=30, OUTREACH_DELAY_MAX=31)
-    import mailer.email_verifier as ev
-    import mailer.smtp_handler as smtp
+    import engine.mail.email_verifier as ev
+    import engine.mail.smtp_handler as smtp
 
     monkeypatch.setattr(ev, "verify_email", lambda e: (True, "ok"))
     monkeypatch.setattr(o, "draft_email", lambda p, r, c: ({"subject": f"Platform work at {p['name']}",
                                                            "body": o.finalize_body(_body(p["name"]))}, []))
     monkeypatch.setattr(o, "check_spam_score", lambda t: {}, raising=False)
-    import ai.llm_handler as llm
+    import engine.ai.llm_handler as llm
     monkeypatch.setattr(llm, "check_spam_score", lambda t: {})
 
     class NeverSend:
@@ -179,7 +179,7 @@ def test_gui_editors_are_told_to_wait(monkeypatch, editor, expected):
 
 
 def test_review_or_send_flags_never_start_a_research_run(monkeypatch):
-    import company_intel.main as cim
+    import engine.research.main as cim
 
     seen = {}
 

@@ -2,8 +2,8 @@
 
 import pytest
 
-from config import Config
-from naukri.scraper.auto_apply import (
+from engine.core.config import Config
+from personal.naukri.scraper.auto_apply import (
     _resolve_skill_experience,
     _word_based_screening_answer,
 )

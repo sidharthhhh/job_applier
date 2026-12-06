@@ -29,7 +29,7 @@ def test_db():
 
 
 def _registry(name, **kw):
-    from mailer.sent_registry import SentRegistry
+    from engine.mail.sent_registry import SentRegistry
 
     return SentRegistry(MONGO_TEST_URI, [name], **kw)
 
@@ -103,8 +103,8 @@ def test_repair_marks_stale_pending_leads_as_sent(test_db):
 def test_smtp_handler_refuses_duplicates_without_connecting(test_db, monkeypatch):
     db, name = test_db
     db["sent_emails"].insert_one({"email": "done@corp.com", "sent_at": datetime.now(timezone.utc)})
-    from config import Config
-    from mailer.smtp_handler import SMTPHandler
+    from engine.core.config import Config
+    from engine.mail.smtp_handler import SMTPHandler
 
     monkeypatch.setattr(Config, "MONGO_URI", MONGO_TEST_URI)
     monkeypatch.setattr(Config, "MONGO_DB", name)
@@ -121,7 +121,7 @@ def test_smtp_handler_refuses_duplicates_without_connecting(test_db, monkeypatch
 def test_outreach_claim_is_atomic_on_real_mongodb(test_db):
     from datetime import datetime, timedelta, timezone
 
-    from company_intel.outreach import OutreachStore
+    from engine.research.outreach import OutreachStore
 
     db, _name = test_db
     store = OutreachStore(db)

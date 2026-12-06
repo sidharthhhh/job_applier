@@ -10,8 +10,8 @@ from types import SimpleNamespace
 
 import pytest
 
-from wellfound.role_filter import is_desired_job
-from wellfound.scraper import job_scraper as js
+from personal.wellfound.role_filter import is_desired_job
+from personal.wellfound.scraper import job_scraper as js
 
 DEVOPS = ["devops", "site reliability", "platform engineer", "cloud engineer"]
 
@@ -116,8 +116,8 @@ def test_all_roles_keeps_every_listing(fake_site):
 # ── the pipeline wires it up ──────────────────────────────────
 @pytest.mark.parametrize("all_roles", [False, True])
 def test_pipeline_scrapes_with_the_profile_filter_and_tags_saves(monkeypatch, all_roles):
-    import wellfound.main as wm
-    from wellfound.config import WellfoundConfig as C
+    import personal.wellfound.main as wm
+    from personal.wellfound.config import WellfoundConfig as C
 
     seen, saved = {}, []
     listings = [job("1", "DevOps Engineer"), job("2", "Account Executive"), job("3", "Senior DevOps Engineer")]
@@ -169,8 +169,8 @@ def test_pipeline_scrapes_with_the_profile_filter_and_tags_saves(monkeypatch, al
 def test_pipeline_loads_the_requested_person(monkeypatch):
     """--profile goes to WellfoundConfig.load (which loads the root Config too). No --profile and --profile default
     both mean the root .env person: see test_profile_isolation.test_wellfound_without_a_profile_is_the_root_person."""
-    import wellfound.main as wm
-    from wellfound.config import WellfoundConfig as C
+    import personal.wellfound.main as wm
+    from personal.wellfound.config import WellfoundConfig as C
 
     calls = []
     monkeypatch.setattr(C, "load", classmethod(lambda cls, profile=None: calls.append(profile)))
@@ -183,7 +183,7 @@ def test_pipeline_loads_the_requested_person(monkeypatch):
 
 
 def test_an_unknown_profile_stops_with_a_message(capsys):
-    import wellfound.main as wm
+    import personal.wellfound.main as wm
 
     with pytest.raises(SystemExit) as stop:
         wm.run_pipeline(wm.parse_args(["--status", "--profile", "no_such_person_x"]))
@@ -196,7 +196,7 @@ def test_save_job_tags_the_profile():
     from pymongo import MongoClient
     from pymongo.errors import PyMongoError
 
-    from wellfound.database.mongo_handler import WellfoundMongoHandler
+    from personal.wellfound.database.mongo_handler import WellfoundMongoHandler
 
     uri = os.environ.get("MONGO_TEST_URI", "mongodb://localhost:27017")
     try:

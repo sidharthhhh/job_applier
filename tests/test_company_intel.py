@@ -1,8 +1,8 @@
 """Company Intel extractors & filters — pure, offline tests with sample HTML/JSON."""
 
-from company_intel import extractors as ex
-from company_intel.enrichers import relevant_jobs
-from company_intel.sources import domain_companies, normalize_domain
+from engine.research import extractors as ex
+from engine.research.enrichers import relevant_jobs
+from engine.research.sources import domain_companies, normalize_domain
 
 HOME = """
 <html><head>
@@ -133,7 +133,7 @@ def test_demo_funding_numbers_ignored():
 
 
 def test_testimonial_pages_do_not_produce_founders():
-    from company_intel import research
+    from engine.research import research
 
     testimonials = "".join(f"<p>{n}, Founder of Co{i}</p>" for i, n in enumerate(
         ["Guillermo Rauch", "Mike Krieger", "Solomon Hykes", "Kurt Mackey", "Lee Robinson"]))
@@ -155,7 +155,7 @@ def test_common_words_are_trimmed_from_names():
 
 
 def test_yc_ranking_prefers_relevant_companies():
-    from company_intel.sources import yc_companies
+    from engine.research.sources import yc_companies
 
     class FakeClient:
         def get_json(self, url, **_):

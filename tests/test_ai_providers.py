@@ -8,7 +8,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from config import Config
+from engine.core.config import Config
 
 ALL_ON = {p: True for p in Config.ALL_AI_PROVIDERS}
 
@@ -40,7 +40,7 @@ def _switch_on(cfg, monkeypatch, *names):
 
 # ── existing flow is untouched ────────────────────────────────
 def _old_chain(cfg):
-    """The chain exactly as ai/llm_handler.py built it before Claude/ChatGPT were added."""
+    """The chain exactly as engine/ai/llm_handler.py built it before Claude/ChatGPT were added."""
     providers = [cfg.AI_PROVIDER]
     if cfg.AI_FALLBACK_PROVIDER and cfg.AI_FALLBACK_PROVIDER not in ("none", cfg.AI_PROVIDER):
         providers.append(cfg.AI_FALLBACK_PROVIDER)
@@ -111,7 +111,7 @@ def test_unconfigured_provider_is_skipped(chain_cfg, monkeypatch):
 
 
 def test_generate_text_falls_through_the_chain(chain_cfg, monkeypatch):
-    from ai import llm_handler
+    from engine.ai import llm_handler
 
     monkeypatch.setattr(chain_cfg, "AI_PROVIDERS", ["claude", "openai", "gemini"])
     calls = []
@@ -130,14 +130,14 @@ def test_generate_text_falls_through_the_chain(chain_cfg, monkeypatch):
 
 
 def test_no_provider_means_templates(chain_cfg, monkeypatch):
-    from ai import llm_handler
+    from engine.ai import llm_handler
 
     monkeypatch.setattr(chain_cfg, "ENABLED_AI_PROVIDERS", {p: False for p in chain_cfg.ALL_AI_PROVIDERS})
     assert llm_handler._generate_text("hi", 100, 0.3) == (None, "templates")
 
 
 def test_ai_cli_flag_sets_chain_env(monkeypatch):
-    import main
+    import engine.cli as main
 
     monkeypatch.delenv("AI_PROVIDERS", raising=False)
     main._apply_ai_flag(["--linkedin", "--ai", "claude,openai"])
@@ -150,7 +150,7 @@ def test_ai_cli_flag_sets_chain_env(monkeypatch):
 # ── ChatGPT request shape ─────────────────────────────────────
 @pytest.mark.parametrize("model, reasoning", [("gpt-4.1-mini", False), ("gpt-5-mini", True), ("o4-mini", True)])
 def test_openai_payload(chain_cfg, monkeypatch, model, reasoning):
-    from ai import llm_handler
+    from engine.ai import llm_handler
 
     seen = {}
     monkeypatch.setattr(chain_cfg, "OPENAI_MODEL", model)
@@ -166,7 +166,7 @@ def test_openai_payload(chain_cfg, monkeypatch, model, reasoning):
 
 
 def test_openai_out_of_credit_stops_retrying(chain_cfg, monkeypatch):
-    from ai import llm_handler
+    from engine.ai import llm_handler
 
     calls = []
 
@@ -216,7 +216,7 @@ def _msg(text="Hello there", stop="end_turn"):
 
 @pytest.fixture
 def claude(monkeypatch):
-    from ai import claude_provider
+    from engine.ai import claude_provider
 
     claude_provider.reset()
     cfg = SimpleNamespace(CLAUDE_MODEL="claude-opus-5-5", CLAUDE_EFFORT="low", CLAUDE_MAX_TOKENS=16000,
@@ -284,7 +284,7 @@ def test_claude_keeps_only_the_fallback_models_answer(claude, monkeypatch):
 
 
 def test_unknown_provider_names_are_reported(capsys):
-    import main
+    import engine.cli as main
 
     assert Config.unknown_provider_names("claud, gemini, chatgpt") == ["claud"]
     main._apply_ai_flag(["--ai", "claud,gemini"])
@@ -319,8 +319,8 @@ def test_claude_drops_fallback_option_once_if_api_rejects_it(claude, monkeypatch
 
 
 def test_wellfound_note_skips_direct_ollama_when_switched_off(chain_cfg, monkeypatch):
-    from ai import llm_handler
-    from wellfound.scraper import auto_apply
+    from engine.ai import llm_handler
+    from personal.wellfound.scraper import auto_apply
 
     monkeypatch.setitem(chain_cfg.ENABLED_AI_PROVIDERS, "ollama", False)
     monkeypatch.setattr(llm_handler, "_generate_text", lambda *a, **k: (None, "templates"))
@@ -336,7 +336,7 @@ def test_wellfound_note_skips_direct_ollama_when_switched_off(chain_cfg, monkeyp
 
 def test_bad_claude_max_tokens_does_not_break_config(monkeypatch):
     monkeypatch.setitem(Config._ENV, "CLAUDE_MAX_TOKENS", "16k")
-    import config as config_mod
+    import engine.core.config as config_mod
     monkeypatch.setitem(config_mod._INITIAL_SHELL_ENV, "CLAUDE_MAX_TOKENS", "16k")
     try:
         Config.load()

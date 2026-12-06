@@ -5,8 +5,8 @@ Offline: fake HTTP client, no network.
 
 from datetime import datetime, timedelta, timezone
 
-from company_intel import signals as sg
-from company_intel import outreach as o
+from engine.research import signals as sg
+from engine.research import outreach as o
 
 NOW = datetime.now(timezone.utc)
 RECENT = NOW - timedelta(days=10)
@@ -107,7 +107,7 @@ def test_company_brief_includes_updates_hn_and_founders_words():
 
 
 def test_summary_material_uses_launch_and_updates():
-    from company_intel.summarize import build_material
+    from engine.research.summarize import build_material
     text = build_material({"name": "Acme", "domain": "acme.dev"},
                           {"launch": "Founders' own post on Hacker News: we build deploys for agents",
                            "updates": "Recent posts: Launching EU region (2026-11-20)"})

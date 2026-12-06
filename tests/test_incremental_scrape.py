@@ -9,7 +9,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from scraper import linkedin_scraper as ls
+from personal.linkedin.scraper import linkedin_scraper as ls
 
 
 def _post(i):
@@ -176,7 +176,7 @@ class FakeDB:
 
 
 def test_main_pipeline_keeps_posts_and_emails_when_stopped(monkeypatch):
-    import main
+    import personal.linkedin.main as main
 
     db = FakeDB()
     closed = []
@@ -241,7 +241,7 @@ def test_everything_searched_recently_means_no_scraping(fast, monkeypatch, capsy
 
 def test_restart_resumes_where_the_last_run_stopped(monkeypatch):
     """Run 1 is stopped during query 3; run 2 searches only queries 3 and 4 (real main.py + real scraper loop)."""
-    import main
+    import personal.linkedin.main as main
 
     db = FakeDB()
     monkeypatch.setattr(main, "MongoHandler", lambda: db)
@@ -293,8 +293,8 @@ def test_query_state_on_real_mongodb(monkeypatch):
     from pymongo import MongoClient
     from pymongo.errors import PyMongoError
 
-    from config import Config
-    from database.mongo_handler import MongoHandler
+    from engine.core.config import Config
+    from personal.linkedin.database.mongo_handler import MongoHandler
 
     uri = os.environ.get("MONGO_TEST_URI", "mongodb://localhost:27017")
     probe = MongoClient(uri, serverSelectionTimeoutMS=1500)
@@ -321,7 +321,7 @@ def test_query_state_on_real_mongodb(monkeypatch):
         doc = db.queries.find_one({"query_key": "#devops #hiring"})
         assert doc["times_searched"] == 2 and doc["last_posts_found"] == 3
         assert db.recently_searched(0) == set()                  # 0 = search everything
-        from database.mongo_handler import _utcnow
+        from personal.linkedin.database.mongo_handler import _utcnow
         # another track of the same person (shared DB) still searches it: it filters with different keywords
         monkeypatch.setattr(Config, "PROFILE_NAME", "other_track")
         assert db.recently_searched(12) == set()

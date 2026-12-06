@@ -5,7 +5,7 @@ the person's own search settings. Nothing about any field (DevOps, support, anal
 
 import pytest
 
-from wellfound.role_filter import (
+from personal.wellfound.role_filter import (
     is_desired_job,
     is_tech_title,
     post_kinds,
@@ -77,8 +77,8 @@ def test_title_keywords_derived_from_role_slugs():
 
 
 def test_pipeline_uses_title_filter(monkeypatch):
-    import wellfound.main as wm
-    from wellfound.config import WellfoundConfig as C
+    import personal.wellfound.main as wm
+    from personal.wellfound.config import WellfoundConfig as C
 
     monkeypatch.setattr(C, "TITLE_KEYWORDS", [])
     monkeypatch.setattr(C, "ROLE_SLUGS", ["devops-engineer", "site-reliability-engineer"])
@@ -177,8 +177,8 @@ def test_the_same_title_depends_only_on_whose_search_it_is():
 
 
 def test_pipeline_filter_uses_the_profiles_search(monkeypatch):
-    import wellfound.main as wm
-    from wellfound.config import WellfoundConfig as C
+    import personal.wellfound.main as wm
+    from personal.wellfound.config import WellfoundConfig as C
 
     monkeypatch.setattr(C, "TITLE_KEYWORDS", ["platform"])
     monkeypatch.setattr(C, "ROLE_SLUGS", ["platform-engineer"])
@@ -196,8 +196,8 @@ def test_pipeline_filter_uses_the_profiles_search(monkeypatch):
 
 
 def test_pipeline_uses_the_profiles_answers(monkeypatch):
-    import wellfound.main as wm
-    from wellfound.config import WellfoundConfig as C
+    import personal.wellfound.main as wm
+    from personal.wellfound.config import WellfoundConfig as C
 
     for k, v in {"TITLE_KEYWORDS": ["backend"], "ROLE_SLUGS": ["backend-engineer"], "ROLE_PHRASES": [],
                  "TARGET_ROLE_KEYWORDS": [], "EXCLUDE_TITLE_KEYWORDS": [], "MAX_TARGET_EXPERIENCE": 3.0,

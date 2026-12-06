@@ -48,6 +48,7 @@ venv/
 
 # ── Not needed at runtime ─────────────────────────────────
 tests/
+scripts/debug/
 scratch/
 **/debug_output/
 *.log

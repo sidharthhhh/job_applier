@@ -6,9 +6,9 @@
 #
 # Secrets & personal data are NOT in the image: .env, profiles/, assets/ and saved login
 # sessions are mounted from this folder at runtime. Logins (OTP / manual) are done on the host:
-#   python tools/export_cookies.py --profile sidharth          (LinkedIn)
-#   python naukri/tools/save_session.py --profile sidharth     (Naukri)
-#   python wellfound/tools/save_session.py --profile sidharth  (Wellfound)
+#   python scripts/linkedin_login.py --profile sidharth
+#   python scripts/naukri_login.py --profile sidharth
+#   python scripts/wellfound_login.py --profile sidharth
 #
 # Required in .env (used here for the database, ignored by the app itself):
 #   MONGO_ROOT_USERNAME=jobapplier

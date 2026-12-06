@@ -2,8 +2,8 @@
 
 import json
 
-from company_intel import extractors as ex
-from company_intel.summarize import ai_summary, build_material
+from engine.research import extractors as ex
+from engine.research.summarize import ai_summary, build_material
 
 PRODUCT_PAGE = """
 <html><head>

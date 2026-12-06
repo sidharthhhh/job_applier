@@ -1,5 +1,5 @@
 """
-applog: the console shows what print() showed, each run gets a log file with timestamps and levels, and secrets
+engine/core/log.py: the console shows what print() showed, each run gets a log file with timestamps and levels, and secrets
 are masked in both. Fake keys are built at runtime so no key-shaped literal sits in the repo.
 """
 
@@ -10,8 +10,8 @@ import time
 
 import pytest
 
-import applog
-from config import Config
+import engine.core.log as applog
+from engine.core.config import Config
 
 GMAIL_PW = "abcd efgh ijkl mnop"
 FAKE_KEYS = ["sk-" + "a1" * 12, "gsk_" + "x" * 24, "AKIA" + "Z" * 16]
@@ -99,11 +99,11 @@ def test_log_level_setting(logs, monkeypatch, capsys):
     (["--company-intel", "--profile", "pat"], ("company_intel", "pat", True)),
 ])
 def test_the_cli_starts_logging_for_the_platform_it_runs(monkeypatch, argv, expected):
-    import main
+    import engine.cli as main
 
     calls = []
     monkeypatch.setattr(main, "setup_logging", lambda platform, profile, to_file=True: calls.append((platform, profile, to_file)))
-    for module in ("naukri.main", "wellfound.main", "remote_radar.main", "company_intel.main"):
+    for module in ("personal.naukri.main", "personal.wellfound.main", "engine.discovery.main", "engine.research.main"):
         monkeypatch.setattr(f"{module}.run_pipeline", lambda args: None)
     with pytest.raises(SystemExit) as stop:
         main.cli(argv)

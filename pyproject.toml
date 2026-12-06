@@ -14,18 +14,18 @@ dynamic = ["dependencies"]
 
 # `job-applier ...` is the same as `python main.py ...` (every flag, every platform).
 [project.scripts]
-job-applier = "main:cli"
+job-applier = "engine.cli:cli"
 
 # Install with `pip install -e .` (editable). Your data (.env, profiles/, session/, exports/, assets/) is read from
 # the project folder, or from the folder in JOB_APPLIER_HOME: set that when you install with a plain `pip install .`.
 [tool.setuptools]
 # package-dir "" = "." makes the editable install a plain .pth (the project folder on sys.path), so a new
-# top-level module or package works without reinstalling.
+# package works without reinstalling, and personal/ (the bots that use your own logins) runs from your clone.
 package-dir = { "" = "." }
-py-modules = ["applog", "config", "main"]
 
 [tool.setuptools.packages.find]
-include = ["ai*", "company_intel*", "database*", "mailer*", "naukri*", "remote_radar*", "scraper*", "wellfound*"]
+# A built package (wheel) holds engine/ only: personal/, scripts/ and tests/ never ship.
+include = ["engine*"]
 
 [tool.setuptools.dynamic]
 dependencies = { file = ["requirements.txt"] }
@@ -38,7 +38,7 @@ extend-exclude = [".venv", "scratch", "exports", "session", "profiles"]
 
 [tool.ruff.lint]
 # Pyflakes (F) catches real bugs: undefined names, unused imports, broken f-strings.
-# E9 = syntax errors. T20 = no print(): use `log = get_logger(__name__)` (applog.py), so output is
+# E9 = syntax errors. T20 = no print(): use `log = get_logger(__name__)` (engine/core/log.py), so output is
 # levelled, kept in the run's log file and has secrets masked. Style rules are not enforced on legacy code.
 select = ["E9", "F", "T20"]
 

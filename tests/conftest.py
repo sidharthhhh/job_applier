@@ -6,7 +6,7 @@ They never rely on a developer's local .env — every value a test depends on is
 
 import pytest
 
-from config import Config
+from engine.core.config import Config
 
 
 @pytest.fixture

@@ -2,7 +2,7 @@
 
 import pytest
 
-from config import Config
+from engine.core.config import Config
 
 
 # ── LinkedIn relevance (+ --k8s) ─────────────────────────────
@@ -27,13 +27,13 @@ def k8s_mode(monkeypatch):
     ],
 )
 def test_linkedin_k8s_filter(k8s_mode, post, relevant):
-    from ai.relevance_filter import is_job_relevant
+    from engine.ai.relevance_filter import is_job_relevant
 
     assert is_job_relevant(post)[0] is relevant
 
 
 def test_availability_line_only_with_k8s(monkeypatch):
-    from ai.llm_handler import ensure_availability_line
+    from engine.ai.llm_handler import ensure_availability_line
 
     Config.load()
     monkeypatch.setattr(Config, "YOUR_NOTICE_PERIOD", "Immediate joiner")
@@ -47,8 +47,8 @@ def test_availability_line_only_with_k8s(monkeypatch):
 # ── Remote Radar DevOps/Cloud focus ──────────────────────────
 @pytest.fixture
 def radar(monkeypatch):
-    from remote_radar import config as rr_config
-    from remote_radar.config import RemoteRadarConfig as R
+    from engine.discovery import config as rr_config
+    from engine.discovery.config import RemoteRadarConfig as R
 
     R.load()
     monkeypatch.setattr(R, "KUBERNETES_MODE", False)
@@ -57,7 +57,7 @@ def radar(monkeypatch):
     monkeypatch.setattr(R, "TARGET_ROLE_KEYWORDS", split(rr_config.DEFAULT_RR_KEYWORDS))
     monkeypatch.setattr(R, "TITLE_KEYWORDS", split(rr_config.DEFAULT_RR_TITLE_KEYWORDS))
     monkeypatch.setattr(R, "EXCLUDE_TITLE_KEYWORDS", split(rr_config.DEFAULT_RR_EXCLUDE_TITLE))
-    from remote_radar import main as rm
+    from engine.discovery import main as rm
 
     return rm
 
@@ -89,7 +89,7 @@ def test_remote_radar_rejects_geo_restricted(radar):
 
 
 def test_himalayas_epoch_dates():
-    from remote_radar.scraper.feed_fetcher import _epoch_to_iso
+    from engine.discovery.scraper.feed_fetcher import _epoch_to_iso
 
     assert _epoch_to_iso("0") == "1970-01-01 00:00 UTC"
     assert _epoch_to_iso("not-a-number") == "not-a-number"

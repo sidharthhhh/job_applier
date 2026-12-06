@@ -9,13 +9,14 @@ import subprocess
 import sys
 from pathlib import Path
 
-import config as config_mod
-from config import Config
+import engine.core.config as config_mod
+from engine.core.config import Config
 
 ROOT = Path(__file__).resolve().parent.parent
 
 
 def test_the_project_folder_is_the_default_data_folder():
+    assert Path(config_mod.CODE_DIR) == ROOT            # the project root, not engine/core/ where the module lives
     if not os.environ.get("JOB_APPLIER_HOME"):
         assert config_mod.BASE_DIR == config_mod.CODE_DIR
     assert config_mod.ROOT_ENV_PATH == os.path.join(config_mod.BASE_DIR, ".env")
@@ -36,9 +37,10 @@ def test_job_applier_home_moves_every_data_path(tmp_path):
     (home / "profiles" / "pat" / "profile.env").write_text("YOUR_NAME=Pat\nRESUME_PATH=cv/pat.pdf\n", encoding="utf-8")
     elsewhere = tmp_path / "elsewhere"
     elsewhere.mkdir()
-    code = ("import json, config; from config import Config; first = Config.YOUR_NAME; Config.load('pat'); "
-            "import ai.assisted_provider as a, company_intel.main as ci, remote_radar.main as rr; "
-            "import naukri.session.session_manager as ns, wellfound.session.session_manager as ws; "
+    code = ("import json; import engine.core.config as config; from engine.core.config import Config; "
+            "first = Config.YOUR_NAME; Config.load('pat'); "
+            "import engine.ai.assisted_provider as a, engine.research.main as ci, engine.discovery.main as rr; "
+            "import personal.naukri.session.session_manager as ns, personal.wellfound.session.session_manager as ws; "
             "print(json.dumps({'base': config.BASE_DIR, 'first': first, 'name': Config.YOUR_NAME, "
             "'resume': Config.RESUME_PATH, 'session': Config.get_session_dir(), 'assisted': str(a.EXPORT_ROOT), "
             "'exports': str(ci.EXPORT_DIR), 'radar_csv': str(rr.EXPORT_CSV), 'naukri': str(ns.SESSION_DIR), "

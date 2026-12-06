@@ -55,7 +55,7 @@ ENV VIRTUAL_ENV=/opt/venv \
     PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     PYTHONIOENCODING=utf-8 \
-    # The code is not pip-installed in the image: scripts like tools/export_cookies.py import it from /app
+    # The code is not pip-installed in the image: scripts like scripts/linkedin_login.py import it from /app
     PYTHONPATH=/app \
     # Browsers ship with the base image
     PLAYWRIGHT_BROWSERS_PATH=/ms-playwright \

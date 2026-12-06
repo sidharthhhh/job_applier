@@ -82,18 +82,27 @@ jobs:
       - name: Lint (ruff)
         run: ruff check . --output-format=github
       - name: Byte-compile all modules
-        run: python -m compileall -q main.py config.py applog.py ai database mailer scraper tools wellfound naukri remote_radar company_intel
+        run: python -m compileall -q main.py engine personal scripts
       - name: Smoke test (every entry point starts)
         run: |
           job-applier --help
           python main.py --help
-          for m in wellfound naukri remote_radar company_intel; do
-            python "$m/main.py" --help >/dev/null   # old file-path commands
+          for m in personal.wellfound personal.naukri engine.discovery engine.research; do
             python -m "$m.main" --help >/dev/null
           done
-          python tools/export_cookies.py --help >/dev/null
-          python naukri/tools/save_session.py --help >/dev/null
-          python wellfound/tools/save_session.py --help >/dev/null
+          for s in linkedin naukri wellfound; do
+            python "scripts/${s}_login.py" --help >/dev/null
+          done
+      - name: Built package holds engine/ only (personal/ never ships)
+        run: |
+          pip wheel . --no-deps -q -w dist/
+          python - <<'EOF'
+          import glob, zipfile
+          names = zipfile.ZipFile(glob.glob("dist/*.whl")[0]).namelist()
+          tops = sorted({n.split("/")[0] for n in names if not n.split("/")[0].endswith(".dist-info")})
+          print("wheel holds:", tops)
+          assert tops == ["engine"], tops
+          EOF
       - name: Unit tests (pytest)
         run: pytest --junitxml=reports/junit-${{ matrix.python-version }}.xml
       - name: Upload test report

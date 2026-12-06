@@ -13,8 +13,8 @@ from pathlib import Path
 
 import pytest
 
-import config as config_mod
-from config import Config
+import engine.core.config as config_mod
+from engine.core.config import Config
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -54,10 +54,10 @@ def new_person(tmp_path):
         config_mod.ROOT_ENV_PATH, config_mod.PROFILES_DIR = saved
         Config.load()
         # module configs loaded by the tests go back to the real default profile too
-        from company_intel.config import CompanyIntelConfig
-        from naukri.config import NaukriConfig
-        from remote_radar.config import RemoteRadarConfig
-        from wellfound.config import WellfoundConfig
+        from engine.research.config import CompanyIntelConfig
+        from personal.naukri.config import NaukriConfig
+        from engine.discovery.config import RemoteRadarConfig
+        from personal.wellfound.config import WellfoundConfig
         for cfg in (NaukriConfig, RemoteRadarConfig, CompanyIntelConfig, WellfoundConfig):
             cfg.refresh()
 
@@ -72,7 +72,7 @@ def test_new_profile_without_target_keywords_derives_them_from_role(new_person, 
 
 
 def test_wellfound_devops_profile_without_slugs_never_gets_root_slugs(new_person):
-    from wellfound.config import WellfoundConfig as W
+    from personal.wellfound.config import WellfoundConfig as W
 
     prof = Path(config_mod.PROFILES_DIR) / "ops2"
     prof.mkdir()
@@ -105,8 +105,8 @@ PROFILES = {
 
 @pytest.mark.parametrize("name", list(PROFILES))
 def test_wellfound_role_pages_come_from_the_profiles_own_search(new_person, name):
-    from wellfound.config import WellfoundConfig as W
-    from wellfound.role_filter import searched_roles
+    from personal.wellfound.config import WellfoundConfig as W
+    from personal.wellfound.role_filter import searched_roles
 
     role, extra, pages = PROFILES[name]
     (Path(config_mod.PROFILES_DIR) / name).mkdir()
@@ -126,7 +126,7 @@ def test_wellfound_role_pages_come_from_the_profiles_own_search(new_person, name
 
 
 def test_wellfound_answers_come_from_the_profile_only(new_person):
-    from wellfound.config import WellfoundConfig as W
+    from personal.wellfound.config import WellfoundConfig as W
 
     prof = Path(config_mod.PROFILES_DIR) / "dev4"
     prof.mkdir()
@@ -160,8 +160,8 @@ def test_named_profile_never_inherits_root_identity(new_person):
 
 
 def test_naukri_and_remote_radar_use_own_role_not_root_devops(new_person):
-    from naukri.config import NaukriConfig
-    from remote_radar.config import RemoteRadarConfig
+    from personal.naukri.config import NaukriConfig
+    from engine.discovery.config import RemoteRadarConfig
 
     NaukriConfig.load("newperson")
     RemoteRadarConfig.load("newperson")
@@ -176,7 +176,7 @@ def test_naukri_and_remote_radar_use_own_role_not_root_devops(new_person):
 
 
 def test_company_intel_uses_own_role(new_person):
-    from company_intel.config import CompanyIntelConfig
+    from engine.research.config import CompanyIntelConfig
 
     CompanyIntelConfig.load("newperson")
     assert CompanyIntelConfig.COMPANY_KEYWORDS == []          # no DevOps industry filter
@@ -186,7 +186,7 @@ def test_company_intel_uses_own_role(new_person):
 
 
 def test_wellfound_profile_takes_identity_from_profile_only(new_person):
-    from wellfound.config import WellfoundConfig as W
+    from personal.wellfound.config import WellfoundConfig as W
 
     saved = {k: v for k, v in vars(W).items() if k.isupper() or k == "PROFILE_NAME"}
     try:
@@ -202,7 +202,7 @@ def test_wellfound_profile_takes_identity_from_profile_only(new_person):
 
 
 def test_wellfound_switches_and_limits_follow_the_settings(new_person, tmp_path):
-    from wellfound.config import WellfoundConfig as W
+    from personal.wellfound.config import WellfoundConfig as W
 
     with open(tmp_path / ".env", "a", encoding="utf-8") as f:
         f.write("WF_MAX_APPLIES_PER_DAY=7\nWELLFOUND_EMAIL=root.wf@example.com\nWF_AUTO_APPLY=true\n")
@@ -222,7 +222,7 @@ def test_wellfound_switches_and_limits_follow_the_settings(new_person, tmp_path)
 
 @pytest.mark.parametrize("profile", [None, "default"])
 def test_wellfound_without_a_profile_is_the_root_person(new_person, profile):
-    from wellfound.config import WellfoundConfig as W
+    from personal.wellfound.config import WellfoundConfig as W
 
     W.load(profile)
     assert W.PROFILE_NAME == "default" and W.YOUR_NAME == "Root Person" and W.MONGO_DB == "root_db"
@@ -233,11 +233,11 @@ def test_wellfound_without_a_profile_is_the_root_person(new_person, profile):
 def test_importing_a_platform_config_keeps_the_loaded_person(new_person):
     """Importing a platform config must not reload the root Config as the default person: a lazy import in the
     middle of a run would switch the sender. A fresh interpreter, so no module is reloaded inside this test run."""
-    code = ("import sys; sys.path.insert(0, %r); import config; "
+    code = ("import sys; sys.path.insert(0, %r); import engine.core.config as config; "
             "config.ROOT_ENV_PATH, config.PROFILES_DIR = %r, %r; config.Config.load('newperson'); "
-            "import naukri.config, remote_radar.config, company_intel.config, wellfound.config; "
+            "import personal.naukri.config, engine.discovery.config, engine.research.config, personal.wellfound.config; "
             "print(config.Config.PROFILE_NAME, config.Config.YOUR_NAME == 'New Person', "
-            "naukri.config.NaukriConfig.PROFILE_NAME, wellfound.config.WellfoundConfig.SMTP_EMAIL)"
+            "personal.naukri.config.NaukriConfig.PROFILE_NAME, personal.wellfound.config.WellfoundConfig.SMTP_EMAIL)"
             ) % (str(ROOT), config_mod.ROOT_ENV_PATH, config_mod.PROFILES_DIR)
     out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, cwd=ROOT,
                          env={k: v for k, v in os.environ.items() if k in ("PATH", "SYSTEMROOT", "TEMP", "TMP")})
@@ -266,7 +266,7 @@ def test_role_phrases_and_track(monkeypatch):
 # ── load_dotenv must never leak the root person into os.environ ──
 def test_importing_wellfound_config_does_not_touch_os_environ():
     code = ("import os, sys; sys.path.insert(0, r'%s'); before = set(os.environ); "
-            "import wellfound.config; print(sorted(set(os.environ) - before))") % ROOT
+            "import personal.wellfound.config; print(sorted(set(os.environ) - before))") % ROOT
     out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, cwd=ROOT,
                          env={k: v for k, v in os.environ.items() if k in ("PATH", "SYSTEMROOT", "TEMP", "TMP")})
     assert out.returncode == 0, out.stderr
@@ -277,7 +277,7 @@ def test_importing_wellfound_config_does_not_touch_os_environ():
 def test_outreach_drops_other_profiles_fit_and_rematches_jobs():
     from types import SimpleNamespace
 
-    from company_intel.outreach import for_active_profile
+    from engine.research.outreach import for_active_profile
 
     cfg = SimpleNamespace(PROFILE_NAME="sidharth_fullstack", JOB_KEYWORDS=["backend engineer"], MAX_JOB_EXPERIENCE=3)
     rec = {"domain": "acme.dev",

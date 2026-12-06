@@ -9,8 +9,8 @@ from types import SimpleNamespace
 
 import pytest
 
-import config as config_mod
-from config import Config
+import engine.core.config as config_mod
+from engine.core.config import Config
 
 GOOD_EMAIL_BODY = ("Hi there,\n\nI came across your post regarding the DevOps Engineer role at Acme Cloud and would like to "
                    "express my strong interest. Over the last two years I have built Kubernetes platforms on AWS, written "
@@ -23,7 +23,7 @@ COMBINED_ANSWER = "SUBJECT: DevOps Engineer Role at Acme Cloud | Test Person\n--
 @pytest.fixture
 def assisted(monkeypatch, tmp_path):
     """A person at the keyboard; clipboard/browser/input are fakes the test scripts."""
-    from ai import assisted_provider, clipboard
+    from engine.ai import assisted_provider, clipboard
 
     assisted_provider.reset()
     monkeypatch.setattr(config_mod, "_stdin_is_tty", lambda: True)
@@ -54,7 +54,7 @@ def assisted(monkeypatch, tmp_path):
 
 # ── Phase 0 ───────────────────────────────────────────────────
 def test_no_provider_prints_free_options_once(monkeypatch, capsys):
-    from ai import llm_handler
+    from engine.ai import llm_handler
 
     monkeypatch.setattr(Config, "AI_PROVIDERS", [])
     monkeypatch.setattr(Config, "ENABLED_AI_PROVIDERS", {p: False for p in Config.ALL_AI_PROVIDERS})
@@ -90,15 +90,15 @@ def test_automated_run_with_null_stdin_is_not_a_person():
     from pathlib import Path
 
     root = str(Path(__file__).resolve().parent.parent)
-    out = subprocess.run([sys.executable, "-c", f"import sys; sys.path.insert(0, r'{root}'); import config; "
-                                                "print(config._stdin_is_tty())"],
+    out = subprocess.run([sys.executable, "-c", f"import sys; sys.path.insert(0, r'{root}'); "
+                                                "import engine.core.config as config; print(config._stdin_is_tty())"],
                          stdin=subprocess.DEVNULL, capture_output=True, text=True, cwd=root)
     assert out.returncode == 0, out.stderr
     assert out.stdout.strip().splitlines()[-1] == "False"
 
 
 def test_live_apply_steps_never_wait_for_a_person(assisted, monkeypatch):
-    from ai import llm_handler
+    from engine.ai import llm_handler
 
     def must_not_run(*a, **k):
         raise AssertionError("assisted mode must never answer screening questions / intro notes")
@@ -121,7 +121,7 @@ def test_assisted_for_setting_can_never_include_live_steps(monkeypatch):
 def test_cli_flags_set_site_and_chain(monkeypatch):
     import os
 
-    import main
+    import engine.cli as main
 
     monkeypatch.delenv("AI_PROVIDERS", raising=False)
     monkeypatch.delenv("ASSISTED_SITE", raising=False)
@@ -144,7 +144,7 @@ def test_happy_path_email(assisted):
 
 
 def test_full_email_flow_through_generate_email_content(assisted):
-    from ai import llm_handler
+    from engine.ai import llm_handler
 
     mod, st = assisted
     st.inputs = ["y", "", "y"]
@@ -215,7 +215,7 @@ def test_max_per_run(assisted, monkeypatch):
 
 
 def test_clipboard_unavailable_falls_back_to_files(assisted, monkeypatch):
-    from ai import clipboard
+    from engine.ai import clipboard
 
     mod, st = assisted
     monkeypatch.setattr(clipboard, "copy", lambda text: False)
@@ -235,12 +235,12 @@ def test_clipboard_unavailable_falls_back_to_files(assisted, monkeypatch):
     ('Here you go:\n```json\n{"subject": "S", "body": "B"}\n```\nAnything else?', "outreach", '{"subject": "S", "body": "B"}'),
 ])
 def test_clean_answer(raw, purpose, expected):
-    from ai.assisted_provider import clean_answer
+    from engine.ai.assisted_provider import clean_answer
     assert clean_answer(raw, purpose) == expected
 
 
 def test_outreach_drafting_is_one_at_a_time_in_assisted_mode():
-    from company_intel.outreach import draft_all
+    from engine.research.outreach import draft_all
 
     seen_threads = set()
 
@@ -296,7 +296,7 @@ def _body(company, greeting="Hi there,"):
 
 
 def test_export_pack_writes_parts_and_manifest(tmp_path):
-    from company_intel.outreach import export_pack
+    from engine.research.outreach import export_pack
 
     copied = []
     res = export_pack(_pairs(3), _candidate(), tmp_path, spam_words=["free"], copy_fn=lambda t: copied.append(t) or True)
@@ -326,12 +326,12 @@ class _FakeStore:
 
 
 def _export(tmp_path):
-    from company_intel.outreach import export_pack
+    from engine.research.outreach import export_pack
     return export_pack(_pairs(4), _candidate(ASSISTED_BATCH_SIZE=10), tmp_path, spam_words=["free"], copy_fn=lambda t: True)
 
 
 def test_import_pack_validates_and_saves(tmp_path):
-    from company_intel.outreach import import_pack
+    from engine.research.outreach import import_pack
 
     res = _export(tmp_path)
     answer = "Here are your emails:\n```json\n" + json.dumps([
@@ -353,7 +353,7 @@ def test_import_pack_validates_and_saves(tmp_path):
 
 
 def test_import_refuses_other_profile_and_old_packs(tmp_path):
-    from company_intel.outreach import import_pack
+    from engine.research.outreach import import_pack
 
     res = _export(tmp_path)
     with pytest.raises(ValueError, match="made for profile 'sidharth'"):
@@ -372,13 +372,13 @@ def test_import_refuses_other_profile_and_old_packs(tmp_path):
     ("not json at all", 0),
 ])
 def test_parse_pack_answer_shapes(raw, n):
-    from company_intel.outreach import parse_pack_answer
+    from engine.research.outreach import parse_pack_answer
     assert len(parse_pack_answer(raw)) == n
 
 
 def test_imported_drafts_are_reused_by_the_normal_send_step(tmp_path):
     """An imported draft must look exactly like a dry-run draft to _reusable() (same address + profile, fresh)."""
-    from company_intel.outreach import _reusable, import_pack
+    from engine.research.outreach import _reusable, import_pack
 
     res = _export(tmp_path)
     answer = json.dumps([{"id": "acme.dev", "subject": "Infra tooling at Acme and my DevOps work",

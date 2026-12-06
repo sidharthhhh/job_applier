@@ -55,7 +55,7 @@ A multi-platform job search automation suite. It finds jobs that fit your profil
 - **No API key? Assisted mode:** use your ChatGPT / Claude / Gemini account by copy-paste (`--ai assisted`), with one paste for up to 10 outreach emails (`--assisted-batch`). See [No API key? Start here](#-no-api-key-start-here).
 - **Claude & ChatGPT** join Bedrock, Gemini, Grok and Ollama. Switch each provider on or off with `ENABLE_<NAME>`, or pick them per run with `--ai claude,openai`. See [AI Provider Setup](#-ai-provider--fallback-setup).
 - **Multiple tracks per person:** e.g. `sidharth` (DevOps) and `sidharth_fullstack` (backend/Node.js/system design) sharing one history.
-- **Docker + CI/CD:** non-root Playwright image with Xvfb, a Compose stack with authenticated MongoDB, and GitHub Actions for lint, 628 tests, gitleaks, Trivy, a signed GHCR release, and Dependabot.
+- **Docker + CI/CD:** non-root Playwright image with Xvfb, a Compose stack with authenticated MongoDB, and GitHub Actions for lint, 746 tests, gitleaks, Trivy, a signed GHCR release, and Dependabot.
 - **AI guardrails everywhere:** untrusted job/company text can't steer the AI, and unsafe AI output (secrets, placeholders, injected text, stray contact details) never reaches an email or an application form. See [Security](#-security--best-practices).
 - **MIT `LICENSE`** with ownership details.
 
@@ -112,45 +112,48 @@ A multi-platform job search automation suite. It finds jobs that fit your profil
 - **Native auto-apply with status tracking:** `applied`, `external_ats`, `ineligible`, `not_available`, `already_applied`, `failed` (retry with `--retry-failed`). Naukri detects its real daily-limit notice and stops cleanly.
 - **Deliverability:** RFC-compliant multipart emails, spam-word checks, DNS MX verification and human-like send delays. The duplicate guard is enforced inside the mailer and refuses to send if the send history can't be checked.
 - **Company Intel:** builds research profiles from open, official sources only. Emails are only those companies publish; nothing is guessed.
-- **Production-ready:** pinned dependencies, 628 tests, a multi-stage non-root Docker image with Xvfb, a Compose stack with authenticated MongoDB, and SHA-pinned GitHub Actions with gitleaks, Trivy, SBOM, provenance and cosign signing.
+- **Production-ready:** pinned dependencies, 746 tests, a multi-stage non-root Docker image with Xvfb, a Compose stack with authenticated MongoDB, and SHA-pinned GitHub Actions with gitleaks, Trivy, SBOM, provenance and cosign signing.
 
 ---
 
 ## 📂 Project Structure
 
 ```
-├── main.py                     # Entry point (`job-applier` command): LinkedIn + routing (--wellfound/--naukri/--remote-radar/--company-intel)
-├── config.py                   # Shared config & profile loader (root .env < profile.env < shell env)
-├── applog.py                   # Logging: console + one log file per run, secrets masked in both
+├── main.py                     # `python main.py ...` = `job-applier ...` (3-line shim)
+├── engine/                     # Shared product code (never imports personal/)
+│   ├── cli.py                  # The `job-applier` command: one parser for every platform, then routing
+│   ├── core/                   # config.py (settings: root .env < profile.env < shell), log.py (secrets masked), text.py
+│   ├── ai/                     # AI chain (llm_handler, claude_provider, assisted_provider + clipboard),
+│   │                           # guardrails, form_answers (application questions), email writer, relevance filters
+│   ├── mail/                   # smtp_handler (MIME, signature, resume), sent_registry (global "already emailed"
+│   │                           # guard), email_verifier (syntax + DNS MX)
+│   ├── research/               # Company Intel: sources, website resolver, extractors, enrichers, outreach
+│   └── discovery/              # Remote Radar: public job-board feeds, filters, CSV export
+├── personal/                   # Bots that log in with your own accounts: your use only, never packaged
+│   ├── linkedin/               # Hiring-post scraper, email extractor, sessions, MongoDB, the email pipeline
+│   ├── wellfound/              # Apollo-data scraper, auto-apply, role_filter.py, sessions
+│   └── naukri/                 # Scraper, auto-apply + screening-form solver, sessions
+├── scripts/                    # linkedin_login.py, naukri_login.py, wellfound_login.py (save a login session)
+│   └── debug/                  # One-off Wellfound debugging tools
+├── tests/                      # 746 hermetic tests (MongoDB-backed ones use a throwaway DB)
+│
 ├── requirements.txt            # Pinned runtime deps (Playwright version = Docker base image)
 ├── requirements-dev.txt        # pytest, ruff
 ├── pyproject.toml              # Package metadata, `job-applier` command, ruff & pytest config
 ├── .env.example                # Every setting, documented
-│
-├── profiles/
-│   ├── _template/profile.env.example   # Copy to profiles/<name>/profile.env
-│   └── <name>/profile.env              # Your profiles (gitignored)
-│
-├── scraper/  database/         # LinkedIn: post scraper, email extractor, sessions, MongoDB
-├── ai/                         # AI chain (llm_handler, claude_provider, assisted_provider + clipboard),
-│                               # guardrails, form_answers (application questions), email writer, relevance filters
-├── mailer/
-│   ├── smtp_handler.py         # MIME mailer, signature, resume attachment
-│   ├── sent_registry.py        # Global "already emailed" guard (all platforms & profiles)
-│   └── email_verifier.py       # Syntax + DNS MX checks
-│
-├── wellfound/                  # Wellfound: Apollo-data scraper, auto-apply, role_filter.py, sessions, tools
-├── naukri/                     # Naukri: scraper, auto-apply + screening-form solver, sessions, tools
-├── remote_radar/               # Remote job boards: feed fetchers, filters, CSV export, outreach
-├── company_intel/              # Company research: sources, website resolver, extractors, enrichers
-│
-├── tests/                      # 628 hermetic tests (MongoDB-backed ones use a throwaway DB)
 ├── Dockerfile  compose.yaml  docker/entrypoint.sh  .dockerignore
 ├── .github/workflows/          # ci.yml (lint/test/scan/build) · release.yml (GHCR + signing)
 ├── .github/dependabot.yml
-├── tools/export_cookies.py     # LinkedIn login session saver
-├── assets/                     # Resumes (gitignored)
-└── exports/                    # CSV/JSON outputs (gitignored)
+│
+│   Your data (gitignored; in this folder or in JOB_APPLIER_HOME):
+├── profiles/
+│   ├── _template/profile.env.example   # Copy to profiles/<name>/profile.env (the template is tracked)
+│   └── <name>/profile.env              # Your profiles
+├── session/                    # LinkedIn logins (one folder per profile)
+├── wellfound/session/  naukri/session/   # Wellfound and Naukri logins
+├── assets/                     # Resumes
+├── exports/                    # CSV/JSON outputs
+└── logs/                       # One log file per run, secrets masked
 ```
 
 ---
@@ -403,26 +406,26 @@ Saved session cookies allow the automator to run completely headlessly without r
 ### LinkedIn Session
 ```powershell
 # For default profile:
-python tools/export_cookies.py
+python scripts/linkedin_login.py
 
 # For a specific profile:
-python tools/export_cookies.py --profile devops
+python scripts/linkedin_login.py --profile devops
 ```
 
 ### Wellfound Session
 ```powershell
 # For default profile:
-python wellfound/tools/save_session.py
+python scripts/wellfound_login.py
 
 # For a specific profile:
-python wellfound/tools/save_session.py --profile devops
+python scripts/wellfound_login.py --profile devops
 ```
 *A browser will open. Log in to your account, verify the feed loads, then press **Enter** in your terminal. Cookies are saved to `wellfound/session/wf_cookies_<profile>.json`.*
 
 ### Naukri Session
 ```powershell
-python naukri/tools/save_session.py                     # default profile
-python naukri/tools/save_session.py --profile devops    # specific profile
+python scripts/naukri_login.py                     # default profile
+python scripts/naukri_login.py --profile devops    # specific profile
 ```
 *A visible Chrome opens on the Naukri login page. Log in (OTP if asked); cookies are saved automatically to `naukri/session/naukri_cookies_<profile>.json`.*
 
@@ -448,10 +451,11 @@ docker run -d --name mongodb -p 27017:27017 mongo:latest # first time only
 docker update --restart unless-stopped mongodb          # optional: auto-start with Docker
 
 # 3. See every available flag
-job-applier --help                      # = python main.py --help
-python wellfound/main.py --help
-python naukri/main.py --help
-python remote_radar/main.py --help
+job-applier --help                      # = python main.py --help (every platform's flags)
+python -m personal.wellfound.main --help   # one platform's flags only
+python -m personal.naukri.main --help
+python -m engine.discovery.main --help
+python -m engine.research.main --help
 ```
 
 **One entry point, one platform per run:** `python main.py` = LinkedIn, `--wellfound`, `--naukri`, `--remote-radar`. `--profile`, `--dry-run`, `--k8s`, `--limit` and similar flags work with every platform that supports them.
@@ -482,9 +486,9 @@ python remote_radar/main.py --help
 | LinkedIn — Kubernetes only, preview | `python main.py --profile devops --k8s --dry-run` |
 | LinkedIn — Kubernetes only, backlog | `python main.py --profile devops --k8s --email-only` |
 | LinkedIn — Kubernetes only, scrape & save | `python main.py --profile devops --k8s --scrape-only` |
-| **Wellfound** — full run (scrape ➜ apply ➜ cold email) | `python wellfound/main.py --profile devops` |
-| Wellfound — apply to saved jobs only | `python wellfound/main.py --profile devops --apply-only` |
-| Wellfound — queue / DB stats | `python wellfound/main.py --profile devops --status` |
+| **Wellfound** — full run (scrape ➜ apply ➜ cold email) | `python main.py --wellfound --profile devops` |
+| Wellfound — apply to saved jobs only | `python main.py --wellfound --profile devops --apply-only` |
+| Wellfound — queue / DB stats | `python main.py --wellfound --profile devops --status` |
 | **Naukri** — full run (scrape ➜ auto-apply ➜ recruiter email) | `python main.py --naukri --profile devops` |
 | Naukri — preview (no applying, no sending) | `python main.py --naukri --profile devops --dry-run` |
 | Naukri — Kubernetes roles only ☸️ | `python main.py --naukri --profile devops --k8s` |
@@ -494,12 +498,12 @@ python remote_radar/main.py --help
 | **Remote Radar** — fetch worldwide remote/contract ➜ CSV ➜ cold email | `python main.py --remote-radar --profile devops` |
 | Remote Radar — preview | `python main.py --remote-radar --profile devops --dry-run` |
 | Remote Radar — Kubernetes only ☸️ | `python main.py --remote-radar --profile devops --k8s` |
-| Save LinkedIn login session | `python tools/export_cookies.py --profile devops` |
-| Save Wellfound login session | `python wellfound/tools/save_session.py --profile devops` |
+| Save LinkedIn login session | `python scripts/linkedin_login.py --profile devops` |
+| Save Wellfound login session | `python scripts/wellfound_login.py --profile devops` |
 | **Company Intel**: founders, socials, public emails, funding, open jobs of YC infra startups | `python main.py --company-intel --profile devops` |
 | Company Intel AI outreach: draft ➜ review ➜ send approved | `--company-intel --profile devops --outreach`, then `--outreach --review`, then `--outreach --send` |
 | Company Intel for specific companies | `python main.py --company-intel --domain posthog.com --domain supabase.com` |
-| Save Naukri login session | `python naukri/tools/save_session.py --profile devops` |
+| Save Naukri login session | `python scripts/naukri_login.py --profile devops` |
 
 ---
 
@@ -603,7 +607,7 @@ KUBERNETES_KEYWORDS=kubernetes,k8s,eks,aks,gke,openshift,helm chart,cka,ckad
 | `--kubernetes`, `--k8s` | Kubernetes roles only (queries, filter, backlog, availability line) |
 | `--ai <list>` | AI providers for this run, in order (`bedrock`, `gemini`, `claude`, `openai`/`chatgpt`, `grok`, `ollama`, `assisted`) |
 | `--assisted-site <site>` | Assisted mode: open `chatgpt`, `claude` or `gemini` |
-| `--wellfound` | Run the Wellfound automator instead (same as `python wellfound/main.py`) |
+| `--wellfound` | Run the Wellfound automator instead (same as `python main.py --wellfound`) |
 | `--naukri` | Run the Naukri automator instead (see section 3) |
 | `--remote-radar`, `--remote` | Run the Global Remote/Contract Radar instead (see section 4) |
 
@@ -611,14 +615,14 @@ KUBERNETES_KEYWORDS=kubernetes,k8s,eks,aks,gke,openshift,helm chart,cka,ckad
 
 ---
 
-### 2. Wellfound Automator (`wellfound/main.py`)
+### 2. Wellfound Automator (`personal/wellfound/main.py`)
 
 You can also run it from the root: `python main.py --wellfound ...` (or `python main.py --apply-only ...`) passes the Wellfound flags through.
 
 #### Full Scrape & Apply Pipeline
 Scrapes fresh listings, saves to MongoDB, applies to matches, and cold-emails recruiters:
 ```powershell
-python wellfound/main.py --profile devops
+python main.py --wellfound --profile devops
 ```
 
 #### Only your roles are scraped and applied to
@@ -692,37 +696,37 @@ Searchable dropdowns (e.g. location pickers) are left to the site's default. `--
 
 #### Scrape Fresh Jobs Only
 ```powershell
-python wellfound/main.py --profile devops --scrape-only
+python main.py --wellfound --profile devops --scrape-only
 ```
 
 #### Direct Backlog Apply (Skip Scraping)
 ```powershell
-python wellfound/main.py --profile devops --apply-only               # up to daily limit (default 40)
-python wellfound/main.py --profile devops --apply-only --limit 15    # custom batch size
-python wellfound/main.py --profile devops --apply-only --no-email    # apply, no cold emails
-python wellfound/main.py --profile devops --apply-only --all-roles   # ignore keyword filter
-python wellfound/main.py --profile devops --apply-only --headed      # watch the browser
+python main.py --wellfound --profile devops --apply-only               # up to daily limit (default 40)
+python main.py --wellfound --profile devops --apply-only --limit 15    # custom batch size
+python main.py --wellfound --profile devops --apply-only --no-email    # apply, no cold emails
+python main.py --wellfound --profile devops --apply-only --all-roles   # ignore keyword filter
+python main.py --wellfound --profile devops --apply-only --headed      # watch the browser
 ```
 
 #### Dry-Run Application Preview
 ```powershell
-python wellfound/main.py --profile devops --apply-only --dry-run --limit 3
+python main.py --wellfound --profile devops --apply-only --dry-run --limit 3
 ```
 
 #### Re-attempt Failed Applications
 Failed jobs and jobs without an apply button are skipped by default:
 ```powershell
-python wellfound/main.py --profile devops --apply-only --retry-failed
+python main.py --wellfound --profile devops --apply-only --retry-failed
 ```
 
 #### Cooldown Override
 ```powershell
-python wellfound/main.py --profile devops --apply-only --cooldown 14
+python main.py --wellfound --profile devops --apply-only --cooldown 14
 ```
 
 #### Database & Queue Status
 ```powershell
-python wellfound/main.py --profile devops --status
+python main.py --wellfound --profile devops --status
 ```
 
 #### Wellfound CLI Flags Reference
@@ -752,7 +756,7 @@ Searches Naukri with `NAUKRI_KEYWORDS`, keeps jobs matching your keywords, senio
 2. Saves recruiter emails found on job pages/descriptions.
 3. Verifies them via MX records, then drafts with your AI chain (Bedrock → Gemini → Grok) and sends with your resume attached.
 
-Requires a saved Naukri session (`python naukri/tools/save_session.py --profile devops`). The browser runs **visible** by default because Naukri blocks headless browsers.
+Requires a saved Naukri session (`python scripts/naukri_login.py --profile devops`). The browser runs **visible** by default because Naukri blocks headless browsers.
 
 **How many jobs:** every keyword in `NAUKRI_KEYWORDS` is a separate search. `NAUKRI_PAGES_PER_SEARCH` sets how many result pages each search reads, and `NAUKRI_MAX_POSTS_PER_KEYWORD` caps jobs **per keyword** (each keyword gets its own budget). `NAUKRI_FRESHNESS_DAYS` sets how recent jobs must be. A wide setup (~28 keywords × 5 pages × 30 days) collects many more jobs but takes 20–30 minutes to scrape. Applying is still capped by `NAUKRI_MAX_APPLIES_PER_DAY` and by Naukri's own daily limit.
 
@@ -767,7 +771,6 @@ python main.py --naukri --profile devops --no-email                # apply, but 
 python main.py --naukri --profile devops --k8s                     # Kubernetes roles only
 python main.py --naukri --profile devops --k8s --dry-run           # preview Kubernetes run
 python main.py --naukri --profile devops --status                  # DB stats & 24h quota
-python naukri/main.py --profile devops ...                         # same flags, standalone
 ```
 
 | Flag | Description |
@@ -803,7 +806,6 @@ python main.py --remote-radar --profile devops --sources himalayas --dry-run   #
 python main.py --remote-radar --profile devops --sources himalayas,remotive    # several boards
 python main.py --remote-radar --profile devops --k8s --scrape-only --open  # find jobs + open every apply link in your browser
 python main.py --remote-radar --profile devops --title devops --scrape-only  # only titles containing "DevOps" (e.g. --title devops,sre)
-python remote_radar/main.py --profile devops ...                   # same flags, standalone
 ```
 
 Jobs restricted to a region (US-only, EU-only…) and senior/staff/lead titles are filtered out when `RR_MAX_TARGET_EXPERIENCE <= 3`. Remote Radar is **DevOps / Cloud / SRE / Platform focused**, separately from your LinkedIn keywords. Each board is queried with its DevOps filter (Jobicy `industry=devops`, RemoteOK `tag=devops/kubernetes/aws/cloud`, WeWorkRemotely DevOps/SysAdmin feed, Remotive `devops`, Himalayas search). A job must have a DevOps/Cloud/Infra word in its **title** (`RR_TITLE_KEYWORDS`). AI/ML/data titles are rejected unless they are also infra roles, e.g. "ML Platform Engineer" (`RR_EXCLUDE_TITLE_KEYWORDS`). Manager-level titles and country locks written in the title ("Remote, UK", "Eligible in Bulgaria") are skipped. Description keywords: `RR_TARGET_ROLE_KEYWORDS`. A `--k8s` run is a narrower view: it never deletes the jobs your normal runs saved.
@@ -907,12 +909,12 @@ Fill **`YOUR_PROJECTS`** in your profile for much more specific emails, e.g. `K8
 ### 6. Login Session Tools
 
 ```powershell
-python tools/export_cookies.py                          # LinkedIn, default profile
-python tools/export_cookies.py --profile devops         # LinkedIn, named profile
-python wellfound/tools/save_session.py                  # Wellfound, default profile
-python wellfound/tools/save_session.py --profile devops # Wellfound, named profile
-python naukri/tools/save_session.py                     # Naukri, default profile
-python naukri/tools/save_session.py --profile devops    # Naukri, named profile
+python scripts/linkedin_login.py                          # LinkedIn, default profile
+python scripts/linkedin_login.py --profile devops         # LinkedIn, named profile
+python scripts/wellfound_login.py                  # Wellfound, default profile
+python scripts/wellfound_login.py --profile devops # Wellfound, named profile
+python scripts/naukri_login.py                     # Naukri, default profile
+python scripts/naukri_login.py --profile devops    # Naukri, named profile
 ```
 
 ---
@@ -929,8 +931,8 @@ python main.py --profile devops --k8s --dry-run     # check previews
 python main.py --profile devops --k8s               # send (stop anytime; re-running resumes)
 
 # Wellfound — applications
-python wellfound/main.py --profile devops --status
-python wellfound/main.py --profile devops --apply-only --limit 20
+python main.py --wellfound --profile devops --status
+python main.py --wellfound --profile devops --apply-only --limit 20
 
 # Naukri — applications (Kubernetes roles)
 python main.py --naukri --profile devops --k8s --dry-run
@@ -970,9 +972,9 @@ The app ships as a hardened container image: the official Playwright base (Chrom
 #    MONGO_ROOT_PASSWORD=<long random string>
 
 # 2. Log in on your PC (needs a visible browser / OTP — cannot be done inside Docker)
-python tools/export_cookies.py --profile sidharth
-python naukri/tools/save_session.py --profile sidharth
-python wellfound/tools/save_session.py --profile sidharth
+python scripts/linkedin_login.py --profile sidharth
+python scripts/naukri_login.py --profile sidharth
+python scripts/wellfound_login.py --profile sidharth
 
 # 3. Start the database
 docker compose up -d mongo
@@ -987,7 +989,7 @@ docker compose run --rm app --profile sidharth --k8s                            
 docker compose run --rm app --naukri --profile sidharth --apply-only --limit 20     # Naukri
 docker compose run --rm app --wellfound --profile sidharth --apply-only             # Wellfound
 docker compose run --rm app --remote-radar --profile sidharth --scrape-only         # Remote Radar
-docker compose run --rm app python naukri/main.py --profile sidharth --status       # any script
+docker compose run --rm app python -m personal.naukri.main --profile sidharth --status  # any command
 ```
 Every flag from the CLI guide above works after `docker compose run --rm app`.
 
@@ -1066,10 +1068,10 @@ pytest
 
 - **Zero Accidental Leaks**: Profile files (`profiles/*`), credentials (`.env`), session cookies (`*cookies*.json`), and resumes (`assets/*.pdf`) are protected by `.gitignore`.
 - **Safe Outbound Limits**: Default caps (`WF_MAX_APPLIES_PER_DAY=40`, `NAUKRI_MAX_APPLIES_PER_DAY=40`, `MAX_EMAILS_PER_DAY`) prevent account restrictions or spam flagging.
-- **No Repeat Emails**: `mailer/sent_registry.py` checks every platform's and profile's send history (plus a global ledger) before each email. If MongoDB is unreachable, nothing is sent.
+- **No Repeat Emails**: `engine/mail/sent_registry.py` checks every platform's and profile's send history (plus a global ledger) before each email. If MongoDB is unreachable, nothing is sent.
 - **Logs Without Secrets**: each run writes `logs/<date>_<time>_<platform>_<profile>.log` (timestamps, levels, crash tracebacks; kept `LOG_KEEP_DAYS=14`). Your configured passwords, API keys and tokens, key-shaped strings and Mongo URI passwords are replaced with `[redacted]` on the console and in the file. `LOG_LEVEL=WARNING` shows only problems; `LOG_TO_FILE=false` keeps everything on the console. Log files contain job and email details, so they are gitignored and kept out of the Docker image.
 - **Secrets Stay Local**: `.env`, profiles, resumes, cookies and exports are gitignored *and* excluded from the Docker image. CI runs a gitleaks secret scan on every push.
-- **AI Guardrails** (`ai/guardrails.py`, used by every AI feature): job posts, job descriptions, Naukri screening questions and company websites are treated as untrusted. Known prompt-injection phrases are removed, the text is fenced off as data, and the model is told never to follow instructions inside it. Before anything is sent or typed into a form, AI output is checked for secrets (your configured passwords/API keys or key-shaped strings), unfilled placeholders like `[Recruiter Name]`, AI self-talk, echoed injections, unexpected links/emails/phone numbers, and length. Rejected emails and intro notes fall back to your profile template; rejected Naukri answers fall back to your profile facts. The mailer also refuses to send any email that contains a secret.
+- **AI Guardrails** (`engine/ai/guardrails.py`, used by every AI feature): job posts, job descriptions, Naukri screening questions and company websites are treated as untrusted. Known prompt-injection phrases are removed, the text is fenced off as data, and the model is told never to follow instructions inside it. Before anything is sent or typed into a form, AI output is checked for secrets (your configured passwords/API keys or key-shaped strings), unfilled placeholders like `[Recruiter Name]`, AI self-talk, echoed injections, unexpected links/emails/phone numbers, and length. Rejected emails and intro notes fall back to your profile template; rejected Naukri answers fall back to your profile facts. The mailer also refuses to send any email that contains a secret.
 - **Polite Research**: Company Intel respects robots.txt, rate-limits per site and only collects contact details companies publish themselves.
 - **Compliance**: Adhere to the Terms of Service of respective platforms and email regulations (CAN-SPAM, GDPR).
 
