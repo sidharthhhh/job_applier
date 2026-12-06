@@ -150,8 +150,7 @@ A multi-platform job search automation suite. It finds jobs that fit your profil
 ├── profiles/
 │   ├── _template/profile.env.example   # Copy to profiles/<name>/profile.env (the template is tracked)
 │   └── <name>/profile.env              # Your profiles
-├── session/                    # LinkedIn logins (one folder per profile)
-├── wellfound/session/  naukri/session/   # Wellfound and Naukri logins
+├── session/                    # Saved logins: LinkedIn (one folder per profile), naukri/, wellfound/
 ├── assets/                     # Resumes
 ├── exports/                    # CSV/JSON outputs
 └── logs/                       # One log file per run, secrets masked
@@ -273,7 +272,7 @@ YOUR_TIMEZONE=                       # default: IST (UTC+5:30) for India
 
 Every Naukri screening answer (CTC, notice days, experience per skill, contacts, location) is derived from these fields and `YOUR_*`. Nothing personal is hardcoded in the code. Skills in `YOUR_SKILLS`, words from `YOUR_ROLE` (e.g. DevOps, Cloud, Platform, MLOps) and `CORE_SKILLS` get your full experience years. Other skills get `OTHER_SKILL_YEARS`. Unknown numeric/ID fields (pincode, PAN, dates) are left blank rather than guessed. Optional `screening_qa.json` at the project root can override specific questions (`{"keyword_qa_rules": [{"keywords": ["bond"], "answer": "No"}]}`).
 
-**Two tracks, one person:** create one profile per job track and point both at the same `MONGO_DB`. For example, `sidharth` (DevOps/Cloud) and `sidharth_fullstack` (backend/Node.js/system design) each get their own role, skills, pitch and targets. Application history, email cooldowns and the no-repeat guard are shared, so no company or recruiter is contacted twice. Saved logins (`session/<profile>/cookies.json`, `naukri_cookies_<profile>.json`) can be copied between them.
+**Two tracks, one person:** create one profile per job track and point both at the same `MONGO_DB`. For example, `sidharth` (DevOps/Cloud) and `sidharth_fullstack` (backend/Node.js/system design) each get their own role, skills, pitch and targets. Application history, email cooldowns and the no-repeat guard are shared, so no company or recruiter is contacted twice. Saved logins (`session/<profile>/cookies.json`, `session/naukri/naukri_cookies_<profile>.json`) can be copied between them.
 
 **Adding a new person:** copy `profiles/_template`, fill in `YOUR_ROLE`, `TARGET_ROLE_KEYWORDS`, the identity fields and logins. The rules that keep people apart:
 
@@ -422,14 +421,14 @@ python scripts/wellfound_login.py
 # For a specific profile:
 python scripts/wellfound_login.py --profile devops
 ```
-*A browser will open. Log in to your account, verify the feed loads, then press **Enter** in your terminal. Cookies are saved to `wellfound/session/wf_cookies_<profile>.json`.*
+*A browser will open. Log in to your account, verify the feed loads, then press **Enter** in your terminal. Cookies are saved to `session/wellfound/wf_cookies_<profile>.json`.*
 
 ### Naukri Session
 ```powershell
 python scripts/naukri_login.py                     # default profile
 python scripts/naukri_login.py --profile devops    # specific profile
 ```
-*A visible Chrome opens on the Naukri login page. Log in (OTP if asked); cookies are saved automatically to `naukri/session/naukri_cookies_<profile>.json`.*
+*A visible Chrome opens on the Naukri login page. Log in (OTP if asked); cookies are saved automatically to `session/naukri/naukri_cookies_<profile>.json`.*
 
 Remote Radar needs no login (public job APIs).
 
@@ -965,7 +964,7 @@ The app ships as a hardened container image: the official Playwright base (Chrom
 | App | `app` service: one-off CLI runs (`docker compose run --rm app ...`) |
 | Browser | Runs under a virtual display (Xvfb), so "visible" mode works headlessly. Naukri needs this. |
 | Config & secrets | `./.env`, `./profiles`, `./assets` mounted **read-only** |
-| Login sessions | `./session` (LinkedIn), `./wellfound/session`, `./naukri/session` |
+| Login sessions | `./session` (LinkedIn), `./session/wellfound`, `./session/naukri` |
 | Output | `./exports` (Remote Radar CSVs) |
 
 ### One-time setup

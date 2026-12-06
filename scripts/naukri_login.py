@@ -1,7 +1,7 @@
 """
 scripts/naukri_login.py
 One-time interactive manual login for Naukri.com.
-Saves session cookies to naukri/session/ in your data folder for automated runs.
+Saves session cookies to session/naukri/ in your data folder for automated runs.
 
 Usage:
     python scripts/naukri_login.py

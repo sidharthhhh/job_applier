@@ -20,8 +20,9 @@ if hasattr(sys.stdout, "reconfigure"):
 if hasattr(sys.stderr, "reconfigure"):
     sys.stderr.reconfigure(encoding="utf-8", errors="replace")
 
-# NAUKRI_SESSION_DIR lets Docker keep cookies on a mounted volume (default: naukri/session/ in your data folder)
-SESSION_DIR = Path(os.environ.get("NAUKRI_SESSION_DIR") or data_path("naukri", "session"))
+# All saved logins live in session/ (LinkedIn, session/naukri/, session/wellfound/).
+# NAUKRI_SESSION_DIR lets Docker keep cookies on a mounted volume instead.
+SESSION_DIR = Path(os.environ.get("NAUKRI_SESSION_DIR") or data_path("session", "naukri"))
 SESSION_FILE = SESSION_DIR / "naukri_cookies.json"  # default profile
 
 
@@ -47,7 +48,7 @@ def save_cookies(context: BrowserContext, path: Path | None = None) -> None:
     """Save browser context cookies to JSON."""
     path = path or session_file()
     cookies = context.cookies()
-    path.parent.mkdir(parents=True, exist_ok=True)      # a new data folder has no naukri/session/ yet
+    path.parent.mkdir(parents=True, exist_ok=True)      # a new data folder has no session/naukri/ yet
     path.write_text(json.dumps(cookies, indent=2), encoding="utf-8")
     log.info(f"[Naukri Session] 💾 Saved {len(cookies)} cookies to {path.name}")
 

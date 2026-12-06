@@ -60,5 +60,5 @@ def test_job_applier_home_moves_every_data_path(tmp_path):
     assert got["assisted"] == home / "exports" / "assisted"
     assert got["exports"] == home / "exports"
     assert got["radar_csv"] == home / "exports" / "remote_contract_jobs.csv"
-    assert got["naukri"] == home / "naukri" / "session"
-    assert got["wellfound"] == home / "wellfound" / "session"
+    assert got["naukri"] == home / "session" / "naukri"            # every saved login lives in session/
+    assert got["wellfound"] == home / "session" / "wellfound"

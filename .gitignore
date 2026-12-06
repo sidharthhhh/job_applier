@@ -27,7 +27,7 @@ service_account*.json
 /session/
 /session/cookies.json
 *.session
-# ─── Wellfound & Naukri saved logins (data only; the code is in personal/) ──
+# ─── Old Wellfound & Naukri login folders (logins now live in session/naukri/ and session/wellfound/) ──
 /wellfound/session/
 /naukri/session/
 *cookies.json

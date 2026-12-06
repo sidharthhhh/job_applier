@@ -16,8 +16,9 @@ from engine.core.log import get_logger
 
 log = get_logger(__name__)
 
-# WELLFOUND_SESSION_DIR lets Docker keep cookies on a mounted volume (default: wellfound/session/ in your data folder)
-SESSION_DIR = Path(os.environ.get("WELLFOUND_SESSION_DIR") or data_path("wellfound", "session"))
+# All saved logins live in session/ (LinkedIn, session/naukri/, session/wellfound/).
+# WELLFOUND_SESSION_DIR lets Docker keep cookies on a mounted volume instead.
+SESSION_DIR = Path(os.environ.get("WELLFOUND_SESSION_DIR") or data_path("session", "wellfound"))
 SESSION_FILE = SESSION_DIR / "wf_cookies.json"
 LOGIN_URL = "https://wellfound.com/login"
 JOBS_URL = "https://wellfound.com/jobs"
@@ -33,14 +34,9 @@ def get_session_file(profile: str = "default") -> Path:
     """Find the best matching cookie file for the active profile."""
     prof = (profile or "default").strip().lower()
     if prof not in ("default", ""):
-        # Check profile-specific session in wellfound/session/
         p_file = SESSION_DIR / f"wf_cookies_{prof}.json"
         if p_file.exists():
             return p_file
-        # Check session/<profile>/wf_cookies.json
-        root_prof_file = Path(data_path("session", prof, "wf_cookies.json"))
-        if root_prof_file.exists():
-            return root_prof_file
     # Fallback to default wf_cookies.json
     return SESSION_FILE
 

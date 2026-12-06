@@ -65,8 +65,8 @@ services:
       - ./profiles:/app/profiles:ro                      # candidate profiles (read-only)
       - ./assets:/app/assets:ro                          # resumes (read-only)
       - ./session:/app/session                           # LinkedIn cookies.json (refreshed on use)
-      - ./wellfound/session:/data/sessions/wellfound     # Wellfound cookies
-      - ./naukri/session:/data/sessions/naukri           # Naukri cookies
+      - ./session/wellfound:/data/sessions/wellfound     # Wellfound cookies
+      - ./session/naukri:/data/sessions/naukri           # Naukri cookies
       - ./exports:/app/exports                           # Remote Radar CSV output
       - ./logs:/app/logs                                 # one log file per run (secrets masked)
       - chrome-profiles:/data/chrome-profiles            # Linux browser profiles (never the host's Chrome)
