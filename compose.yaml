@@ -6,9 +6,9 @@
 #
 # Secrets & personal data are NOT in the image: .env, profiles/, assets/ and saved login
 # sessions are mounted from this folder at runtime. Logins (OTP / manual) are done on the host:
-#   python tools/export_cookies.py --profile sidharth          (LinkedIn)
-#   python naukri/tools/save_session.py --profile sidharth     (Naukri)
-#   python wellfound/tools/save_session.py --profile sidharth  (Wellfound)
+#   python scripts/linkedin_login.py --profile sidharth
+#   python scripts/naukri_login.py --profile sidharth
+#   python scripts/wellfound_login.py --profile sidharth
 #
 # Required in .env (used here for the database, ignored by the app itself):
 #   MONGO_ROOT_USERNAME=jobapplier
@@ -65,9 +65,10 @@ services:
       - ./profiles:/app/profiles:ro                      # candidate profiles (read-only)
       - ./assets:/app/assets:ro                          # resumes (read-only)
       - ./session:/app/session                           # LinkedIn cookies.json (refreshed on use)
-      - ./wellfound/session:/data/sessions/wellfound     # Wellfound cookies
-      - ./naukri/session:/data/sessions/naukri           # Naukri cookies
+      - ./session/wellfound:/data/sessions/wellfound     # Wellfound cookies
+      - ./session/naukri:/data/sessions/naukri           # Naukri cookies
       - ./exports:/app/exports                           # Remote Radar CSV output
+      - ./logs:/app/logs                                 # one log file per run (secrets masked)
       - chrome-profiles:/data/chrome-profiles            # Linux browser profiles (never the host's Chrome)
     shm_size: 1gb                 # Chromium needs more than Docker's 64 MB default /dev/shm
     security_opt:

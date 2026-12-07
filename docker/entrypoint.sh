@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Container entrypoint.
 #   docker run IMAGE --naukri --profile sidharth   -> python main.py --naukri --profile sidharth
-#   docker run IMAGE python naukri/main.py --status  -> runs the given command as-is
+#   docker run IMAGE python -m personal.naukri.main --status  -> runs the given command as-is
+#   (`job-applier` is the installed name of `python main.py` outside Docker; the image runs main.py directly)
 #
 # Browsers run inside a virtual display (Xvfb) so "visible" mode works headlessly in the
 # container (Naukri's bot protection blocks real headless Chromium). Xvfb is managed here

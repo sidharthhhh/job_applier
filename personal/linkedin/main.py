@@ -1,0 +1,467 @@
+"""
+personal/linkedin/main.py
+LinkedIn hiring posts → email extractor → MongoDB dedup → AI email → SMTP sender.
+
+Run: job-applier [--profile NAME] [--scrape-only | --email-only] [--dry-run] [--status]
+     (`job-applier` parses the flags and calls run() here)
+"""
+
+import argparse
+import sys
+import time
+from datetime import datetime
+
+from engine.ai.email_writer import generate_email_content
+from engine.ai.relevance_filter import is_job_relevant
+from engine.ai.router import check_llm_status
+from engine.core.config import Config
+from engine.core.log import get_logger
+from engine.mail.email_verifier import is_personal_email, verify_email
+from engine.mail.smtp_handler import SMTPHandler
+from personal.linkedin.database.mongo_handler import MongoHandler
+from personal.linkedin.scraper.email_extractor import extract_emails_from_posts
+from personal.linkedin.scraper.linkedin_scraper import run_scraper
+from personal.linkedin.scraper.session_manager import get_authenticated_browser
+
+log = get_logger(__name__)
+
+
+def print_banner():
+    log.info("""
+╔══════════════════════════════════════════════════════════╗
+║        LinkedIn AI Job Application Automator             ║
+║        Scrape → Extract → Deduplicate → AI Email → Send  ║
+╚══════════════════════════════════════════════════════════╝
+    """)
+
+
+def print_mode_banner(scrape_mode: bool, scrape_only: bool = False):
+    if scrape_only:
+        log.info("""
+┌──────────────────────────────────────────────────────────┐
+│  🔍 MODE: SCRAPE-ONLY (LinkedIn ➜ Extract ➜ MongoDB)     │
+│     Scrape posts ➜ Extract emails ➜ Save to DB (no send) │
+└──────────────────────────────────────────────────────────┘""")
+    elif scrape_mode:
+        log.info("""
+┌──────────────────────────────────────────────────────────┐
+│  🟢 MODE: FULL PIPELINE                                  │
+│     LinkedIn Scrape ➜ Extract ➜ AI Email ➜ Send        │
+└──────────────────────────────────────────────────────────┘""")
+    else:
+        log.info("""
+┌──────────────────────────────────────────────────────────┐
+│  🟡 MODE: EMAIL-ONLY (MongoDB Backlog)                   │
+│     Skipping scrape ➜ Using saved emails ➜ AI Email ➜ Send│
+└──────────────────────────────────────────────────────────┘""")
+
+
+def print_step(step: int, title: str):
+    log.info(f"\n{'='*55}")
+    log.info(f"  STEP {step}: {title}")
+    log.info(f"{'='*55}")
+
+
+def run_pipeline(scrape_only: bool = False):
+    """Main pipeline execution"""
+    print_banner()
+    print_mode_banner(Config.SCRAPE_MODE, scrape_only=scrape_only)
+    if Config.DRY_RUN:
+        log.info("  🧪 DRY RUN ENABLED — Emails will be drafted and previewed, NOT sent.\n")
+    start_time = datetime.now()
+
+    # ── Validate Config ────────────────────────────────────
+    log.info("[Init] Validating configuration...")
+    try:
+        Config.validate(
+            check_smtp=not (Config.DRY_RUN or scrape_only),
+            check_resume=not scrape_only,
+        )
+        Config.display(scrape_only=scrape_only)
+    except ValueError as e:
+        log.info(f"\n{e}")
+        sys.exit(1)
+
+    # ── Check AI Provider Status ───────────────────────────
+    if not scrape_only:
+        log.info(f"\n[Init] Checking AI providers: {Config.ai_chain_label()}")
+        llm_status = check_llm_status()
+        if llm_status["running"]:
+            log.info(
+                f"[Init] ✅ {str(llm_status.get('provider', Config.AI_PROVIDER)).upper()} ready | "
+                f"Model '{llm_status['configured_model']}' available: {llm_status['model_available']} "
+                f"({llm_status.get('note', '')})"
+            )
+            if not llm_status["model_available"] and llm_status.get("available_models"):
+                log.warning(f"[Init] ⚠️  Available models: {llm_status['available_models']}")
+        else:
+            log.warning(f"[Init] ⚠️  {llm_status.get('note', 'AI provider unavailable')}.")
+
+        fb_status = llm_status.get("fallback")
+        if fb_status:
+            fb_name = fb_status["provider"].upper()
+            if fb_status["running"]:
+                log.info(
+                    f"[Init] 🔁 Fallback {fb_name} ready | "
+                    f"Model '{fb_status['configured_model']}' available: {fb_status['model_available']}"
+                )
+            else:
+                log.warning(f"[Init] ⚠️  Fallback {fb_name} not ready ({fb_status.get('note', '')}) — "
+                            "DevOps templates will be used if primary fails.")
+        elif not llm_status["running"]:
+            log.info("[Init] ℹ️  Will use DevOps fallback email templates.")
+
+    # ── Connect to MongoDB ─────────────────────────────────
+    log.info("\n[Init] Connecting to MongoDB...")
+    db = MongoHandler()
+
+    # ── Track totals for summary (initialized here so always defined) ──────
+    # Posts are saved, filtered and mined for emails after EACH search query (see process_batch), so an
+    # interrupted run keeps everything already scraped and RAM never holds more than one query's posts.
+    scrape_stats = {"posts": 0, "new_posts": 0, "relevant": 0, "skipped": 0, "emails_found": 0, "new_emails": 0}
+    newly_saved_emails: set[str] = set()
+
+    if Config.SCRAPE_MODE:
+        # ─────────────────────────────────────────────────────────
+        # STEP 1: Scrape LinkedIn Posts
+        # ─────────────────────────────────────────────────────────
+        print_step(1, "SCRAPE LINKEDIN POSTS")
+
+        log.info(f"[Filter] Target Keywords: {', '.join(Config.TARGET_ROLE_KEYWORDS[:5])}... | "
+              f"Max Target Exp: <= {Config.MAX_TARGET_EXPERIENCE} years")
+
+        def process_batch(posts: list[dict]) -> None:
+            """STEP 1-3 for one search query: save posts → filter → extract & save emails (right away)."""
+            scrape_stats["posts"] += len(posts)
+            relevant = []
+            for post in posts:
+                if db.save_post(post):
+                    scrape_stats["new_posts"] += 1
+                if is_job_relevant(post.get("post_text", ""))[0]:
+                    relevant.append(post)
+            scrape_stats["relevant"] += len(relevant)
+            scrape_stats["skipped"] += len(posts) - len(relevant)
+            found = extract_emails_from_posts(relevant) if relevant else []
+            scrape_stats["emails_found"] += len(found)
+            new_here = 0
+            for record in found:
+                if db.save_email(record):
+                    new_here += 1
+                    newly_saved_emails.add(record["email"].lower().strip())
+            scrape_stats["new_emails"] += new_here
+            log.info(f"[Pipeline] 💾 Query saved: {len(posts)} posts ({len(relevant)} relevant) → "
+                  f"{new_here} new emails | run total: {scrape_stats['posts']} posts, {scrape_stats['new_emails']} new emails")
+
+        # Resume after a restart: queries finished within LINKEDIN_QUERY_COOLDOWN_HOURS are not searched again
+        recent = db.recently_searched(Config.LINKEDIN_QUERY_COOLDOWN_HOURS)
+
+        playwright, browser, _context, page = get_authenticated_browser()
+        try:
+            run_scraper(page, on_batch=process_batch,
+                        skip_query=lambda q: db.query_key(q) in recent,
+                        on_query_done=db.mark_query_done)
+        except KeyboardInterrupt:
+            log.warning(f"\n[Pipeline] ⚠️  Stopped by you — everything from completed queries is already saved "
+                  f"({scrape_stats['posts']} posts, {scrape_stats['new_emails']} new emails).")
+            raise
+        finally:
+            browser.close()
+            playwright.stop()
+
+        if not scrape_stats["posts"]:
+            log.warning("\n[Pipeline] ⚠️  No posts scraped — falling through to MongoDB backlog...")
+        else:
+            log.info(f"[Pipeline] 💾 Saved {scrape_stats['new_posts']} new posts to MongoDB "
+                  f"({scrape_stats['posts'] - scrape_stats['new_posts']} duplicates skipped)")
+
+        # ─────────────────────────────────────────────────────────
+        # STEP 2-3 ran per query above: filter by relevancy & extract emails
+        # ─────────────────────────────────────────────────────────
+        print_step(2, "FILTER BY RELEVANCY & EXPERIENCE + EXTRACT EMAILS (done per query)")
+        log.info(f"[Filter] 🎯 {scrape_stats['relevant']} relevant posts kept | {scrape_stats['skipped']} skipped")
+        if scrape_stats["relevant"]:
+            log.info(f"[Pipeline] 💾 {scrape_stats['new_emails']} new emails saved | "
+                  f"{scrape_stats['emails_found'] - scrape_stats['new_emails']} already in DB")
+        else:
+            log.info("[Pipeline] ℹ️  No relevant posts found in this scrape.")
+
+        if scrape_only:
+            elapsed = int((datetime.now() - start_time).total_seconds())
+            stats = db.get_stats()
+            profile_flag = f" --profile {Config.PROFILE_NAME}" if Config.PROFILE_NAME != "default" else ""
+            log.info(f"""
+╔══════════════════════════════════════════════════════════╗
+║                 SCRAPE-ONLY COMPLETE ✅                  ║
+╠══════════════════════════════════════════════════════════╣
+║  Database               : {Config.MONGO_DB:<30}║
+║  Posts Scraped Today    : {scrape_stats['posts']:<30}║
+║  Relevant Posts         : {scrape_stats['relevant']:<30}║
+║  Emails Extracted Today : {scrape_stats['emails_found']:<30}║
+║  New Emails Saved       : {len(newly_saved_emails):<30}║
+╠══════════════════════════════════════════════════════════╣
+║  Total Posts in DB      : {stats['total_posts_scraped']:<30}║
+║  Total Emails in DB     : {stats['total_emails_extracted']:<30}║
+║  Time Taken             : {f"{elapsed}s":<30}║
+╚══════════════════════════════════════════════════════════╝
+ℹ️  Emails saved as pending. To send later (once SMTP is set):
+   python main.py{profile_flag} --email-only
+""")
+            db.close()
+            return
+
+    else:
+        # ─────────────────────────────────────────────────────────
+        # SCRAPE_MODE = false → skip Steps 1-3 entirely
+        # ─────────────────────────────────────────────────────────
+        log.info("\n[Pipeline] ⏭️  SCRAPE_MODE=false — Skipping Steps 1-3 (no browser launched)")
+        log.info("[Pipeline] 📂 Loading unsent pending emails from MongoDB backlog...")
+
+    # ─────────────────────────────────────────────────────────
+    # STEP 4: Filter via MongoDB (Newly Scraped / Pending Only)
+    # ─────────────────────────────────────────────────────────
+    print_step(4, "FILTER NEWLY SCRAPED / PENDING EMAILS")
+
+    if Config.SCRAPE_MODE:
+        if not newly_saved_emails:
+            log.info("[Pipeline] ℹ️  No new emails scraped in this run (skipping already-saved emails in DB).")
+            log.info("[Pipeline]    Run with --email-only if you want to send unsent pending backlog.")
+            db.close()
+            return
+        pending_emails = db.get_pending_emails(only_emails=newly_saved_emails)
+        log.info(f"[Pipeline] 🆕 {len(pending_emails)} newly scraped email(s) queued (saved DB backlog skipped)")
+    else:
+        pending_emails = db.get_pending_emails()
+
+    if Config.KUBERNETES_MODE and pending_emails:
+        before = len(pending_emails)
+        pending_emails = [
+            r for r in pending_emails
+            if is_job_relevant(r.get("post_text", ""))[0]
+        ]
+        log.info(f"[Pipeline] ☸️  Kubernetes filter: {len(pending_emails)}/{before} pending email(s) are Kubernetes roles")
+
+    # Never email an address that was already emailed by ANY platform/profile (before spending AI calls)
+    if pending_emails:
+        from engine.mail.sent_registry import SentRegistry
+        registry = SentRegistry(Config.MONGO_URI, [Config.MONGO_DB])
+        repaired = registry.mark_extracted_as_sent()
+        pending_emails, dup_count = registry.filter_unsent(pending_emails)
+        registry.close()
+        if dup_count or repaired:
+            log.info(f"[Pipeline] 🛡️  Skipped {dup_count} already-emailed address(es) "
+                  f"(marked {repaired} stale record(s) as sent)")
+
+    if not pending_emails:
+        log.info("[Pipeline] ✅ No unsent pending emails to process.")
+        db.close()
+        return
+
+    # ─────────────────────────────────────────────────────────
+    # STEP 5: Validate Email Addresses (DNS MX & Anti-Bounce Check)
+    # ─────────────────────────────────────────────────────────
+    print_step(5, "VERIFY RECIPIENT EMAILS (DNS & MX RECORDS)")
+
+    sent_today = db.get_sent_count_today()
+    remaining_quota = max(0, Config.MAX_EMAILS_PER_DAY - sent_today)
+    if remaining_quota == 0:
+        log.warning(f"[Pipeline] ⚠️  Daily limit already reached ({sent_today}/{Config.MAX_EMAILS_PER_DAY} sent today). Stopping.")
+        db.close()
+        return
+
+    verified_emails = []
+    for record in pending_emails:
+        target_email = record.get("email", "")
+
+        if Config.SKIP_PERSONAL_EMAILS and is_personal_email(target_email):
+            log.info(f"[Verifier] ⏭️  Skipping personal email (SKIP_PERSONAL_EMAILS=true): {target_email}")
+            continue
+
+        is_valid, reason = verify_email(target_email)
+        if is_valid:
+            verified_emails.append(record)
+            log.info(f"[Verifier] ✅ {target_email} -> Active Mail Server confirmed")
+            if len(verified_emails) >= remaining_quota:
+                break
+        else:
+            log.warning(f"[Verifier] ⚠️  Skipping {target_email}: {reason}")
+            db.mark_email_invalid(target_email, reason)
+
+    if not verified_emails:
+        log.warning("[Pipeline] ⚠️  No valid emails with active mail servers found. Stopping.")
+        db.close()
+        return
+
+    log.info(f"[Pipeline] 🎯 {len(verified_emails)} verified emails ready to send (remaining daily quota: {remaining_quota})")
+
+    # ─────────────────────────────────────────────────────────
+    # STEP 6: Generate AI Emails
+    # ─────────────────────────────────────────────────────────
+    chain = Config.ai_provider_chain()
+    first_ai = chain[0] if chain else "templates"
+    print_step(6, f"GENERATE EMAILS WITH {Config.ai_chain_label()}")
+
+    email_queue = []
+    for i, record in enumerate(verified_emails, 1):
+        log.info(f"\n[{first_ai.upper()}] [{i}/{len(verified_emails)}] Generating email for: {record['email']}")
+
+        post_text = record.get("post_text", f"{Config.YOUR_ROLE} job opportunity")
+        company = record.get("company", "")
+
+        subject, body = generate_email_content(post_text, company)
+
+        email_queue.append({
+            "email": record["email"],
+            "subject": subject,
+            "body": body,
+            "post_url": record.get("post_url", ""),
+            "company": company,
+        })
+
+        # Local Ollama benefits from brief cooldown; Bedrock pacing is managed in engine/ai/providers/transport.py
+        if first_ai == "ollama" and i < len(verified_emails):
+            time.sleep(2.0)
+
+    # ─────────────────────────────────────────────────────────
+    # STEP 7: Send Emails via SMTP (or Preview in Dry Run)
+    # ─────────────────────────────────────────────────────────
+    if Config.DRY_RUN:
+        print_step(7, "DRY RUN PREVIEW (SMTP SKIPPED)")
+        for i, item in enumerate(email_queue, 1):
+            log.info(f"\n[DryRun] [{i}/{len(email_queue)}] To: {item['email']}")
+            log.info(f"[DryRun] Subject: {item['subject']}")
+            log.info(f"[DryRun] Body preview: {item['body'][:220].replace(chr(10), ' ')}...")
+        results = [{"email": item["email"], "status": "dry_run"} for item in email_queue]
+        print_step(8, "LOG RESULTS TO MONGODB (SKIPPED IN DRY RUN)")
+    else:
+        print_step(7, "SEND EMAILS VIA SMTP")
+
+        mailer = SMTPHandler(source="linkedin")
+        if mailer.registry is None:
+            log.warning("[Pipeline] ❌ Duplicate guard unavailable (MongoDB) — not sending to avoid repeat emails.")
+            db.close()
+            return
+
+        # Test connection first
+        if not mailer.test_connection():
+            log.warning("[Pipeline] ❌ SMTP connection failed. Check your .env SMTP settings.")
+            db.close()
+            return
+
+        results = []
+
+        def _persist_result(item: dict, result: dict):
+            results.append(result)
+            if result["status"] == "sent":
+                db.log_sent_email(
+                    email=result["email"],
+                    subject=item.get("subject", ""),
+                    body=item.get("body", ""),
+                    post_url=result.get("post_url", ""),
+                    company=result.get("company", ""),
+                )
+            elif result["status"] == "skipped_duplicate":
+                # Only the saved lead — never touch sent_emails (would overwrite e.g. "replied")
+                db.emails.update_one({"email": result["email"].lower().strip()}, {"$set": {"status": "sent"}})
+            elif result["status"] == "failed":
+                if result.get("permanent_failure"):
+                    db.update_email_status(result["email"], "bounced")
+                else:
+                    log.warning(f"[Pipeline] ⚠️  Transient send failure for {result['email']} — keeping pending for retry")
+
+        try:
+            mailer.send_batch(email_queue, on_result=_persist_result)
+        except KeyboardInterrupt:
+            log.warning("\n[Pipeline] ⚠️  Batch interrupted — already-sent emails were saved to MongoDB.")
+
+        # ─────────────────────────────────────────────────────────
+        # STEP 8: Log Results to MongoDB (Persisted per email above)
+        # ─────────────────────────────────────────────────────────
+        print_step(8, "MONGODB SYNC COMPLETE")
+
+    # ─────────────────────────────────────────────────────────
+    # FINAL SUMMARY
+    # ─────────────────────────────────────────────────────────
+    elapsed = int((datetime.now() - start_time).total_seconds())
+    stats = db.get_stats()
+
+    mode_str = "🟢 FULL PIPELINE" if Config.SCRAPE_MODE else "🟡 EMAIL-ONLY MODE"
+    posts_scraped_display = scrape_stats["posts"] if Config.SCRAPE_MODE else "(skipped)"
+    emails_extracted_display = scrape_stats["emails_found"] if Config.SCRAPE_MODE else "(skipped)"
+
+    log.info(f"""
+╔══════════════════════════════════════════════════════════╗
+║                   PIPELINE COMPLETE ✅                   ║
+╠══════════════════════════════════════════════════════════╣
+║  Run Mode               : {mode_str:<30}║
+║  Posts Scraped Today    : {posts_scraped_display!s:<30}║
+║  Emails Extracted       : {emails_extracted_display!s:<30}║
+║  Emails Sent Today      : {sum(1 for r in results if r['status']=='sent'):<30}║
+║  Failed                 : {sum(1 for r in results if r['status']=='failed'):<30}║
+╠══════════════════════════════════════════════════════════╣
+║  ALL TIME STATS                                          ║
+║  Total Posts in DB      : {stats['total_posts_scraped']:<30}║
+║  Total Emails in DB     : {stats['total_emails_extracted']:<30}║
+║  Total Sent             : {stats['total_sent']:<30}║
+║  Replies Received       : {stats['replied']:<30}║
+║  Reply Rate             : {stats['reply_rate']:<30}║
+╠══════════════════════════════════════════════════════════╣
+║  Time Taken             : {f"{elapsed}s":<30}║
+╚══════════════════════════════════════════════════════════╝
+    """)
+
+    db.close()
+
+
+def run(args: argparse.Namespace) -> None:
+    """LinkedIn (`job-applier` with no platform flag): --status, --test-smtp, or scrape → AI email → send."""
+    try:
+        if args.profile:
+            Config.load(args.profile)
+    except ValueError as e:
+        log.info(f"\n{e}")
+        sys.exit(1)
+
+    if args.status:
+        # LinkedIn stats only — never start a scrape/send run from --status
+        db = MongoHandler()
+        stats = db.get_stats()
+        pending = len(db.get_pending_emails())
+        if args.kubernetes:
+            Config.enable_kubernetes_mode()
+        queries = {db.query_key(q) for q in Config.LINKEDIN_HASHTAGS if q.strip()}
+        recent = db.recently_searched(Config.LINKEDIN_QUERY_COOLDOWN_HOURS) & queries
+        db.close()
+        log.info(f"\n📊 LINKEDIN STATUS (profile: {Config.PROFILE_NAME} | DB: {Config.MONGO_DB})")
+        log.info(f"  Queries searched   : {len(recent)}/{len(queries)} in the last {Config.LINKEDIN_QUERY_COOLDOWN_HOURS:g}h"
+                 f" (next run searches the other {len(queries) - len(recent)}; --rescrape = all)")
+        log.info(f"  Posts scraped      : {stats['total_posts_scraped']}")
+        log.info(f"  Emails extracted   : {stats['total_emails_extracted']}")
+        log.info(f"  Pending (sendable) : {pending}")
+        log.info(f"  Sent total / today : {stats['total_sent']} / {stats['sent_today']} (max {Config.MAX_EMAILS_PER_DAY}/day)")
+        log.info(f"  Replied / bounced  : {stats['replied']} / {stats['bounced']} (reply rate {stats['reply_rate']})")
+        sys.exit(0)
+
+    if args.test_smtp:
+        try:
+            Config.validate()
+        except ValueError as e:
+            log.info(f"\n{e}")
+            sys.exit(1)
+        ok = SMTPHandler().test_connection()
+        sys.exit(0 if ok else 1)
+    if args.dry_run:
+        Config.DRY_RUN = True
+    if getattr(args, "rescrape", False):
+        Config.LINKEDIN_QUERY_COOLDOWN_HOURS = 0
+    if args.kubernetes:
+        Config.enable_kubernetes_mode()
+    if args.email_only:
+        Config.SCRAPE_MODE = False
+    elif args.scrape or args.scrape_only:
+        Config.SCRAPE_MODE = True
+    try:
+        run_pipeline(scrape_only=args.scrape_only)
+    except KeyboardInterrupt:
+        # completed queries are already saved; a restart resumes with the remaining ones
+        log.info("\n[Pipeline] ⏹️  Stopped. Run the same command again to continue where you left off.")
+        sys.exit(130)

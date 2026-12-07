@@ -1,6 +1,6 @@
 # CI — runs on every push and pull request.
 #   1. Secret scan        (gitleaks: no API keys / personal data ever reach the repo)
-#   2. Lint + unit tests  (ruff + pytest on Python 3.12 and 3.13)
+#   2. Lint, types, tests (ruff + mypy + pytest on Python 3.12 and 3.13)
 #   3. Dockerfile lint    (hadolint)
 #   4. Image build        (buildx, cached) + smoke test (CLI + real Chromium launch under Xvfb)
 #   5. Vulnerability scan (Trivy → GitHub code scanning; fails on fixable CRITICAL CVEs)
@@ -12,9 +12,8 @@ name: CI
 
 on:
   push:
-    branches: ["feature/**", "fix/**", "dual-role"]   # main is covered by release.yml (which calls this)
-  pull_request:
-    branches: ["main"]
+    branches: ["feature/**", "fix/**", "docs/**", "chore/**", "dual-role", "majorChange"]   # main: release.yml calls this
+  pull_request:           # every PR, into any branch (protected branches require these checks; see .github/rulesets/)
   workflow_call:          # reused as the gate in release.yml
   workflow_dispatch:
 
@@ -51,6 +50,17 @@ jobs:
       fail-fast: false
       matrix:
         python-version: ["3.12", "3.13"]
+    services:
+      mongo:   # throwaway DB for the duplicate-email guard tests
+        image: mongo:9.0
+        ports: ["27017:27017"]
+        options: >-
+          --health-cmd "mongosh --quiet --eval 'db.adminCommand(\"ping\").ok'"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      MONGO_TEST_URI: mongodb://localhost:27017
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -62,14 +72,41 @@ jobs:
           cache-dependency-path: |
             requirements.txt
             requirements-dev.txt
+            pyproject.toml
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
           pip install -r requirements-dev.txt
+          pip install -e .   # the `job-applier` command; lets every script import the project
+      - name: Chromium for the browser tests (Naukri apply flow on local pages)
+        run: python -m playwright install --with-deps chromium
       - name: Lint (ruff)
         run: ruff check . --output-format=github
+      - name: Type check (mypy)
+        run: mypy
       - name: Byte-compile all modules
-        run: python -m compileall -q main.py config.py ai database mailer scraper tools wellfound naukri remote_radar
+        run: python -m compileall -q main.py engine personal scripts
+      - name: Smoke test (every entry point starts)
+        run: |
+          job-applier --help
+          python main.py --help
+          for m in personal.wellfound personal.naukri engine.discovery engine.research; do
+            python -m "$m.main" --help >/dev/null
+          done
+          for s in linkedin naukri wellfound; do
+            python "scripts/${s}_login.py" --help >/dev/null
+          done
+          python scripts/dev_setup.py --help >/dev/null
+      - name: Built package holds engine/ only (personal/ never ships)
+        run: |
+          pip wheel . --no-deps -q -w dist/
+          python - <<'EOF'
+          import glob, zipfile
+          names = zipfile.ZipFile(glob.glob("dist/*.whl")[0]).namelist()
+          tops = sorted({n.split("/")[0] for n in names if not n.split("/")[0].endswith(".dist-info")})
+          print("wheel holds:", tops)
+          assert tops == ["engine"], tops
+          EOF
       - name: Unit tests (pytest)
         run: pytest --junitxml=reports/junit-${{ matrix.python-version }}.xml
       - name: Upload test report
@@ -107,6 +144,14 @@ jobs:
           persist-credentials: false
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
+      - name: Playwright version (from requirements.txt)
+        id: pw
+        run: |
+          version="$(grep -E '^playwright==' requirements.txt | cut -d= -f3 | tr -d '[:space:]')"
+          test -n "$version" || { echo "::error::playwright pin not found in requirements.txt"; exit 1; }
+          echo "Building on mcr.microsoft.com/playwright/python:v${version}-noble"
+          echo "version=${version}" >> "$GITHUB_OUTPUT"
+
       - name: Build image (cached, not pushed)
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
@@ -117,6 +162,7 @@ jobs:
           build-args: |
             VERSION=ci-${{ github.sha }}
             REVISION=${{ github.sha }}
+            PLAYWRIGHT_VERSION=${{ steps.pw.outputs.version }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
@@ -150,6 +196,9 @@ jobs:
 
       - name: Trivy scan (report → code scanning)
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        env:
+          # secret-scanner allow rule for pip-installed vendor code only (see trivy-secret.yaml)
+          TRIVY_SECRET_CONFIG: trivy-secret.yaml
         with:
           image-ref: ${{ env.IMAGE_NAME }}:ci
           format: sarif
@@ -169,6 +218,8 @@ jobs:
 
       - name: Trivy gate (fail on fixable CRITICAL)
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        env:
+          TRIVY_SECRET_CONFIG: trivy-secret.yaml
         with:
           image-ref: ${{ env.IMAGE_NAME }}:ci
           format: table

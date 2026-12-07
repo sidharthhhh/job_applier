@@ -1,0 +1,59 @@
+name: 🐛 Bug report
+description: Something doesn't work as the guides describe
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for taking the time to report this!
+        **Privacy first:** never paste your `.env`, `profile.env`, cookies, resume, or anyone's real email address,
+        phone number or name. Replace them with fake values like `test@example.com`.
+  - type: dropdown
+    id: platform
+    attributes:
+      label: Where does it happen?
+      options: [LinkedIn, Wellfound, Naukri, Remote Radar, Company Intel, AI providers / assisted mode, Email sending, Docker, Setup / install, Other]
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What did you expect, and what happened instead?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How can we reproduce it?
+      description: The exact command you ran (with `--dry-run` if possible) and the steps before it.
+      placeholder: |
+        1. job-applier --remote-radar --profile dev --dry-run
+        2. ...
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Log output
+      description: |
+        The relevant part of the console output or of the run's file in `logs/`. Passwords and API keys are masked
+        automatically, but job and email details are not: remove names, emails and phone numbers first.
+      render: shell
+  - type: input
+    id: version
+    attributes:
+      label: Version or commit
+      description: Output of `git rev-parse --short HEAD`, or the Docker image tag
+  - type: input
+    id: env
+    attributes:
+      label: OS and Python version
+      placeholder: Windows 11, Python 3.13
+  - type: checkboxes
+    id: privacy
+    attributes:
+      label: Privacy check
+      options:
+        - label: I removed all passwords, API keys, cookies and personal data from this report
+          required: true

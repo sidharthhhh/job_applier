@@ -2,16 +2,13 @@
 
 import pytest
 
-from config import Config
-from naukri.scraper.auto_apply import (
-    _resolve_skill_experience,
-    _word_based_screening_answer,
-)
+from engine.core.config import Config
+from personal.naukri.scraper.screening import _word_based_screening_answer, resolve_skill_experience
 
 
 def answer(question: str, c: dict) -> str:
     """Same order the live engine uses: per-skill years first, then deterministic rules."""
-    yrs = _resolve_skill_experience(question.lower(), c)
+    yrs = resolve_skill_experience(question.lower(), c)
     return yrs if yrs is not None else _word_based_screening_answer(question, c, {})
 
 

@@ -1,4 +1,5 @@
 # Development / CI tooling (not installed in the production image)
 -r requirements.txt
-pytest==8.4.2
-ruff==0.14.5
+pytest==9.2.0
+ruff==0.17.6
+mypy==2.4.1

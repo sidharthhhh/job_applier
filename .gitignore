@@ -25,33 +25,31 @@ service_account*.json
 
 # ─── LinkedIn Session & Sensitive Auth ──────────────────────
 /session/
-!/session/.gitkeep
 /session/cookies.json
 *.session
-# ─── Wellfound Session & Cookies ─────────────────────────────
-wellfound/session/*
-!wellfound/session/.gitkeep
-!wellfound/session/__init__.py
-!wellfound/session/session_manager.py
-wellfound/session/wf_cookies.json
+# ─── Old Wellfound & Naukri login folders (logins now live in session/naukri/ and session/wellfound/) ──
+/wellfound/session/
+/naukri/session/
 *cookies.json
 *.cookies
 
 # ─── Scraper Debug Dumps & Output ────────────────────────────
-wellfound/tools/debug_output/
 debug_output/
 */debug_output/
 *.png
 *.jpg
 *.jpeg
 *.html
-a.jpeg
 # ─── Personal Documents & Resumes ───────────────────────────
 *.pdf
 *.docx
 *.doc
-!assets/.gitkeep
 !assets/README.txt
+# private product research & reports (never committed)
+research_notes/
+reports/
+# private product plan (never committed)
+plan/
 
 # ─── Python Virtual Environment & Bytecode ──────────────────
 venv/
@@ -118,8 +116,6 @@ ehthumbs.db
 Thumbs.db
 desktop.ini
 
-# Naukri session cookies (per profile)
-naukri/session/*.json
 # Remote Radar CSV exports
 exports/
 
@@ -131,3 +127,6 @@ screening_qa.json
 *.xlsx
 # Claude Code local settings
 .claude/settings.local.json
+
+# ─── Downloaded open data (e.g. the Tranco list), refreshed automatically ───
+cache/

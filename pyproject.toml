@@ -1,3 +1,7 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
 [project]
 name = "job-applier"
 version = "1.0.0"
@@ -6,6 +10,35 @@ requires-python = ">=3.12"
 license = "MIT"
 license-files = ["LICENSE"]
 authors = [{ name = "Sidharth Shukla" }]
+dynamic = ["dependencies"]
+
+[project.urls]
+Homepage = "https://github.com/sidharthhhh/job_applier"
+Documentation = "https://github.com/sidharthhhh/job_applier/tree/main/assets/docs"
+Issues = "https://github.com/sidharthhhh/job_applier/issues"
+Changelog = "https://github.com/sidharthhhh/job_applier/blob/main/assets/docs/CHANGELOG.md"
+
+# `job-applier ...` is the same as `python main.py ...` (every flag, every platform).
+[project.scripts]
+job-applier = "engine.cli:cli"
+
+# Install with `pip install -e .` (editable). Your data (.env, profiles/, session/, exports/, assets/) is read from
+# the project folder, or from the folder in JOB_APPLIER_HOME: set that when you install with a plain `pip install .`.
+[tool.setuptools]
+# package-dir "" = "." makes the editable install a plain .pth (the project folder on sys.path), so a new
+# package works without reinstalling, and personal/ (the bots that use your own logins) runs from your clone.
+package-dir = { "" = "." }
+
+[tool.setuptools.packages.find]
+# A built package (wheel) holds engine/ only: personal/, scripts/ and tests/ never ship.
+include = ["engine*"]
+
+[tool.setuptools.package-data]
+# Company Intel --city: the built-in metro list (Bengaluru, Delhi NCR, …)
+"engine.research" = ["data/*.json"]
+
+[tool.setuptools.dynamic]
+dependencies = { file = ["requirements.txt"] }
 
 # ── Ruff (lint) ─────────────────────────────────────────────
 [tool.ruff]
@@ -14,11 +47,41 @@ line-length = 140
 extend-exclude = [".venv", "scratch", "exports", "session", "profiles"]
 
 [tool.ruff.lint]
-# Pyflakes (F) catches real bugs: undefined names, unused imports, broken f-strings.
-# E9 = syntax errors. Style rules are intentionally not enforced on legacy code.
-select = ["E9", "F"]
+# F = Pyflakes (undefined names, unused imports, broken f-strings), E/W = pycodestyle, I = import order,
+# UP = modern syntax for Python 3.12, B = likely bugs (bugbear), SIM/C4/PIE = simpler equivalents, RUF = ruff's own.
+# T20 = no print(): use `log = get_logger(__name__)` (engine/core/log.py), so output is levelled, kept in the
+# run's log file and has secrets masked.
+select = ["E", "W", "F", "I", "UP", "B", "SIM", "C4", "PIE", "RUF", "T20"]
+ignore = [
+    "RUF001", "RUF002", "RUF003",  # dashes, arrows and emoji in messages are intended
+    "RUF012",                      # Config-style classes hold settings as plain class attributes
+    "SIM105",                      # try/except/pass reads as clearly as contextlib.suppress
+    "SIM108",                      # a ternary is not always clearer than if/else
+]
+
+[tool.ruff.lint.isort]
+known-first-party = ["engine", "personal"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["T20"]
+# Prose email templates and JavaScript that runs inside the page: their long lines are content, not code.
+"engine/ai/email_templates.py" = ["E501"]
+"engine/ai/email_writer.py" = ["E501"]
+"personal/naukri/scraper/screening_form.py" = ["E501"]
+"personal/linkedin/scraper/linkedin_scraper.py" = ["E501"]
+
+# ── Mypy ────────────────────────────────────────────────────
+# Type checks for everything that ships or runs (tests are excluded: they patch and fake on purpose).
+# check_untyped_defs: the bodies of functions without annotations are checked too.
+[tool.mypy]
+python_version = "3.12"
+files = ["main.py", "engine", "personal", "scripts"]
+check_untyped_defs = true
+warn_unused_ignores = true
+warn_redundant_casts = true
 
 # ── Pytest ──────────────────────────────────────────────────
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+pythonpath = ["."]          # tests import the project from the repo root, installed or not
 addopts = "-q --strict-markers"

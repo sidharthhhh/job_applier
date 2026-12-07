@@ -10,7 +10,6 @@ profiles/*
 !profiles/_template/
 assets/*
 !assets/README.txt
-!assets/.gitkeep
 session/
 **/session/*.json
 *cookies*.json
@@ -28,6 +27,7 @@ exports/
 # ── VCS, CI, editor, OS ───────────────────────────────────
 .git/
 .github/
+trivy-secret.yaml
 .gitignore
 .dockerignore
 .vscode/

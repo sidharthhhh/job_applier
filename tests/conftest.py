@@ -1,18 +1,13 @@
 """
-Shared pytest fixtures. Tests are hermetic: no browser, no MongoDB, no network.
+Shared pytest fixtures. Tests are hermetic: no network, no logins. MongoDB-backed tests use a throwaway
+database; test_naukri_apply_flow.py drives headless Chromium against local pages (skipped without Chromium).
 They never rely on a developer's local .env — every value a test depends on is set explicitly.
 """
 
-import sys
-from pathlib import Path
 
 import pytest
 
-ROOT = Path(__file__).resolve().parent.parent
-if str(ROOT) not in sys.path:
-    sys.path.insert(0, str(ROOT))
-
-from config import Config  # noqa: E402
+from engine.core.config import Config
 
 
 @pytest.fixture

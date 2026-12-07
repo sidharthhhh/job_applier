@@ -1,0 +1,158 @@
+[⬅ Back to README](../../README.md) · [All guides](README.md)
+
+# Company Intel (`--company-intel`)
+
+Researches startups for outreach. **Where companies come from** (`--source`):
+
+| `--source` | Companies | Notes |
+|---|---|---|
+| `yc` (default) | Hiring YC startups matching your field | YC open dataset (yc-oss) |
+| `wellfound` | Startups from the jobs your **Wellfound automator already scraped** (~730 companies) | No extra Wellfound requests. Adds team size, pay, pitch and Wellfound link |
+| `boards` | Companies hiring on **Himalayas, WeWorkRemotely, Remotive, Jobicy, RemoteOK, Working Nomads, Arbeitnow, HN "Who is hiring"** | Live via Remote Radar's fetchers. `--sources himalayas,weworkremotely` picks boards |
+| `remoteintech` | ~870 remote-friendly tech companies from [Remote In Tech](https://remoteintech.company/companies/) | One public page. Filtered by `CI_REGIONS`: worldwide companies plus your regions (India counts as Asia) |
+| `oss` | ~1,200 commercial open-source companies from [Awesome-OSS-Companies](https://github.com/Chinstrap-Community/Awesome-OSS-Companies) | One file. Filtered by `CI_COMPANY_KEYWORDS` when set. Its data licence is non-commercial (CC BY-NC 4.0): fine for your own job search, don't republish the list |
+| `techstars` | ~2,800 Techstars portfolio companies from the company sitemap of [Techstars' job board](https://jobs.techstars.com/jobs) | Names only; websites are found like board names below |
+| `all` | All of the above, **merged**: one profile per company with every source and job | |
+| `--domain` / `--domains-file` | Exactly the companies you name | |
+
+For `wellfound` / `boards`, only companies with at least one job matching **your** roles are kept, ranked by number of matching openings. The lists (`remoteintech`, `oss`, `techstars`) say who exists, not who is hiring: research checks each company's own job board, and companies with open roles for you come first in the export and outreach. Boards and Techstars list company *names*, so the website is found automatically:
+1. an apply link on the company's own site
+2. Wikidata (open data)
+3. a web search, if you set up a search key (see [Web search](#-web-search-optional-your-own-key))
+4. Clearbit's public company autocomplete (unofficial, so it is tried last)
+
+Search and Clearbit candidates are **verified** (the homepage must mention the company by name), and every result is cached. Companies whose website can't be found still appear in the export with their listed jobs.
+
+For each company it collects:
+
+| Data | Source |
+|---|---|
+| Name, description, YC batch/stage, team size, regions, founding date, location | YC open dataset ([yc-oss](https://github.com/yc-oss/api), updated daily) + the site's own schema.org data |
+| **Founders** + their **LinkedIn / X / GitHub** | Wikidata (CC0 open data, reliable) · the site's schema.org `founder` data (reliable) · team/about pages (best-effort) |
+| **Public emails** (careers@, founders@, hello@…) | Only addresses the company publishes itself: website, schema.org, its job listings. **Nothing is guessed.** Each is tagged role/personal/external with an MX (mail server) check; a domain whose MX record says it takes no mail ("Null MX") fails it. A GitHub org's public address is shown for context but **never emailed**: GitHub's terms forbid using it for unsolicited email |
+| Company socials | LinkedIn, X, GitHub, Instagram, YouTube, Facebook, Crunchbase, Wellfound links on the site |
+| **Open jobs** (filtered to your roles) | Official public job-board APIs and feeds: Greenhouse, Lever (including its EU boards), Ashby, Workable, Personio, Teamtailor, Pinpoint, Gem and Polymer. Without a known board, the schema.org `JobPosting` data on the careers page is used. Only job fields are kept, never the recruiter names some feeds include. Boards are found from the careers page, the `Hiring:` line of the site's `security.txt`, or by trying the company's name (a guessed board is accepted only when its company name matches). Ashby roles hidden from the public board are skipped, hybrid roles are not counted as remote, and pay ranges are kept when the board publishes them |
+| **Company profile**: tagline, overview, industries, stage, team size, HQ, founded | Homepage meta/Open Graph tags + schema.org + YC dataset |
+| **Products**: names, descriptions, key features | Product/features/platform pages (headings) + schema.org `Product`/`SoftwareApplication` |
+| **Pricing**: free tier, trial, open source, usage-based, plan names, price points, "contact sales" | The pricing page |
+| Product, pricing, docs and customers page links | Discovered on the site |
+| Open-source projects (stars, language) | GitHub public API (the org's most-starred repos) |
+| **Recent updates**: the company's latest blog / changelog posts (last 12 months) | The company's own RSS/Atom feed, found the way browsers find it (the feed its homepage advertises, then a few common locations). robots.txt respected. Turn off with `CI_USE_FEEDS=false` |
+| **Launches & founders in their own words**: Launch HN / Show HN posts and stories about the company | Hacker News official public search API. A Launch HN post is usually the founders introducing themselves and their product ("Hi HN, we're Priya and Rahul…"). Only posts linking to or naming the company's own domain are kept. Turn off with `CI_USE_HN=false` |
+| **AI summary**: one-liner, overview, products + key features, target customers, use cases, business & pricing model, tech keywords, and **how your profile fits** | Your AI chain (Bedrock → Gemini → Grok), told to use **only** the crawled material and leave unknowns empty. Turn off with `--no-ai` |
+| Funding / valuation | Funding the company mentions itself ("raised $20M Series A") + market cap from Wikidata (public companies). *There is no free source for private-startup valuations.* |
+| **Funding news** | Recent posts from five startup-funding feeds (TechCrunch venture, Inc42, Entrackr, YourStory, Crunchbase News), read once per run and matched to the company by name or domain. Shown in the export only: funding is never given to the outreach AI. Turn off with `CI_USE_FUNDING_NEWS=false` |
+| **Is it growing?** | Each run saves a dated snapshot of the company's open roles (`company_job_snapshots`, `company_jobs_seen`), so later runs show a trend such as "12 → 18 open roles since 2026-10-01 (7 new)". The data stays in your database. Turn off with `CI_TRACK_JOBS=false` |
+| **Is it real?** | DNS: mail provider, services named in SPF (e.g. HubSpot, SendGrid), DMARC policy and verification records (`CI_USE_DNS`). Domain age from the registry's official RDAP lookup (`CI_USE_RDAP`; some country domains such as `.io` and `.de` have none). Optional Tranco top-1M rank (`CI_USE_TRANCO=true`: downloads the ~10 MB list once a day into `cache/` and reads it locally; the list is never republished). For a small startup a missing signal means little: presence is evidence, absence is neutral |
+| **News** (optional) | Headlines from the last 3 months that name the company, from [GDELT](https://www.gdeltproject.org/) (free, keyless). About 20 seconds per company, so it is off unless you set `CI_USE_NEWS=true` |
+| **Web mentions** (optional) | Press and blog pages from the last 12 months that name the company, from your own [web search](#-web-search-optional-your-own-key) key. Not with Brave, whose terms forbid keeping results |
+
+Polite by design: obeys `robots.txt`, 1 request/second per site, at most 8 pages per site, identifies itself, and works in parallel across companies. Results are saved to MongoDB (`company_profiles`, one document per domain; website lookups are cached in `company_domain_cache`, and misses are retried after 3 days) and exported to `exports/company_intel_*.csv` (opens in Excel; includes `tagline`, `overview`, `products`, `key_features`, `pricing_model`, `plans`, `price_points`, `open_source`, `target_customers`, `use_cases`, `tech_keywords`, `candidate_fit`, `open_roles_trend`, `domain_age_years`, `mail_provider`, `dmarc`, `email_services`, `tranco_rank`, `funding_news`, `news`, `web_mentions`) + `.json` (full detail).
+
+```shell
+python main.py --company-intel --profile myname                          # 25 hiring YC infra/DevOps startups (remote/India)
+python main.py --company-intel --profile myname --source wellfound      # startups from your scraped Wellfound jobs
+python main.py --company-intel --profile myname --source boards         # companies hiring on Himalayas, WWR, Remotive…
+python main.py --company-intel --profile myname --source boards --sources himalayas,weworkremotely
+python main.py --company-intel --profile myname --source remoteintech   # remote-friendly companies (Remote In Tech)
+python main.py --company-intel --profile myname --source oss --keywords kubernetes   # open-source companies
+python main.py --company-intel --profile myname --source techstars      # Techstars portfolio companies
+python main.py --company-intel --profile myname --source all --limit 100  # everything, merged per company
+python main.py --company-intel --profile myname --limit 100              # more companies
+python main.py --company-intel --profile myname --keywords devops,kubernetes,observability --regions Remote,India
+python main.py --company-intel --profile myname --all-companies          # include YC companies not currently hiring
+python main.py --company-intel --domain posthog.com --domain supabase.com  # specific companies
+python main.py --company-intel --domains-file companies.txt                # your own list (one domain per line)
+python main.py --company-intel --profile myname --refresh                # re-research ones done in the last 14 days
+python main.py --company-intel --profile myname --no-ai                  # skip the AI company & product summary
+python main.py --company-intel --status                                    # stored counts
+python main.py --company-intel --export-only                               # export everything stored
+```
+
+Settings (optional, in your profile env): `CI_SOURCE` (yc/wellfound/boards/remoteintech/oss/techstars/all), `CI_BOARDS`, `CI_BOARD_SEARCH_KEYWORDS` (default: `RR_SEARCH_KEYWORDS`), `CI_BOARD_CATEGORIES` (default: `RR_BOARD_CATEGORIES`), `CI_COMPANY_KEYWORDS` (default: none, so any startup), `CI_REGIONS`, `CI_LIMIT`, `CI_JOB_KEYWORDS`, `CI_MAX_TEAM_SIZE`, `CI_WORKERS`, `CI_MAX_PAGES_PER_SITE`, `CI_REFRESH_DAYS`, `CI_USE_WIKIDATA`, `CI_USE_GITHUB`, `CI_USE_FEEDS`, `CI_USE_HN`, `CI_USE_DNS`, `CI_USE_RDAP`, `CI_USE_FUNDING_NEWS`, `CI_TRACK_JOBS`, `CI_AI_SUMMARY` (default `true`), `CI_USE_NEWS`, `CI_USE_TRANCO` (default `false`), the [web search](#-web-search-optional-your-own-key) settings, and `GITHUB_TOKEN`. **Set a `GITHUB_TOKEN`** (a free personal access token with no scopes is enough): without it GitHub allows only 60 requests per hour, and with 2 per company (org + repos) the open-source/email lookups stop after ~30 companies.
+
+## 📍 Startups in one city (`--city`)
+
+```bash
+python main.py --company-intel --profile you --city Bengaluru --source all
+python main.py --company-intel --profile you --city Pune --city-mode jobs --include-remote
+python main.py --company-intel --profile you --city Berlin --source wikidata
+```
+
+- **One city per run.** Aliases and areas are understood: *Bangalore*, *BLR*, *Whitefield*, *Electronic City* are Bengaluru; Gurugram and Noida belong to *Delhi NCR*; Thane to *Mumbai*. Any other city comes from [GeoNames](https://www.geonames.org) (CC BY 4.0, cities over 15,000 people, plus India's PIN codes), downloaded once a month into `cache/`. `Hosur` is not Bengaluru and `Hyderabad, Pakistan` is not Hyderabad.
+- **`--city-mode`:** `any` (default) = based there or hiring there (companies the sources already place in another city are skipped; use `jobs` to keep them), `hq` = based there, `jobs` = your roles are open there. `--include-remote` also counts remote roles open to your country.
+- **Sources:** YC offices (the city replaces `CI_REGIONS`), `--source vc` (portfolio job boards on Getro: each company's city and website; at most `CI_VC_PAGES_PER_RUN` new pages per run, 1 page per second per board, cached 30 days) and `--source wikidata` (companies whose headquarters is the city). `--source all` adds both when a city is set.
+- **Decision with evidence:** after research each company gets `city_match` = `yes` / `likely` (only the state is known) / `no`, with the reason in `city_evidence` (e.g. *based in Bengaluru (yc); 2 open roles in Bengaluru*). Only yes/likely are exported; the rest are saved in the database. `--outreach --city …` only drafts for those companies.
+- **Set it per person:** `CI_CITY` in `profiles/<name>/profile.env` (a named profile never reads it from the shared `.env`).
+- **Politeness:** robots.txt is obeyed (server error or unreachable = no crawling, 401/403/429 = the site is left alone for the run, `Crawl-delay` honoured). Consider-based boards (Peak XV, Lightspeed) can't be read without a browser session, so they are not used.
+
+## 🔎 Web search (optional, your own key)
+
+Company Intel works without any search key. With one, it can find more company websites and show recent press. Nothing is searched until you add a key to your `.env`.
+
+| Provider | Key in `.env` | Free tier (December 2026) | Notes |
+|---|---|---|---|
+| [Exa](https://exa.ai/pricing) | `EXA_API_KEY` | $10 credit a month, no card | Has a "company" search, so it is tried first |
+| [Tavily](https://docs.tavily.com/documentation/api-credits) | `TAVILY_API_KEY` | 1,000 credits a month, no card | Its [terms](https://www.tavily.com/terms) let it train on your queries (company names only, see below) |
+| [Brave](https://api-dashboard.search.brave.com/documentation/pricing) | `BRAVE_SEARCH_API_KEY` | $5 credit a month, card required | Used **only to find websites**: its [terms](https://api-dashboard.search.brave.com/terms-of-service) forbid keeping search results, so no mentions are saved |
+| [Serper](https://serper.dev/) | `SERPER_API_KEY` | 2,500 searches at signup | Resells Google results, so it is used **only** when you set `CI_SEARCH_PROVIDER=serper` |
+
+With `CI_SEARCH_PROVIDER=auto` (the default), the first key found is used, in the order Exa, Tavily, Brave. Name a provider to pick it, or set `off` to switch search off while keeping your keys.
+
+What each search is used for:
+1. **Finding a website** when a board or list gives only a company name. Search comes after apply links and Wikidata, and before Clearbit. The homepage is still crawled and must name the company, and only that confirmed domain is cached.
+2. **Web mentions:** pages from the last 12 months that name the company, on other sites (not its own site, LinkedIn, Crunchbase or other directories). They go in the export (`web_mentions`) and are never given to the outreach AI. Turn off with `CI_SEARCH_MENTIONS=false`.
+
+Rules:
+- **Only company names are searched**, never a person's name, an email address or your profile.
+- **A fixed budget:** at most `CI_SEARCH_MAX_PER_RUN` searches per run (default 50), so a run can't use up your credits. The run log says how many were used.
+- **Keys stay private:** each key is sent only to its own provider and is never logged or saved. Keep them in `.env`, which git ignores.
+
+```dotenv
+EXA_API_KEY=your-key            # or TAVILY_API_KEY / BRAVE_SEARCH_API_KEY / SERPER_API_KEY
+CI_SEARCH_PROVIDER=auto         # auto | exa | tavily | brave | serper | off
+CI_SEARCH_MAX_PER_RUN=50
+CI_SEARCH_MENTIONS=true
+```
+
+## ✉️ AI outreach to founders & companies (`--outreach`)
+Drafts emails to the companies you've researched: **one personalised email per company, never repeated**, written by your AI chain from the company's products, vision, recent updates and founders **and** your profile (role, experience, skills, `YOUR_PROJECTS`).
+
+**Nothing is ever sent without your review.** It works in three steps:
+1. **`--outreach`** drafts and saves (nothing is sent, with or without `--dry-run`).
+2. **`--outreach --review`** shows each draft in full: **a**pprove, **e**dit (opens in your text editor: Notepad on Windows, `$EDITOR` elsewhere; the edited text is re-checked), **r**eject (not drafted again unless `--redraft`), **s**kip, or **q**uit.
+3. **`--outreach --send`** sends **only** approved drafts.
+
+A draft changed after approval, approved more than 14 days ago, or no longer passing the safety checks goes back to the review queue instead of being sent. Drafting skips companies that are waiting for review, approved or rejected, so each run drafts new ones. Your other profile (e.g. `myname_fullstack`) never overwrites a draft that is waiting for your review. If `EDITOR` is VS Code, Cursor or Sublime, it is told to wait for you to close the file. Drafts imported from `--assisted-batch` need review too.
+
+```shell
+python main.py --company-intel --profile myname --outreach --limit 5             # 1. AI drafts (nothing is sent)
+python main.py --company-intel --profile myname --outreach --review             # 2. approve / edit / reject each draft
+python main.py --company-intel --profile myname --outreach --redraft            # rewrite drafts (incl. rejected ones)
+```
+
+| Stage | What happens |
+|---|---|
+| **Pick the recipient** | An address the company **gave in a job listing** or in **its own post in this month's Hacker News "Who is hiring?" thread** comes first: it invites applications. Then a **founder's own address** (e.g. `priya@`, `priya.sharma@`, `psharma@`, matched to a known founder) gets a personal "Hi Priya" email. Otherwise `founders@`/`ceo@`, then the company's hiring inbox (`careers@`, `jobs@`, `hiring@`…), then `hello@`/`team@`/`contact@`. **Never**: support, sales, press, security, legal, billing, noreply, a personal address that isn't a known founder, an address seen only on GitHub, or anything on your [do-not-contact list](#-do-not-contact-list). Only the company's own domain, and only addresses that pass the MX check. |
+| **No duplicates** | One email per company, ever (`company_outreach` collection). A company is skipped if **any** of its addresses was already emailed by any platform or profile. Before sending, each company is **atomically claimed** in MongoDB, so two runs in parallel (e.g. both profiles) can't email the same company. Bounced addresses and recently failed drafts aren't retried, and the mailer's global guard blocks repeats as a last line of defence. |
+| **What the AI is given** | The company's research: what they build (AI summary, or the researched description), vision, products and features, customers, tech, open-source projects, YC batch and stage, founded year, location and space, and the **founders' names and roles** (only from reliable sources, plus the founder being emailed). Your profile: role, experience, skills, highlights, `YOUR_PROJECTS` and how you work with AI (`YOUR_AI_WORKFLOW`). No founder biographies are stored, so none are invented. |
+| **AI draft** | 80–150 words in 4 short paragraphs of one or two sentences, sincere and first-person, from someone who wants to join:<br>(1) a specific observation about their product or vision; for a founder, connected to what they set out to build.<br>(2) Your matching skills and projects, plus the open role if it fits your role (no internships or mismatches), and how you use AI tools to work faster and better.<br>(3) **One concrete, modest idea** of how you could help make something better (reliability, delivery speed, automation, developer experience), offered, never as criticism.<br>(4) That you want to contribute, learn and grow with their team, a low-pressure ask, and resume attached.<br>Founder emails ask for a 15-minute chat; company emails ask about a role. The AI may only use facts from the research (never company facts from its own memory), writes in its own words, and never mentions funding or company numbers. |
+| **Safety gates** | Website text, in both the AI summary and the outreach draft, is fenced off as untrusted data and the AI is told to ignore instructions inside it; known injection phrases are removed first. Drafts are rejected for placeholders, links, emails or phone numbers, AI self-talk, exclamation marks, spam words, a subject that pretends to be a reply or forward (`Re:`, `Fwd:`), a body outside 60–220 words, a missing company name or a wrong greeting. The AI gets **one** corrective redraft; otherwise the company is **skipped, never sent a template**. Funding numbers are never given to the AI. Every email ends with **where the address was found** ("I found this address on your careers page.", with no link) and an opt-out line. Greeting names for a `founders@` inbox come only from reliable sources (Wikidata or the site's own data). Saved dry-run drafts are reused **only by the same profile**, for at most 14 days, and are re-checked before sending. |
+| **Sending** (`--send`, approved drafts only) | Just before sending, an address found on a web page is looked up on that page again: if the company has removed it, the email is not sent. Then one at a time, with a **random 35–60 s gap** (never below 30 s), through the shared mailer (SMTP login check, header-injection guard, resume attached, signature). Stops at the daily cap shared by all platforms (`MAX_EMAILS_PER_DAY`). Every draft and send is recorded, so a stopped run resumes where it left off. |
+
+Fill **`YOUR_PROJECTS`** in your profile for much more specific emails, e.g. `K8s autoscaler: cut EKS cost 30% with Karpenter; CI/CD revamp: GitHub Actions + ArgoCD, deploys 10x faster`. Without it, drafts rely on your skills and `YOUR_VALUE_PROPOSITION`. `YOUR_AI_WORKFLOW` describes how you use AI at work (default: coding assistants, LLM APIs and agents to research, build, automate and debug faster, with careful review); set it to `none` to leave it out. Most companies only have a short researched description; re-run research with `--refresh` (with a working AI provider) to give them full AI summaries and richer emails. Settings: `CI_OUTREACH_MAX_PER_RUN`, `CI_OUTREACH_DELAY_MIN/MAX`, `CI_OUTREACH_AI_CONCURRENCY`, `CI_OUTREACH_TARGET` (auto/founder/company), `CI_OUTREACH_REQUIRE_RELEVANT_JOB`, `CI_OUTREACH_RECONTACT_DAYS`.
+
+### ⛔ Do-not-contact list
+
+When someone replies "please don't email me again", add them; every platform's mailer (LinkedIn, Naukri, Wellfound, Remote Radar, Company Intel) then refuses that address for good. A domain blocks every address at that company, subdomains included.
+
+```shell
+job-applier --profile myname --do-not-contact jane@acme.com      # one person
+job-applier --profile myname --do-not-contact acme.com           # the whole company
+job-applier --profile myname --do-not-contact-list               # show the list
+job-applier --profile myname --allow-contact acme.com            # remove an entry
+```
+
+The list is kept in the profile's database (`do_not_contact` collection), next to its send history.
+
+> Use the contacts responsibly: personalised, relevant outreach only. Respect each site's terms and data-protection laws (GDPR/DPDP). Outreach sends one email per company and says where the address was found, with an opt-out line; honour replies asking you to stop by adding them to the do-not-contact list.
