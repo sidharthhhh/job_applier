@@ -370,7 +370,8 @@ def collect_companies(client, db, args, matcher: Matcher | None = None) -> list[
         groups.append(wd)
     # Company lists (who exists, not who is hiring): research checks each one's job board afterwards
     for name, label, load in (
-        ("remoteintech", "Remote In Tech (remote-friendly companies)", lambda: remoteintech_companies(client, Config.REGIONS)),
+        ("remoteintech", "Remote In Tech (remote-friendly companies)", lambda: remoteintech_companies(
+            client, [] if matcher else Config.REGIONS)),
         ("oss", "Awesome-OSS-Companies (commercial open source)", lambda: oss_companies(client, Config.COMPANY_KEYWORDS)),
         ("techstars", "Techstars job board (company sitemap)", lambda: techstars_companies(client)),
     ):
@@ -420,7 +421,8 @@ def reuse_for_city(db, companies: list[dict], matcher: Matcher) -> list[dict]:
     out = []
     for doc in db.col.find({"domain": {"$in": list(by_domain)}}, {"_id": 0}) if by_domain else []:
         fresh = by_domain[doc["domain"]]
-        info = doc.setdefault("board_info", {})
+        info = doc.get("board_info") or {}
+        doc["board_info"] = info
         for k, v in (fresh.get("board_info") or {}).items():
             info.setdefault(k, v)
         doc["yc"] = doc.get("yc") or fresh.get("yc")

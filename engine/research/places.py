@@ -247,7 +247,7 @@ class Gazetteer:
     """Read-only lookups (thread-safe: one connection behind a lock)."""
 
     def __init__(self, path: str):
-        self._conn = sqlite3.connect(f"file:{path}?mode=ro", uri=True, check_same_thread=False)
+        self._conn = sqlite3.connect(Path(path).resolve().as_uri() + "?mode=ro", uri=True, check_same_thread=False)
         self._lock = threading.Lock()
         self._conn.execute("SELECT 1 FROM places LIMIT 1")
 

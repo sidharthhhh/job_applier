@@ -343,6 +343,8 @@ def getro_company_urls(client, board: str) -> list[str]:
     xml = client.get_xml(root + "/sitemap.xml") or ""
     locs = _LOC.findall(xml)
     for sub in [u for u in locs if u.endswith(".xml") and "compan" in u][:3]:
+        if hasattr(client, "allowed") and not client.allowed(sub):
+            continue
         locs += _LOC.findall(client.get_xml(sub) or "")
     pat = re.compile(r"https?://" + re.escape(board) + r"/companies/([^/?#]+)/?$")
     return list(dict.fromkeys(f"{root}/companies/{m.group(1)}" for u in locs if (m := pat.match(u))))
@@ -394,7 +396,7 @@ def getro_companies(client, boards: list[str], cache=None, budget: int = 400, ma
             got = client.get_page(url)
             company = parse_getro_company(got[1]) if got else None
             misses = 0 if company else misses + 1
-            if cache is not None:
+            if cache is not None and got:          # a failed fetch is retried next run, not cached
                 cache.replace_one({"_id": url}, {"_id": url, "board": board, "company": company,
                                                  "fetched_at": datetime.now(UTC)}, upsert=True)
             if company:
