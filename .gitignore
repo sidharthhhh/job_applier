@@ -130,3 +130,6 @@ screening_qa.json
 
 # ─── Downloaded open data (e.g. the Tranco list), refreshed automatically ───
 cache/
+
+# Company Intel local database (no-MongoDB mode): personal research data
+local/

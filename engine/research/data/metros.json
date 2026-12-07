@@ -1,86 +1,1413 @@
 {
-  "_about": "Job markets for Company Intel --city. A place is in a metro when its name is one of the aliases, its PIN starts with one of the pins, or it lies within radius_km of the centre in one of the states. Names in 'not' never match (Hosur is in Tamil Nadu, outside Bengaluru). Copy this file and point CI_METROS_FILE at your copy to change it. Cities not listed here are found in the GeoNames list (any city worldwide, 30 km radius).",
-  "metros": {
-    "bengaluru": {
-      "geonames": [1277333], "name": "Bengaluru", "country": "IN", "center": [12.97194, 77.59369], "radius_km": 35,
-      "states": ["Karnataka"], "state_codes": ["KA"], "pins": ["560"], "not": ["hosur"],
-      "aliases": ["bengaluru", "bangalore", "bengalooru", "blr", "bangalore urban", "bangalore rural", "bengaluru urban",
-                  "bengaluru rural", "whitefield", "electronic city", "electronics city", "koramangala", "hsr layout",
-                  "indiranagar", "marathahalli", "bellandur", "sarjapur", "yelahanka", "manyata", "outer ring road",
-                  "jp nagar", "jayanagar", "btm layout", "devanahalli", "bannerghatta road", "domlur", "mahadevapura"]
-    },
-    "delhi-ncr": {
-      "geonames": [1273294, 1261481, 1270642, 7279746, 6954929, 1271951, 1271308], "name": "Delhi NCR", "country": "IN", "center": [28.65195, 77.23149], "radius_km": 45,
-      "states": ["Delhi", "Haryana", "Uttar Pradesh"], "state_codes": ["DL", "HR", "UP"], "pins": ["110", "122", "1210", "201"],
-      "not": [],
-      "aliases": ["delhi", "new delhi", "ncr", "delhi ncr", "gurugram", "gurgaon", "noida", "greater noida", "faridabad",
-                  "ghaziabad", "manesar", "okhla", "cyberhub", "nehru place", "connaught place"]
-    },
-    "mumbai": {
-      "geonames": [1275339, 1254661, 6619347], "name": "Mumbai", "country": "IN", "center": [19.07283, 72.88261], "radius_km": 45,
-      "states": ["Maharashtra"], "state_codes": ["MH"], "pins": ["400", "4212", "4213"], "not": [],
-      "aliases": ["mumbai", "bombay", "mumbai suburban", "navi mumbai", "thane", "powai", "andheri", "bandra",
-                  "bandra kurla complex", "bkc", "lower parel", "vikhroli", "malad", "goregaon", "worli", "airoli",
-                  "vashi", "kalyan", "bhiwandi"]
-    },
-    "pune": {
-      "geonames": [1259229, 7626690], "name": "Pune", "country": "IN", "center": [18.51957, 73.85535], "radius_km": 30,
-      "states": ["Maharashtra"], "state_codes": ["MH"], "pins": ["411"], "not": [],
-      "aliases": ["pune", "poona", "pimpri chinchwad", "hinjewadi", "hinjawadi", "kharadi", "magarpatta", "hadapsar",
-                  "baner", "viman nagar", "kalyani nagar", "wakad", "chakan"]
-    },
-    "hyderabad": {
-      "geonames": [1269843, 1256922], "name": "Hyderabad", "country": "IN", "center": [17.38405, 78.45636], "radius_km": 35,
-      "states": ["Telangana"], "state_codes": ["TG", "TS"], "pins": ["500"], "not": [],
-      "aliases": ["hyderabad", "secunderabad", "cyberabad", "hitec city", "hitech city", "hi tech city", "gachibowli",
-                  "madhapur", "kondapur", "nanakramguda", "kokapet"]
-    },
-    "chennai": {
-      "geonames": [1264527], "name": "Chennai", "country": "IN", "center": [13.08784, 80.27847], "radius_km": 40,
-      "states": ["Tamil Nadu"], "state_codes": ["TN"], "pins": ["600", "6031", "6021"], "not": [],
-      "aliases": ["chennai", "madras", "guindy", "sholinganallur", "siruseri", "perungudi", "taramani", "tidel park",
-                  "ambattur", "velachery", "sriperumbudur", "porur", "nungambakkam"]
-    },
-    "kolkata": {
-      "geonames": [1275004], "name": "Kolkata", "country": "IN", "center": [22.56263, 88.36304], "radius_km": 30,
-      "states": ["West Bengal"], "state_codes": ["WB"], "pins": ["700", "711"], "not": [],
-      "aliases": ["kolkata", "calcutta", "bidhannagar", "howrah", "rajarhat"]
-    },
-    "ahmedabad": {
-      "geonames": [1279233, 1271715], "name": "Ahmedabad", "country": "IN", "center": [23.02579, 72.58727], "radius_km": 35,
-      "states": ["Gujarat"], "state_codes": ["GJ"], "pins": ["380"], "not": [],
-      "aliases": ["ahmedabad", "amdavad", "gandhinagar", "gift city"]
-    },
-    "kochi": {
-      "geonames": [1273874], "name": "Kochi", "country": "IN", "center": [9.93988, 76.26022], "radius_km": 25,
-      "states": ["Kerala"], "state_codes": ["KL"], "pins": ["682"], "not": [],
-      "aliases": ["kochi", "cochin", "ernakulam", "kakkanad"]
-    },
-    "thiruvananthapuram": {
-      "geonames": [1254163], "name": "Thiruvananthapuram", "country": "IN", "center": [8.4855, 76.94924], "radius_km": 20,
-      "states": ["Kerala"], "state_codes": ["KL"], "pins": ["695"], "not": [],
-      "aliases": ["thiruvananthapuram", "trivandrum"]
-    },
-    "chandigarh": {
-      "geonames": [1274746, 6992326, 6690108], "name": "Chandigarh", "country": "IN", "center": [30.73629, 76.7884], "radius_km": 20,
-      "states": ["Chandigarh", "Punjab", "Haryana"], "state_codes": ["CH", "PB", "HR"], "pins": ["160"], "not": [],
-      "aliases": ["chandigarh", "mohali", "sahibzada ajit singh nagar", "panchkula", "zirakpur", "tricity"]
-    },
-    "jaipur": {
-      "geonames": [1269515], "name": "Jaipur", "country": "IN", "center": [26.91962, 75.78781], "radius_km": 25,
-      "states": ["Rajasthan"], "state_codes": ["RJ"], "pins": ["302"], "not": [], "aliases": ["jaipur"]
-    },
-    "coimbatore": {
-      "geonames": [1273865], "name": "Coimbatore", "country": "IN", "center": [11.00555, 76.96612], "radius_km": 25,
-      "states": ["Tamil Nadu"], "state_codes": ["TN"], "pins": ["641"], "not": [], "aliases": ["coimbatore", "kovai"]
-    },
-    "indore": {
-      "geonames": [1269743], "name": "Indore", "country": "IN", "center": [22.71792, 75.8333], "radius_km": 25,
-      "states": ["Madhya Pradesh"], "state_codes": ["MP"], "pins": ["452"], "not": [], "aliases": ["indore"]
-    },
-    "mysuru": {
-      "geonames": [1262321], "name": "Mysuru", "country": "IN", "center": [12.29791, 76.63925], "radius_km": 20,
-      "states": ["Karnataka"], "state_codes": ["KA"], "pins": ["570"], "not": [], "aliases": ["mysuru", "mysore"]
-    }
+ "_about": "Job markets for Company Intel --city. A place is in a metro when its name is one of the aliases, its PIN starts with one of the pins, or it lies within radius_km of the centre in one of the states. Names in 'not' never match (Hosur is in Tamil Nadu, outside Bengaluru). Copy this file and point CI_METROS_FILE at your copy to change it. Cities not listed here are found in the GeoNames list (any city worldwide, 30 km radius).",
+ "metros": {
+  "bengaluru": {
+   "geonames": [
+    1277333
+   ],
+   "name": "Bengaluru",
+   "country": "IN",
+   "center": [
+    12.97194,
+    77.59369
+   ],
+   "radius_km": 35,
+   "states": [
+    "Karnataka"
+   ],
+   "state_codes": [
+    "KA"
+   ],
+   "pins": [
+    "560"
+   ],
+   "not": [
+    "hosur"
+   ],
+   "aliases": [
+    "bengaluru",
+    "bangalore",
+    "bengalooru",
+    "blr",
+    "bangalore urban",
+    "bangalore rural",
+    "bengaluru urban",
+    "bengaluru rural",
+    "whitefield",
+    "electronic city",
+    "electronics city",
+    "koramangala",
+    "hsr layout",
+    "indiranagar",
+    "marathahalli",
+    "bellandur",
+    "sarjapur",
+    "yelahanka",
+    "manyata",
+    "outer ring road",
+    "jp nagar",
+    "jayanagar",
+    "btm layout",
+    "devanahalli",
+    "bannerghatta road",
+    "domlur",
+    "mahadevapura"
+   ]
+  },
+  "delhi-ncr": {
+   "geonames": [
+    1273294,
+    1261481,
+    1270642,
+    7279746,
+    6954929,
+    1271951,
+    1271308
+   ],
+   "name": "Delhi NCR",
+   "country": "IN",
+   "center": [
+    28.65195,
+    77.23149
+   ],
+   "radius_km": 45,
+   "states": [
+    "Delhi",
+    "Haryana",
+    "Uttar Pradesh"
+   ],
+   "state_codes": [
+    "DL",
+    "HR",
+    "UP"
+   ],
+   "pins": [
+    "110",
+    "122",
+    "1210",
+    "201"
+   ],
+   "not": [],
+   "aliases": [
+    "delhi",
+    "new delhi",
+    "ncr",
+    "delhi ncr",
+    "gurugram",
+    "gurgaon",
+    "noida",
+    "greater noida",
+    "faridabad",
+    "ghaziabad",
+    "manesar",
+    "okhla",
+    "cyberhub",
+    "nehru place",
+    "connaught place"
+   ]
+  },
+  "mumbai": {
+   "geonames": [
+    1275339,
+    1254661,
+    6619347
+   ],
+   "name": "Mumbai",
+   "country": "IN",
+   "center": [
+    19.07283,
+    72.88261
+   ],
+   "radius_km": 45,
+   "states": [
+    "Maharashtra"
+   ],
+   "state_codes": [
+    "MH"
+   ],
+   "pins": [
+    "400",
+    "4212",
+    "4213"
+   ],
+   "not": [],
+   "aliases": [
+    "mumbai",
+    "bombay",
+    "mumbai suburban",
+    "navi mumbai",
+    "thane",
+    "powai",
+    "andheri",
+    "bandra",
+    "bandra kurla complex",
+    "bkc",
+    "lower parel",
+    "vikhroli",
+    "malad",
+    "goregaon",
+    "worli",
+    "airoli",
+    "vashi",
+    "kalyan",
+    "bhiwandi"
+   ]
+  },
+  "pune": {
+   "geonames": [
+    1259229,
+    7626690
+   ],
+   "name": "Pune",
+   "country": "IN",
+   "center": [
+    18.51957,
+    73.85535
+   ],
+   "radius_km": 30,
+   "states": [
+    "Maharashtra"
+   ],
+   "state_codes": [
+    "MH"
+   ],
+   "pins": [
+    "411"
+   ],
+   "not": [],
+   "aliases": [
+    "pune",
+    "poona",
+    "pimpri chinchwad",
+    "hinjewadi",
+    "hinjawadi",
+    "kharadi",
+    "magarpatta",
+    "hadapsar",
+    "baner",
+    "viman nagar",
+    "kalyani nagar",
+    "wakad",
+    "chakan"
+   ]
+  },
+  "hyderabad": {
+   "geonames": [
+    1269843,
+    1256922
+   ],
+   "name": "Hyderabad",
+   "country": "IN",
+   "center": [
+    17.38405,
+    78.45636
+   ],
+   "radius_km": 35,
+   "states": [
+    "Telangana"
+   ],
+   "state_codes": [
+    "TG",
+    "TS"
+   ],
+   "pins": [
+    "500"
+   ],
+   "not": [],
+   "aliases": [
+    "hyderabad",
+    "secunderabad",
+    "cyberabad",
+    "hitec city",
+    "hitech city",
+    "hi tech city",
+    "gachibowli",
+    "madhapur",
+    "kondapur",
+    "nanakramguda",
+    "kokapet"
+   ]
+  },
+  "chennai": {
+   "geonames": [
+    1264527
+   ],
+   "name": "Chennai",
+   "country": "IN",
+   "center": [
+    13.08784,
+    80.27847
+   ],
+   "radius_km": 40,
+   "states": [
+    "Tamil Nadu"
+   ],
+   "state_codes": [
+    "TN"
+   ],
+   "pins": [
+    "600",
+    "6031",
+    "6021"
+   ],
+   "not": [],
+   "aliases": [
+    "chennai",
+    "madras",
+    "guindy",
+    "sholinganallur",
+    "siruseri",
+    "perungudi",
+    "taramani",
+    "tidel park",
+    "ambattur",
+    "velachery",
+    "sriperumbudur",
+    "porur",
+    "nungambakkam"
+   ]
+  },
+  "kolkata": {
+   "geonames": [
+    1275004
+   ],
+   "name": "Kolkata",
+   "country": "IN",
+   "center": [
+    22.56263,
+    88.36304
+   ],
+   "radius_km": 30,
+   "states": [
+    "West Bengal"
+   ],
+   "state_codes": [
+    "WB"
+   ],
+   "pins": [
+    "700",
+    "711"
+   ],
+   "not": [],
+   "aliases": [
+    "kolkata",
+    "calcutta",
+    "bidhannagar",
+    "howrah",
+    "rajarhat"
+   ]
+  },
+  "ahmedabad": {
+   "geonames": [
+    1279233,
+    1271715
+   ],
+   "name": "Ahmedabad",
+   "country": "IN",
+   "center": [
+    23.02579,
+    72.58727
+   ],
+   "radius_km": 35,
+   "states": [
+    "Gujarat"
+   ],
+   "state_codes": [
+    "GJ"
+   ],
+   "pins": [
+    "380"
+   ],
+   "not": [],
+   "aliases": [
+    "ahmedabad",
+    "amdavad",
+    "gandhinagar",
+    "gift city"
+   ]
+  },
+  "kochi": {
+   "geonames": [
+    1273874
+   ],
+   "name": "Kochi",
+   "country": "IN",
+   "center": [
+    9.93988,
+    76.26022
+   ],
+   "radius_km": 25,
+   "states": [
+    "Kerala"
+   ],
+   "state_codes": [
+    "KL"
+   ],
+   "pins": [
+    "682"
+   ],
+   "not": [],
+   "aliases": [
+    "kochi",
+    "cochin",
+    "ernakulam",
+    "kakkanad"
+   ]
+  },
+  "thiruvananthapuram": {
+   "geonames": [
+    1254163
+   ],
+   "name": "Thiruvananthapuram",
+   "country": "IN",
+   "center": [
+    8.4855,
+    76.94924
+   ],
+   "radius_km": 20,
+   "states": [
+    "Kerala"
+   ],
+   "state_codes": [
+    "KL"
+   ],
+   "pins": [
+    "695"
+   ],
+   "not": [],
+   "aliases": [
+    "thiruvananthapuram",
+    "trivandrum"
+   ]
+  },
+  "chandigarh": {
+   "geonames": [
+    1274746,
+    6992326,
+    6690108
+   ],
+   "name": "Chandigarh",
+   "country": "IN",
+   "center": [
+    30.73629,
+    76.7884
+   ],
+   "radius_km": 20,
+   "states": [
+    "Chandigarh",
+    "Punjab",
+    "Haryana"
+   ],
+   "state_codes": [
+    "CH",
+    "PB",
+    "HR"
+   ],
+   "pins": [
+    "160"
+   ],
+   "not": [],
+   "aliases": [
+    "chandigarh",
+    "mohali",
+    "sahibzada ajit singh nagar",
+    "panchkula",
+    "zirakpur",
+    "tricity"
+   ]
+  },
+  "jaipur": {
+   "geonames": [
+    1269515
+   ],
+   "name": "Jaipur",
+   "country": "IN",
+   "center": [
+    26.91962,
+    75.78781
+   ],
+   "radius_km": 25,
+   "states": [
+    "Rajasthan"
+   ],
+   "state_codes": [
+    "RJ"
+   ],
+   "pins": [
+    "302"
+   ],
+   "not": [],
+   "aliases": [
+    "jaipur"
+   ]
+  },
+  "coimbatore": {
+   "geonames": [
+    1273865
+   ],
+   "name": "Coimbatore",
+   "country": "IN",
+   "center": [
+    11.00555,
+    76.96612
+   ],
+   "radius_km": 25,
+   "states": [
+    "Tamil Nadu"
+   ],
+   "state_codes": [
+    "TN"
+   ],
+   "pins": [
+    "641"
+   ],
+   "not": [],
+   "aliases": [
+    "coimbatore",
+    "kovai"
+   ]
+  },
+  "indore": {
+   "geonames": [
+    1269743
+   ],
+   "name": "Indore",
+   "country": "IN",
+   "center": [
+    22.71792,
+    75.8333
+   ],
+   "radius_km": 25,
+   "states": [
+    "Madhya Pradesh"
+   ],
+   "state_codes": [
+    "MP"
+   ],
+   "pins": [
+    "452"
+   ],
+   "not": [],
+   "aliases": [
+    "indore"
+   ]
+  },
+  "mysuru": {
+   "geonames": [
+    1262321
+   ],
+   "name": "Mysuru",
+   "country": "IN",
+   "center": [
+    12.29791,
+    76.63925
+   ],
+   "radius_km": 20,
+   "states": [
+    "Karnataka"
+   ],
+   "state_codes": [
+    "KA"
+   ],
+   "pins": [
+    "570"
+   ],
+   "not": [],
+   "aliases": [
+    "mysuru",
+    "mysore"
+   ]
+  },
+  "san-francisco-bay-area": {
+   "geonames": [
+    5391959,
+    5392171,
+    5378538
+   ],
+   "name": "San Francisco Bay Area",
+   "country": "US",
+   "center": [
+    37.77493,
+    -122.41942
+   ],
+   "radius_km": 70,
+   "states": [
+    "california"
+   ],
+   "state_codes": [
+    "CA"
+   ],
+   "aliases": [
+    "san francisco",
+    "sf",
+    "bay area",
+    "silicon valley",
+    "palo alto",
+    "mountain view",
+    "sunnyvale",
+    "san jose",
+    "oakland",
+    "redwood city",
+    "menlo park",
+    "cupertino",
+    "santa clara",
+    "berkeley",
+    "south san francisco"
+   ]
+  },
+  "new-york": {
+   "geonames": [
+    5128581,
+    5099836,
+    5101798
+   ],
+   "name": "New York",
+   "country": "US",
+   "center": [
+    40.71427,
+    -74.00597
+   ],
+   "radius_km": 45,
+   "states": [
+    "new york",
+    "new jersey"
+   ],
+   "state_codes": [
+    "NY",
+    "NJ"
+   ],
+   "aliases": [
+    "new york",
+    "new york city",
+    "nyc",
+    "manhattan",
+    "brooklyn",
+    "queens",
+    "bronx",
+    "jersey city",
+    "hoboken",
+    "long island city",
+    "greater new york"
+   ],
+   "not": [
+    "albany",
+    "buffalo",
+    "rochester",
+    "syracuse",
+    "ithaca",
+    "upstate"
+   ]
+  },
+  "seattle": {
+   "geonames": [
+    5809844
+   ],
+   "name": "Seattle",
+   "country": "US",
+   "center": [
+    47.60621,
+    -122.33207
+   ],
+   "radius_km": 40,
+   "states": [
+    "washington"
+   ],
+   "state_codes": [
+    "WA"
+   ],
+   "aliases": [
+    "bellevue",
+    "redmond",
+    "kirkland",
+    "greater seattle"
+   ]
+  },
+  "austin": {
+   "geonames": [
+    4671654
+   ],
+   "name": "Austin",
+   "country": "US",
+   "center": [
+    30.26715,
+    -97.74306
+   ],
+   "radius_km": 40,
+   "states": [
+    "texas"
+   ],
+   "state_codes": [
+    "TX"
+   ],
+   "aliases": [
+    "round rock",
+    "cedar park"
+   ]
+  },
+  "boston": {
+   "geonames": [
+    4930956
+   ],
+   "name": "Boston",
+   "country": "US",
+   "center": [
+    42.35843,
+    -71.05977
+   ],
+   "radius_km": 35,
+   "states": [
+    "massachusetts"
+   ],
+   "state_codes": [
+    "MA"
+   ],
+   "aliases": [
+    "cambridge ma",
+    "somerville",
+    "waltham",
+    "greater boston",
+    "kendall square"
+   ]
+  },
+  "los-angeles": {
+   "geonames": [
+    5368361
+   ],
+   "name": "Los Angeles",
+   "country": "US",
+   "center": [
+    34.05223,
+    -118.24368
+   ],
+   "radius_km": 60,
+   "states": [
+    "california"
+   ],
+   "state_codes": [
+    "CA"
+   ],
+   "aliases": [
+    "la",
+    "santa monica",
+    "pasadena",
+    "irvine",
+    "culver city",
+    "burbank",
+    "venice"
+   ]
+  },
+  "chicago": {
+   "geonames": [
+    4887398
+   ],
+   "name": "Chicago",
+   "country": "US",
+   "center": [
+    41.85003,
+    -87.65005
+   ],
+   "radius_km": 45,
+   "states": [
+    "illinois"
+   ],
+   "state_codes": [
+    "IL"
+   ],
+   "aliases": [
+    "chicagoland",
+    "evanston"
+   ]
+  },
+  "washington-dc": {
+   "geonames": [
+    4140963
+   ],
+   "name": "Washington DC",
+   "country": "US",
+   "center": [
+    38.89511,
+    -77.03637
+   ],
+   "radius_km": 40,
+   "aliases": [
+    "washington dc",
+    "washington d c",
+    "dmv",
+    "arlington va",
+    "alexandria va",
+    "bethesda"
+   ]
+  },
+  "denver": {
+   "geonames": [
+    5419384
+   ],
+   "name": "Denver",
+   "country": "US",
+   "center": [
+    39.73915,
+    -104.9847
+   ],
+   "radius_km": 40,
+   "states": [
+    "colorado"
+   ],
+   "state_codes": [
+    "CO"
+   ],
+   "aliases": [
+    "boulder"
+   ]
+  },
+  "san-diego": {
+   "geonames": [
+    5391811
+   ],
+   "name": "San Diego",
+   "country": "US",
+   "center": [
+    32.71571,
+    -117.16472
+   ],
+   "radius_km": 35,
+   "states": [
+    "california"
+   ],
+   "state_codes": [
+    "CA"
+   ]
+  },
+  "atlanta": {
+   "geonames": [
+    4180439
+   ],
+   "name": "Atlanta",
+   "country": "US",
+   "center": [
+    33.749,
+    -84.38798
+   ],
+   "radius_km": 40,
+   "states": [
+    "georgia"
+   ],
+   "state_codes": [
+    "GA"
+   ]
+  },
+  "miami": {
+   "geonames": [
+    4164138
+   ],
+   "name": "Miami",
+   "country": "US",
+   "center": [
+    25.77427,
+    -80.19366
+   ],
+   "radius_km": 45,
+   "states": [
+    "florida"
+   ],
+   "state_codes": [
+    "FL"
+   ],
+   "aliases": [
+    "fort lauderdale"
+   ]
+  },
+  "london": {
+   "geonames": [
+    2643743
+   ],
+   "name": "London",
+   "country": "GB",
+   "center": [
+    51.50853,
+    -0.12574
+   ],
+   "radius_km": 40,
+   "aliases": [
+    "greater london",
+    "shoreditch",
+    "canary wharf"
+   ]
+  },
+  "manchester": {
+   "geonames": [
+    2643123
+   ],
+   "name": "Manchester",
+   "country": "GB",
+   "center": [
+    53.48095,
+    -2.23743
+   ],
+   "radius_km": 30,
+   "aliases": [
+    "greater manchester",
+    "salford"
+   ]
+  },
+  "edinburgh": {
+   "geonames": [
+    2650225
+   ],
+   "name": "Edinburgh",
+   "country": "GB",
+   "center": [
+    55.95206,
+    -3.19648
+   ],
+   "radius_km": 25
+  },
+  "dublin": {
+   "geonames": [
+    2964574
+   ],
+   "name": "Dublin",
+   "country": "IE",
+   "center": [
+    53.33306,
+    -6.24889
+   ],
+   "radius_km": 30
+  },
+  "berlin": {
+   "geonames": [
+    2950159
+   ],
+   "name": "Berlin",
+   "country": "DE",
+   "center": [
+    52.52437,
+    13.41053
+   ],
+   "radius_km": 35,
+   "aliases": [
+    "potsdam"
+   ]
+  },
+  "munich": {
+   "geonames": [
+    2867714
+   ],
+   "name": "Munich",
+   "country": "DE",
+   "center": [
+    48.13743,
+    11.57549
+   ],
+   "radius_km": 30,
+   "aliases": [
+    "munchen"
+   ]
+  },
+  "hamburg": {
+   "geonames": [
+    2911298
+   ],
+   "name": "Hamburg",
+   "country": "DE",
+   "center": [
+    53.55073,
+    9.99302
+   ],
+   "radius_km": 30
+  },
+  "paris": {
+   "geonames": [
+    2988507
+   ],
+   "name": "Paris",
+   "country": "FR",
+   "center": [
+    48.85341,
+    2.3488
+   ],
+   "radius_km": 35,
+   "aliases": [
+    "ile de france"
+   ]
+  },
+  "amsterdam": {
+   "geonames": [
+    2759794
+   ],
+   "name": "Amsterdam",
+   "country": "NL",
+   "center": [
+    52.37403,
+    4.88969
+   ],
+   "radius_km": 30
+  },
+  "barcelona": {
+   "geonames": [
+    3128760
+   ],
+   "name": "Barcelona",
+   "country": "ES",
+   "center": [
+    41.38879,
+    2.15899
+   ],
+   "radius_km": 30
+  },
+  "madrid": {
+   "geonames": [
+    3117735
+   ],
+   "name": "Madrid",
+   "country": "ES",
+   "center": [
+    40.4165,
+    -3.70256
+   ],
+   "radius_km": 35
+  },
+  "lisbon": {
+   "geonames": [
+    2267057
+   ],
+   "name": "Lisbon",
+   "country": "PT",
+   "center": [
+    38.72509,
+    -9.1498
+   ],
+   "radius_km": 30,
+   "aliases": [
+    "lisboa"
+   ]
+  },
+  "stockholm": {
+   "geonames": [
+    2673730
+   ],
+   "name": "Stockholm",
+   "country": "SE",
+   "center": [
+    59.32938,
+    18.06871
+   ],
+   "radius_km": 30
+  },
+  "copenhagen": {
+   "geonames": [
+    2618425
+   ],
+   "name": "Copenhagen",
+   "country": "DK",
+   "center": [
+    55.67594,
+    12.56553
+   ],
+   "radius_km": 30,
+   "aliases": [
+    "kobenhavn"
+   ]
+  },
+  "zurich": {
+   "geonames": [
+    2657896
+   ],
+   "name": "Zurich",
+   "country": "CH",
+   "center": [
+    47.36667,
+    8.55
+   ],
+   "radius_km": 30
+  },
+  "warsaw": {
+   "geonames": [
+    756135
+   ],
+   "name": "Warsaw",
+   "country": "PL",
+   "center": [
+    52.22977,
+    21.01178
+   ],
+   "radius_km": 30,
+   "aliases": [
+    "warszawa"
+   ]
+  },
+  "tallinn": {
+   "geonames": [
+    588409
+   ],
+   "name": "Tallinn",
+   "country": "EE",
+   "center": [
+    59.43696,
+    24.75353
+   ],
+   "radius_km": 25
+  },
+  "helsinki": {
+   "geonames": [
+    658225
+   ],
+   "name": "Helsinki",
+   "country": "FI",
+   "center": [
+    60.16952,
+    24.93545
+   ],
+   "radius_km": 30,
+   "aliases": [
+    "espoo"
+   ]
+  },
+  "singapore": {
+   "geonames": [
+    1880252
+   ],
+   "name": "Singapore",
+   "country": "SG",
+   "center": [
+    1.28967,
+    103.85007
+   ],
+   "radius_km": 30
+  },
+  "toronto": {
+   "geonames": [
+    6167865
+   ],
+   "name": "Toronto",
+   "country": "CA",
+   "center": [
+    43.65333,
+    -79.38389
+   ],
+   "radius_km": 45,
+   "states": [
+    "ontario"
+   ],
+   "state_codes": [
+    "ON"
+   ],
+   "aliases": [
+    "gta",
+    "greater toronto area",
+    "mississauga",
+    "waterloo"
+   ]
+  },
+  "vancouver": {
+   "geonames": [
+    6173331
+   ],
+   "name": "Vancouver",
+   "country": "CA",
+   "center": [
+    49.24966,
+    -123.11934
+   ],
+   "radius_km": 35,
+   "states": [
+    "british columbia"
+   ],
+   "state_codes": [
+    "BC"
+   ]
+  },
+  "dubai": {
+   "geonames": [
+    292223
+   ],
+   "name": "Dubai",
+   "country": "AE",
+   "center": [
+    25.07725,
+    55.30927
+   ],
+   "radius_km": 40,
+   "aliases": [
+    "abu dhabi"
+   ]
+  },
+  "tel-aviv": {
+   "geonames": [
+    293397
+   ],
+   "name": "Tel Aviv",
+   "country": "IL",
+   "center": [
+    32.08088,
+    34.78057
+   ],
+   "radius_km": 35,
+   "aliases": [
+    "tel aviv yafo",
+    "herzliya"
+   ]
+  },
+  "sydney": {
+   "geonames": [
+    2147714
+   ],
+   "name": "Sydney",
+   "country": "AU",
+   "center": [
+    -33.86785,
+    151.20732
+   ],
+   "radius_km": 40,
+   "states": [
+    "new south wales"
+   ],
+   "state_codes": [
+    "NSW"
+   ]
+  },
+  "melbourne": {
+   "geonames": [
+    2158177
+   ],
+   "name": "Melbourne",
+   "country": "AU",
+   "center": [
+    -37.814,
+    144.96332
+   ],
+   "radius_km": 40,
+   "states": [
+    "victoria"
+   ],
+   "state_codes": [
+    "VIC"
+   ]
+  },
+  "sao-paulo": {
+   "geonames": [
+    3448439
+   ],
+   "name": "São Paulo",
+   "country": "BR",
+   "center": [
+    -23.5475,
+    -46.63611
+   ],
+   "radius_km": 45,
+   "aliases": [
+    "sao paulo"
+   ]
+  },
+  "mexico-city": {
+   "geonames": [
+    3530597
+   ],
+   "name": "Mexico City",
+   "country": "MX",
+   "center": [
+    19.42847,
+    -99.12766
+   ],
+   "radius_km": 40,
+   "aliases": [
+    "cdmx",
+    "ciudad de mexico"
+   ]
+  },
+  "lagos": {
+   "geonames": [
+    2332459
+   ],
+   "name": "Lagos",
+   "country": "NG",
+   "center": [
+    6.45407,
+    3.39467
+   ],
+   "radius_km": 35
+  },
+  "nairobi": {
+   "geonames": [
+    184745
+   ],
+   "name": "Nairobi",
+   "country": "KE",
+   "center": [
+    -1.28333,
+    36.81667
+   ],
+   "radius_km": 30
+  },
+  "tokyo": {
+   "geonames": [
+    1850147
+   ],
+   "name": "Tokyo",
+   "country": "JP",
+   "center": [
+    35.6895,
+    139.69171
+   ],
+   "radius_km": 45
+  },
+  "hong-kong": {
+   "geonames": [
+    1819729
+   ],
+   "name": "Hong Kong",
+   "country": "HK",
+   "center": [
+    22.27832,
+    114.17469
+   ],
+   "radius_km": 30
+  },
+  "jakarta": {
+   "geonames": [
+    1642911
+   ],
+   "name": "Jakarta",
+   "country": "ID",
+   "center": [
+    -6.21462,
+    106.84513
+   ],
+   "radius_km": 40
+  },
+  "nagpur": {
+   "geonames": [
+    1262180
+   ],
+   "name": "Nagpur",
+   "country": "IN",
+   "center": [
+    21.14631,
+    79.08491
+   ],
+   "radius_km": 30,
+   "states": [
+    "maharashtra"
+   ],
+   "state_codes": [
+    "MH"
+   ]
+  },
+  "lucknow": {
+   "geonames": [
+    1264733
+   ],
+   "name": "Lucknow",
+   "country": "IN",
+   "center": [
+    26.83928,
+    80.92313
+   ],
+   "radius_km": 30,
+   "states": [
+    "uttar pradesh"
+   ],
+   "state_codes": [
+    "UP"
+   ]
+  },
+  "surat": {
+   "geonames": [
+    1255364
+   ],
+   "name": "Surat",
+   "country": "IN",
+   "center": [
+    21.19594,
+    72.83023
+   ],
+   "radius_km": 30,
+   "states": [
+    "gujarat"
+   ],
+   "state_codes": [
+    "GJ"
+   ]
+  },
+  "vadodara": {
+   "geonames": [
+    1253573
+   ],
+   "name": "Vadodara",
+   "country": "IN",
+   "center": [
+    22.29941,
+    73.20812
+   ],
+   "radius_km": 30,
+   "states": [
+    "gujarat"
+   ],
+   "state_codes": [
+    "GJ"
+   ],
+   "aliases": [
+    "baroda"
+   ]
+  },
+  "visakhapatnam": {
+   "geonames": [
+    1253102
+   ],
+   "name": "Visakhapatnam",
+   "country": "IN",
+   "center": [
+    17.68009,
+    83.20161
+   ],
+   "radius_km": 30,
+   "states": [
+    "andhra pradesh"
+   ],
+   "state_codes": [
+    "AP"
+   ],
+   "aliases": [
+    "vizag"
+   ]
+  },
+  "bhubaneswar": {
+   "geonames": [
+    1275817
+   ],
+   "name": "Bhubaneswar",
+   "country": "IN",
+   "center": [
+    20.27241,
+    85.83385
+   ],
+   "radius_km": 30,
+   "states": [
+    "odisha"
+   ],
+   "state_codes": [
+    "OD"
+   ]
+  },
+  "kozhikode": {
+   "geonames": [
+    1265873
+   ],
+   "name": "Kozhikode",
+   "country": "IN",
+   "center": [
+    11.24802,
+    75.7804
+   ],
+   "radius_km": 30,
+   "states": [
+    "kerala"
+   ],
+   "state_codes": [
+    "KL"
+   ],
+   "aliases": [
+    "calicut"
+   ]
   }
+ }
 }
