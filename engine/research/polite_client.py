@@ -2,6 +2,10 @@
 engine/research/polite_client.py  (not http.py: that name hides the standard library's http)
 Polite HTTP client: retries with backoff, robots.txt compliance, per-host rate limiting,
 size limits. Thread-safe (one instance shared by all worker threads).
+
+robots.txt (RFC 9309): a missing file (404/410) allows everything; a server error or an unreachable site means
+"disallow everything"; 401/403/429 (usually an anti-bot wall) also means stop. Crawl-delay is honoured (max 60 s).
+A site that answers a page with 401/403/429 is left alone for the rest of the run: blocks are never worked around.
 """
 
 from __future__ import annotations
@@ -17,6 +21,9 @@ from requests.adapters import HTTPAdapter
 from urllib3.util.retry import Retry
 
 MAX_BYTES = 2_000_000  # never download more than ~2 MB per page
+ROBOTS_MAX_BYTES = 512_000  # RFC 9309: parse at least 500 KiB
+MAX_CRAWL_DELAY = 60.0
+BLOCKED_STATUSES = (401, 403, 429)
 # Hosts that ask for a slower pace than the default (seconds between requests)
 HOST_DELAYS = {"apply.workable.com": 5.0, "api.gdeltproject.org": 5.0}
 
@@ -28,6 +35,8 @@ class PoliteClient:
         self.delay = delay
         self._local = threading.local()
         self._robots: dict[str, robotparser.RobotFileParser | None] = {}
+        self._crawl_delay: dict[str, float] = {}
+        self.blocked: set[str] = set()          # hosts that refused us this run (never retried)
         self._last_hit: dict[str, float] = {}
         self._lock = threading.Lock()
 
@@ -51,25 +60,47 @@ class PoliteClient:
         parts = urlparse(url)
         root = f"{parts.scheme}://{parts.netloc}"
         with self._lock:
+            if parts.netloc in self.blocked:
+                return False
             known = root in self._robots
             rp = self._robots.get(root)
         if not known:
-            rp = robotparser.RobotFileParser()
-            try:
-                r = self.session.get(root + "/robots.txt", timeout=self.timeout)
-                if r.status_code >= 400:
-                    rp = None  # no robots.txt → allowed
-                else:
-                    rp.parse(r.text.splitlines())
-            except requests.RequestException:
-                rp = None
+            rp = self._read_robots(root, parts.netloc)
             with self._lock:
                 self._robots[root] = rp
         return True if rp is None else rp.can_fetch(self.user_agent, url)
 
+    def _read_robots(self, root: str, host: str) -> robotparser.RobotFileParser | None:
+        """The site's rules; None = no robots.txt (everything allowed)."""
+        deny = robotparser.RobotFileParser()
+        deny.parse(["User-agent: *", "Disallow: /"])
+        try:
+            r = self.session.get(root + "/robots.txt", timeout=self.timeout)
+        except requests.RequestException:
+            return deny                               # unreachable: assume complete disallow (RFC 9309)
+        if r.status_code in BLOCKED_STATUSES or r.status_code >= 500:
+            return deny                               # server error or an anti-bot wall: stay away
+        if r.status_code >= 400:
+            return None                               # no robots.txt: allowed
+        rp = robotparser.RobotFileParser()
+        rp.parse(r.text[:ROBOTS_MAX_BYTES].splitlines())
+        delay = rp.crawl_delay(self.user_agent) or rp.crawl_delay("*")
+        if delay:
+            with self._lock:
+                self._crawl_delay[host] = min(float(delay), MAX_CRAWL_DELAY)
+        return rp
+
+    def _refused(self, host: str, status: int) -> bool:
+        """A 401/403/429 on a page: leave the whole site alone for the rest of the run."""
+        if status in BLOCKED_STATUSES:
+            with self._lock:
+                self.blocked.add(host)
+            return True
+        return False
+
     def _throttle(self, host: str) -> None:
         with self._lock:
-            delay = max(self.delay, HOST_DELAYS.get(host, 0.0))
+            delay = max(self.delay, HOST_DELAYS.get(host, 0.0), self._crawl_delay.get(host, 0.0))
             wait = self._last_hit.get(host, 0) + delay - time.monotonic()
             self._last_hit[host] = max(time.monotonic(), self._last_hit.get(host, 0) + delay)
         if wait > 0:
@@ -84,7 +115,7 @@ class PoliteClient:
         try:
             r = self.session.get(url, timeout=self.timeout, stream=True, allow_redirects=True)
             ctype = r.headers.get("content-type", "")
-            if r.status_code != 200 or "html" not in ctype:
+            if self._refused(urlparse(url).netloc, r.status_code) or r.status_code != 200 or "html" not in ctype:
                 r.close()
                 return None
             body = r.raw.read(MAX_BYTES, decode_content=True)
@@ -95,6 +126,10 @@ class PoliteClient:
             except UnicodeDecodeError:
                 text = body.decode(r.encoding or "latin-1", errors="replace")
             return r.url, text
+        except requests.exceptions.RetryError:      # still 429/5xx after the retries: leave the site alone
+            with self._lock:
+                self.blocked.add(urlparse(url).netloc)
+            return None
         except (requests.RequestException, OSError):
             return None
 
@@ -106,7 +141,8 @@ class PoliteClient:
         try:
             r = self.session.get(url, timeout=self.timeout, stream=True, allow_redirects=True)
             ctype = r.headers.get("content-type", "").lower()
-            if r.status_code != 200 or not any(t in ctype for t in ("xml", "rss", "atom")):
+            if self._refused(urlparse(url).netloc, r.status_code) or r.status_code != 200 or \
+                    not any(t in ctype for t in ("xml", "rss", "atom")):
                 r.close()
                 return None
             body = r.raw.read(max_bytes, decode_content=True)
@@ -123,7 +159,8 @@ class PoliteClient:
         self._throttle(urlparse(url).netloc)
         try:
             r = self.session.get(url, timeout=self.timeout, stream=True, allow_redirects=True)
-            if r.status_code != 200 or "text/plain" not in r.headers.get("content-type", "").lower():
+            if self._refused(urlparse(url).netloc, r.status_code) or r.status_code != 200 or \
+                    "text/plain" not in r.headers.get("content-type", "").lower():
                 r.close()
                 return None
             body = r.raw.read(max_bytes, decode_content=True)

@@ -5,6 +5,8 @@ Where companies come from:
   • Remote In Tech (remoteintech.company): ~900 remote-friendly tech companies, one public page
   • Awesome-OSS-Companies (Cossmology): ~1,200 commercial open-source companies (CC BY-NC: personal use only)
   • Techstars' public job board: the company sitemap it publishes (names only; websites are resolved later)
+  • VC portfolio job boards on Getro (Accel, Antler, 3one4…): sitemap + each company's page (city + website)
+  • Wikidata (CC0): companies whose headquarters (P159) is in your --city
   • Your own list of domains (--domain / --domains-file)
 List sources say who exists, not who is hiring: every company still goes through the job-board check.
 """
@@ -14,6 +16,10 @@ from __future__ import annotations
 import html as html_lib
 import json
 import re
+import threading
+import time
+from concurrent.futures import ThreadPoolExecutor
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from urllib.parse import urlparse
 
@@ -23,6 +29,8 @@ REMOTEINTECH_URL = "https://remoteintech.company/companies/"
 OSS_COMPANIES_URL = "https://raw.githubusercontent.com/Chinstrap-Community/Awesome-OSS-Companies/main/docs/index.html"
 TECHSTARS_SITEMAP = "https://jobs.techstars.com/sitemap_companies.xml"
 LIST_SOURCES = ("remoteintech", "oss", "techstars")
+WIKIDATA_SPARQL = "https://query.wikidata.org/sparql"
+VC_CACHE_DAYS = 30
 
 
 def normalize_domain(value: str) -> str:
@@ -253,3 +261,171 @@ def domain_companies(domains: list[str], domains_file: str | None = None) -> lis
             seen.add(d)
             out.append({"domain": d, "name": None, "website": f"https://{d}", "source": "domains"})
     return out
+
+
+# ── City sources ────────────────────────────────────────────
+def yc_in_city(companies: list[dict], matcher) -> list[dict]:
+    """YC companies with an office in the metro, or only a state that contains it ("MH, India" for Mumbai).
+    all_locations looks like "Bengaluru, KA, India; San Francisco, CA, USA"."""
+    from engine.research.places import hq_texts
+
+    return [c for c in companies if any(matcher.where(t) in ("in", "state") for _, t in hq_texts(c))]
+
+
+# Wikidata classes a company's "instance of" (P31) may be: business, company, startup, software company…
+WIKIDATA_BUSINESS_TYPES = ("Q4830453", "Q783794", "Q6881511", "Q1058914", "Q1589009", "Q891723", "Q129238",
+                           "Q18388277", "Q1194970", "Q20057897", "Q17376040", "Q658255", "Q1254596")
+
+
+def _sparql(client, query: str) -> list[dict]:
+    data = client.get_json(WIKIDATA_SPARQL, params={"format": "json", "query": query}, timeout=60, retry=False,
+                           headers={"Accept": "application/sparql-results+json"}) or {}
+    return data.get("results", {}).get("bindings", []) if isinstance(data, dict) else []
+
+
+def metro_geonames(metro, gaz=None, matcher=None, limit: int = 40) -> list[int]:
+    """GeoNames ids of the metro's cities: the curated list plus every 15k+ town inside it (Potsdam for Berlin)."""
+    ids = list(metro.geonames)
+    if gaz is not None and matcher is not None:
+        for place in gaz.near(metro.lat, metro.lon, metro.radius_km, metro.country):
+            if place.id not in ids and matcher.inside(place.lat, place.lon, place.country, place.state):
+                ids.append(place.id)
+    return ids[:limit]
+
+
+def wikidata_city_companies(client, metro, geonames: list[int], limit: int = 500) -> list[dict]:
+    """Companies on Wikidata (CC0) headquartered (P159) in the metro's cities, with a website (P856).
+    Two small queries: GeoNames ids → city items, then the companies (newest first: startups before old firms)."""
+    if not geonames:
+        return []
+    ids = " ".join(f'"{int(g)}"' for g in geonames)
+    cities = _sparql(client, f"SELECT ?city WHERE {{ VALUES ?gn {{ {ids} }} ?city wdt:P1566 ?gn . }}")
+    qids = sorted({r["city"]["value"].rsplit("/", 1)[-1] for r in cities if r.get("city", {}).get("value")})
+    if not qids:
+        return []
+    hqs = " ".join(f"wd:{q}" for q in qids if re.fullmatch(r"Q\d+", q))
+    types = " ".join(f"wd:{t}" for t in WIKIDATA_BUSINESS_TYPES)
+    query = f"""
+    SELECT ?co ?coLabel ?site ?hqLabel (MAX(?inc) AS ?inception) WHERE {{
+      VALUES ?hq {{ {hqs} }}
+      VALUES ?type {{ {types} }}
+      ?co wdt:P159 ?hq ; wdt:P856 ?site ; wdt:P31 ?type .
+      FILTER NOT EXISTS {{ ?co wdt:P576 ?dissolved }}
+      OPTIONAL {{ ?co wdt:P571 ?inc }}
+      SERVICE wikibase:label {{ bd:serviceParam wikibase:language "en". }}
+    }} GROUP BY ?co ?coLabel ?site ?hqLabel ORDER BY DESC(?inception) LIMIT {int(limit)}"""
+    def val(row: dict, key: str) -> str:
+        return (row.get(key) or {}).get("value") or ""
+
+    out, seen = [], set()
+    for r in _sparql(client, query):
+        name, hq = val(r, "coLabel"), val(r, "hqLabel")
+        if re.fullmatch(r"Q\d+", name):        # no English label
+            continue
+        item = _listed(name, val(r, "site"), "wikidata", wikidata_id=val(r, "co").rsplit("/", 1)[-1],
+                       wikidata_hq=f"{hq}, {metro.country_name}" if hq else "", founded=val(r, "inception")[:10])
+        if item and item["domain"] not in seen:
+            seen.add(item["domain"])
+            out.append(item)
+    return out
+
+
+# Getro (the job-board platform behind many VC portfolio boards): public sitemap + server-rendered company pages
+_NEXT_DATA = re.compile(r'<script id="__NEXT_DATA__" type="application/json"[^>]*>(.*?)</script>', re.S)
+_LOC = re.compile(r"<loc>\s*([^<\s]+)\s*</loc>")
+
+
+def getro_company_urls(client, board: str) -> list[str]:
+    """/companies/<slug> URLs from a Getro board's sitemap (flat, or an index with sitemap_companies.xml)."""
+    root = f"https://{board}"
+    if hasattr(client, "allowed") and not client.allowed(root + "/sitemap.xml"):
+        return []
+    xml = client.get_xml(root + "/sitemap.xml") or ""
+    locs = _LOC.findall(xml)
+    for sub in [u for u in locs if u.endswith(".xml") and "compan" in u][:3]:
+        locs += _LOC.findall(client.get_xml(sub) or "")
+    pat = re.compile(r"https?://" + re.escape(board) + r"/companies/([^/?#]+)/?$")
+    return list(dict.fromkeys(f"{root}/companies/{m.group(1)}" for u in locs if (m := pat.match(u))))
+
+
+def parse_getro_company(html: str) -> dict | None:
+    m = _NEXT_DATA.search(html or "")
+    try:
+        c = json.loads(m.group(1))["props"]["pageProps"]["company"] if m else None
+    except (ValueError, KeyError, TypeError):
+        return None
+    if not isinstance(c, dict) or not c.get("name"):
+        return None
+    locs = [str(x.get("name") if isinstance(x, dict) else x).strip() for x in c.get("locations") or []]
+    return {"name": str(c["name"]).strip(), "website": c.get("websiteUrl") or c.get("domain") or "",
+            "locations": [x for x in locs if x and x != "None"], "industries": list(c.get("industryTags") or []),
+            "stage": c.get("stage") or "", "team_size": c.get("headCount") or "",
+            "open_jobs": c.get("activeJobsCount")}
+
+
+def getro_companies(client, boards: list[str], cache=None, budget: int = 400, matcher=None,
+                    stats: dict | None = None) -> list[dict]:
+    """Companies on VC portfolio boards that run on Getro. Reads each board's sitemap, then each company page
+    (robots.txt-checked, Crawl-delay honoured, one board per thread). Pages are cached for 30 days in `cache`
+    (a Mongo collection) and at most `budget` new pages are read per run, so a big board fills in over a few runs.
+    With a city matcher, only companies with a location in (or the state of) the city are returned.
+    `stats` (optional) gets {"pages_read": n, "seconds": s, "companies": n} for the log."""
+    fresh_after = datetime.now(UTC) - timedelta(days=VC_CACHE_DAYS)
+    left = [max(0, int(budget))]
+    lock = threading.Lock()
+
+    def take() -> bool:
+        with lock:
+            if left[0] <= 0:
+                return False
+            left[0] -= 1
+            return True
+
+    def one_board(board: str) -> list[tuple[str, str, dict]]:
+        found, misses = [], 0
+        for url in getro_company_urls(client, board):
+            doc = cache.find_one({"_id": url}) if cache is not None else None
+            if doc and _aware(doc.get("fetched_at")) >= fresh_after:
+                if doc.get("company"):
+                    found.append((board, url, doc["company"]))
+                continue
+            if not take():
+                break
+            got = client.get_page(url)
+            company = parse_getro_company(got[1]) if got else None
+            misses = 0 if company else misses + 1
+            if cache is not None:
+                cache.replace_one({"_id": url}, {"_id": url, "board": board, "company": company,
+                                                 "fetched_at": datetime.now(UTC)}, upsert=True)
+            if company:
+                found.append((board, url, company))
+            if misses >= 5 and not found:      # a board that moved or closed: stop spending requests on it
+                break
+            if board in getattr(client, "blocked", ()):
+                break
+        return found
+
+    started = time.monotonic()
+    with ThreadPoolExecutor(max_workers=max(1, min(len(boards), 4))) as pool:
+        rows = [r for part in pool.map(one_board, boards) for r in part]
+    out, seen = [], set()
+    for board, url, c in rows:
+        if matcher is not None and not any(matcher.where(loc) in ("in", "state") for loc in c["locations"]):
+            continue
+        item = _listed(c["name"], c["website"], "vc", vc_board=board, vc_url=url, vc_locations=c["locations"],
+                       industries=c["industries"], stage=c["stage"], team_size=c["team_size"],
+                       vc_open_jobs=c["open_jobs"])
+        if item and item["domain"] not in seen:
+            seen.add(item["domain"])
+            out.append(item)
+    out.sort(key=lambda x: -(x["board_info"].get("vc_open_jobs") or 0))
+    if stats is not None:
+        stats.update(pages_read=max(0, int(budget)) - left[0], seconds=round(time.monotonic() - started),
+                     companies=len(rows))
+    return out
+
+
+def _aware(dt) -> datetime:
+    if not isinstance(dt, datetime):
+        return datetime.min.replace(tzinfo=UTC)
+    return dt if dt.tzinfo else dt.replace(tzinfo=UTC)

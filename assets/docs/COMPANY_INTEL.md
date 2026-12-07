@@ -71,6 +71,21 @@ python main.py --company-intel --export-only                               # exp
 
 Settings (optional, in your profile env): `CI_SOURCE` (yc/wellfound/boards/remoteintech/oss/techstars/all), `CI_BOARDS`, `CI_BOARD_SEARCH_KEYWORDS` (default: `RR_SEARCH_KEYWORDS`), `CI_BOARD_CATEGORIES` (default: `RR_BOARD_CATEGORIES`), `CI_COMPANY_KEYWORDS` (default: none, so any startup), `CI_REGIONS`, `CI_LIMIT`, `CI_JOB_KEYWORDS`, `CI_MAX_TEAM_SIZE`, `CI_WORKERS`, `CI_MAX_PAGES_PER_SITE`, `CI_REFRESH_DAYS`, `CI_USE_WIKIDATA`, `CI_USE_GITHUB`, `CI_USE_FEEDS`, `CI_USE_HN`, `CI_USE_DNS`, `CI_USE_RDAP`, `CI_USE_FUNDING_NEWS`, `CI_TRACK_JOBS`, `CI_AI_SUMMARY` (default `true`), `CI_USE_NEWS`, `CI_USE_TRANCO` (default `false`), the [web search](#-web-search-optional-your-own-key) settings, and `GITHUB_TOKEN`. **Set a `GITHUB_TOKEN`** (a free personal access token with no scopes is enough): without it GitHub allows only 60 requests per hour, and with 2 per company (org + repos) the open-source/email lookups stop after ~30 companies.
 
+## 📍 Startups in one city (`--city`)
+
+```bash
+python main.py --company-intel --profile you --city Bengaluru --source all
+python main.py --company-intel --profile you --city Pune --city-mode jobs --include-remote
+python main.py --company-intel --profile you --city Berlin --source wikidata
+```
+
+- **One city per run.** Aliases and areas are understood: *Bangalore*, *BLR*, *Whitefield*, *Electronic City* are Bengaluru; Gurugram and Noida belong to *Delhi NCR*; Thane to *Mumbai*. Any other city comes from [GeoNames](https://www.geonames.org) (CC BY 4.0, cities over 15,000 people, plus India's PIN codes), downloaded once a month into `cache/`. `Hosur` is not Bengaluru and `Hyderabad, Pakistan` is not Hyderabad.
+- **`--city-mode`:** `any` (default) = based there or hiring there, `hq` = based there, `jobs` = your roles are open there. `--include-remote` also counts remote roles open to your country.
+- **Sources:** YC offices (the city replaces `CI_REGIONS`), `--source vc` (portfolio job boards on Getro: each company's city and website; at most `CI_VC_PAGES_PER_RUN` new pages per run, 1 page per second per board, cached 30 days) and `--source wikidata` (companies whose headquarters is the city). `--source all` adds both when a city is set.
+- **Decision with evidence:** after research each company gets `city_match` = `yes` / `likely` (only the state is known) / `no`, with the reason in `city_evidence` (e.g. *based in Bengaluru (yc); 2 open roles in Bengaluru*). Only yes/likely are exported; the rest are saved in the database. `--outreach --city …` only drafts for those companies.
+- **Set it per person:** `CI_CITY` in `profiles/<name>/profile.env` (a named profile never reads it from the shared `.env`).
+- **Politeness:** robots.txt is obeyed (server error or unreachable = no crawling, 401/403/429 = the site is left alone for the run, `Crawl-delay` honoured). Consider-based boards (Peak XV, Lightspeed) can't be read without a browser session, so they are not used.
+
 ## 🔎 Web search (optional, your own key)
 
 Company Intel works without any search key. With one, it can find more company websites and show recent press. Nothing is searched until you add a key to your `.env`.

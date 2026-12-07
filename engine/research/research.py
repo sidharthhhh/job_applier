@@ -293,6 +293,8 @@ def research_company(company: dict, client, cfg) -> dict:
         profile["employees"] = profile.get("employees") or wd.get("employees")
         profile["funding"]["market_cap_usd"] = wd.get("market_cap_usd")
         profile["name"] = profile["name"] or wd.get("name")
+        if wd.get("hq"):
+            profile["wikidata_hq"] = wd["hq"]       # "Bengaluru, India": where it is based (--city)
 
     # ── 4. GitHub org (public email / X handle / blog) ─────
     gh_url = profile["socials"].get("github")

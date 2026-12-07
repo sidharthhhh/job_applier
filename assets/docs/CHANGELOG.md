@@ -6,6 +6,11 @@ Recent features and fixes that change behaviour.
 
 ## 🆕 New platforms & features
 
+- **Company Intel by city (`--city Bengaluru`):** startups based or hiring in one city, for any city worldwide.
+  - Bengaluru/Bangalore/BLR, Whitefield, Gurugram→Delhi NCR and other areas of the 15 built-in Indian metros are understood; other cities come from GeoNames.
+  - New sources: `--source vc` (Accel, Antler, 3one4 portfolio boards) and `--source wikidata` (companies headquartered in the city).
+  - Every ATS job keeps all its locations and work mode; the export gains `hq_city`, `city_match`, `city_evidence`, `job_locations`, `workplace_mix`.
+  - robots.txt is now read the standard way: a server error means stay away, 401/403/429 stop the whole site for the run, and `Crawl-delay` is honoured.
 - **Safer Company Intel outreach:**
   - An address the company gave in a job listing is emailed first, since it invites applications.
   - A GitHub org's public address is shown for context but never emailed, because GitHub's terms forbid it.

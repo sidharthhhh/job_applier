@@ -33,6 +33,10 @@ package-dir = { "" = "." }
 # A built package (wheel) holds engine/ only: personal/, scripts/ and tests/ never ship.
 include = ["engine*"]
 
+[tool.setuptools.package-data]
+# Company Intel --city: the built-in metro list (Bengaluru, Delhi NCR, …)
+"engine.research" = ["data/*.json"]
+
 [tool.setuptools.dynamic]
 dependencies = { file = ["requirements.txt"] }
 

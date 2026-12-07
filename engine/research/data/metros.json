@@ -1,0 +1,86 @@
+{
+  "_about": "Job markets for Company Intel --city. A place is in a metro when its name is one of the aliases, its PIN starts with one of the pins, or it lies within radius_km of the centre in one of the states. Names in 'not' never match (Hosur is in Tamil Nadu, outside Bengaluru). Copy this file and point CI_METROS_FILE at your copy to change it. Cities not listed here are found in the GeoNames list (any city worldwide, 30 km radius).",
+  "metros": {
+    "bengaluru": {
+      "geonames": [1277333], "name": "Bengaluru", "country": "IN", "center": [12.97194, 77.59369], "radius_km": 35,
+      "states": ["Karnataka"], "state_codes": ["KA"], "pins": ["560"], "not": ["hosur"],
+      "aliases": ["bengaluru", "bangalore", "bengalooru", "blr", "bangalore urban", "bangalore rural", "bengaluru urban",
+                  "bengaluru rural", "whitefield", "electronic city", "electronics city", "koramangala", "hsr layout",
+                  "indiranagar", "marathahalli", "bellandur", "sarjapur", "yelahanka", "manyata", "outer ring road",
+                  "jp nagar", "jayanagar", "btm layout", "devanahalli", "bannerghatta road", "domlur", "mahadevapura"]
+    },
+    "delhi-ncr": {
+      "geonames": [1273294, 1261481, 1270642, 7279746, 6954929, 1271951, 1271308], "name": "Delhi NCR", "country": "IN", "center": [28.65195, 77.23149], "radius_km": 45,
+      "states": ["Delhi", "Haryana", "Uttar Pradesh"], "state_codes": ["DL", "HR", "UP"], "pins": ["110", "122", "1210", "201"],
+      "not": [],
+      "aliases": ["delhi", "new delhi", "ncr", "delhi ncr", "gurugram", "gurgaon", "noida", "greater noida", "faridabad",
+                  "ghaziabad", "manesar", "okhla", "cyberhub", "nehru place", "connaught place"]
+    },
+    "mumbai": {
+      "geonames": [1275339, 1254661, 6619347], "name": "Mumbai", "country": "IN", "center": [19.07283, 72.88261], "radius_km": 45,
+      "states": ["Maharashtra"], "state_codes": ["MH"], "pins": ["400", "4212", "4213"], "not": [],
+      "aliases": ["mumbai", "bombay", "mumbai suburban", "navi mumbai", "thane", "powai", "andheri", "bandra",
+                  "bandra kurla complex", "bkc", "lower parel", "vikhroli", "malad", "goregaon", "worli", "airoli",
+                  "vashi", "kalyan", "bhiwandi"]
+    },
+    "pune": {
+      "geonames": [1259229, 7626690], "name": "Pune", "country": "IN", "center": [18.51957, 73.85535], "radius_km": 30,
+      "states": ["Maharashtra"], "state_codes": ["MH"], "pins": ["411"], "not": [],
+      "aliases": ["pune", "poona", "pimpri chinchwad", "hinjewadi", "hinjawadi", "kharadi", "magarpatta", "hadapsar",
+                  "baner", "viman nagar", "kalyani nagar", "wakad", "chakan"]
+    },
+    "hyderabad": {
+      "geonames": [1269843, 1256922], "name": "Hyderabad", "country": "IN", "center": [17.38405, 78.45636], "radius_km": 35,
+      "states": ["Telangana"], "state_codes": ["TG", "TS"], "pins": ["500"], "not": [],
+      "aliases": ["hyderabad", "secunderabad", "cyberabad", "hitec city", "hitech city", "hi tech city", "gachibowli",
+                  "madhapur", "kondapur", "nanakramguda", "kokapet"]
+    },
+    "chennai": {
+      "geonames": [1264527], "name": "Chennai", "country": "IN", "center": [13.08784, 80.27847], "radius_km": 40,
+      "states": ["Tamil Nadu"], "state_codes": ["TN"], "pins": ["600", "6031", "6021"], "not": [],
+      "aliases": ["chennai", "madras", "guindy", "sholinganallur", "siruseri", "perungudi", "taramani", "tidel park",
+                  "ambattur", "velachery", "sriperumbudur", "porur", "nungambakkam"]
+    },
+    "kolkata": {
+      "geonames": [1275004], "name": "Kolkata", "country": "IN", "center": [22.56263, 88.36304], "radius_km": 30,
+      "states": ["West Bengal"], "state_codes": ["WB"], "pins": ["700", "711"], "not": [],
+      "aliases": ["kolkata", "calcutta", "bidhannagar", "howrah", "rajarhat"]
+    },
+    "ahmedabad": {
+      "geonames": [1279233, 1271715], "name": "Ahmedabad", "country": "IN", "center": [23.02579, 72.58727], "radius_km": 35,
+      "states": ["Gujarat"], "state_codes": ["GJ"], "pins": ["380"], "not": [],
+      "aliases": ["ahmedabad", "amdavad", "gandhinagar", "gift city"]
+    },
+    "kochi": {
+      "geonames": [1273874], "name": "Kochi", "country": "IN", "center": [9.93988, 76.26022], "radius_km": 25,
+      "states": ["Kerala"], "state_codes": ["KL"], "pins": ["682"], "not": [],
+      "aliases": ["kochi", "cochin", "ernakulam", "kakkanad"]
+    },
+    "thiruvananthapuram": {
+      "geonames": [1254163], "name": "Thiruvananthapuram", "country": "IN", "center": [8.4855, 76.94924], "radius_km": 20,
+      "states": ["Kerala"], "state_codes": ["KL"], "pins": ["695"], "not": [],
+      "aliases": ["thiruvananthapuram", "trivandrum"]
+    },
+    "chandigarh": {
+      "geonames": [1274746, 6992326, 6690108], "name": "Chandigarh", "country": "IN", "center": [30.73629, 76.7884], "radius_km": 20,
+      "states": ["Chandigarh", "Punjab", "Haryana"], "state_codes": ["CH", "PB", "HR"], "pins": ["160"], "not": [],
+      "aliases": ["chandigarh", "mohali", "sahibzada ajit singh nagar", "panchkula", "zirakpur", "tricity"]
+    },
+    "jaipur": {
+      "geonames": [1269515], "name": "Jaipur", "country": "IN", "center": [26.91962, 75.78781], "radius_km": 25,
+      "states": ["Rajasthan"], "state_codes": ["RJ"], "pins": ["302"], "not": [], "aliases": ["jaipur"]
+    },
+    "coimbatore": {
+      "geonames": [1273865], "name": "Coimbatore", "country": "IN", "center": [11.00555, 76.96612], "radius_km": 25,
+      "states": ["Tamil Nadu"], "state_codes": ["TN"], "pins": ["641"], "not": [], "aliases": ["coimbatore", "kovai"]
+    },
+    "indore": {
+      "geonames": [1269743], "name": "Indore", "country": "IN", "center": [22.71792, 75.8333], "radius_km": 25,
+      "states": ["Madhya Pradesh"], "state_codes": ["MP"], "pins": ["452"], "not": [], "aliases": ["indore"]
+    },
+    "mysuru": {
+      "geonames": [1262321], "name": "Mysuru", "country": "IN", "center": [12.29791, 76.63925], "radius_km": 20,
+      "states": ["Karnataka"], "state_codes": ["KA"], "pins": ["570"], "not": [], "aliases": ["mysuru", "mysore"]
+    }
+  }
+}

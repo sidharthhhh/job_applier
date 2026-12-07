@@ -33,11 +33,20 @@ def _bool(raw: str, default: bool) -> bool:
 
 
 DEFAULT_BOARDS = "himalayas,weworkremotely,remotive,jobicy,remoteok,workingnomads,arbeitnow,hn_hiring"
+# VC portfolio job boards run on Getro (robots.txt allows crawling at 1 request/second): each company page gives its
+# website and office locations. Boards on Consider (Peak XV, Lightspeed…) can't be read without a browser session.
+DEFAULT_VC_BOARDS = "jobs.accel.com,careers.antler.co,jobs.3one4capital.com"
 
 
 class CompanyIntelConfig:
     PROFILE_NAME: str = "default"
-    SOURCE: str = "yc"                      # yc | wellfound | boards | remoteintech | oss | techstars | all
+    SOURCE: str = "yc"                      # yc | wellfound | boards | remoteintech | oss | techstars | vc | wikidata | all
+    CITY: str = ""                          # --city: companies based or hiring in this city ("" = anywhere)
+    CITY_MODE: str = "any"                  # any | hq (based there) | jobs (your roles open there)
+    INCLUDE_REMOTE: bool = False            # count remote roles open to your country as "in the city"
+    METROS_FILE: str = ""                   # your own copy of engine/research/data/metros.json ("" = built in)
+    VC_BOARDS: list[str] = []               # VC portfolio job boards on Getro (--source vc)
+    VC_PAGES_PER_RUN: int = 400             # new company pages read per run (pages read are cached for 30 days)
     COMPANY_KEYWORDS: list[str] = []
     REGIONS: list[str] = []                 # e.g. Remote, India (YC "regions")
     MAX_TEAM_SIZE: int = 0                  # 0 = any
@@ -102,6 +111,14 @@ class CompanyIntelConfig:
         ps = BaseConfig.profile_setting  # per-person keys: never from root .env
         cls.PROFILE_NAME = BaseConfig.PROFILE_NAME
         cls.SOURCE = s("CI_SOURCE", "yc").lower()
+        cls.CITY = ps("CI_CITY", "").strip()
+        cls.CITY_MODE = s("CI_CITY_MODE", "any").strip().lower()
+        if cls.CITY_MODE not in ("any", "hq", "jobs"):
+            cls.CITY_MODE = "any"
+        cls.INCLUDE_REMOTE = _bool(s("CI_INCLUDE_REMOTE"), False)
+        cls.METROS_FILE = s("CI_METROS_FILE", "").strip()
+        cls.VC_BOARDS = [b.lower().removeprefix("https://").strip("/") for b in _list(s("CI_VC_BOARDS", DEFAULT_VC_BOARDS))]
+        cls.VC_PAGES_PER_RUN = max(0, _int(s("CI_VC_PAGES_PER_RUN", "400"), 400))
         # Nothing about any field is built in: CI_* settings > the active profile's own role terms.
         # No CI_COMPANY_KEYWORDS → no YC industry filter (every startup hires support / analysts / engineers).
         cls.COMPANY_KEYWORDS = [k.lower() for k in _list(ps("CI_COMPANY_KEYWORDS", ""))]
@@ -157,11 +174,16 @@ class CompanyIntelConfig:
         log.info("=" * 55)
         log.info(f"  Active Profile   : {cls.PROFILE_NAME}")
         log.info(f"  Source           : {cls.SOURCE}")
+        if cls.CITY:
+            log.info(f"  City             : {cls.CITY} (match: {cls.CITY_MODE}"
+                     f"{', remote roles open to your country count' if cls.INCLUDE_REMOTE else ''})")
+        if cls.SOURCE in ("vc", "all"):
+            log.info(f"  VC boards        : {', '.join(cls.VC_BOARDS)} | new pages/run: {cls.VC_PAGES_PER_RUN}")
         if cls.SOURCE in ("boards", "all"):
             log.info(f"  Job boards       : {', '.join(cls.BOARDS)}")
         if cls.SOURCE in ("yc", "oss", "remoteintech", "all"):
             log.info(f"  Company keywords : {', '.join(cls.COMPANY_KEYWORDS[:8])}{'…' if len(cls.COMPANY_KEYWORDS) > 8 else ''}")
-            log.info(f"  Regions          : {', '.join(cls.REGIONS) or 'any'}")
+            log.info(f"  Regions          : {'(replaced by the city)' if cls.CITY else ', '.join(cls.REGIONS) or 'any'}")
             log.info(f"  Hiring only      : {cls.ONLY_HIRING} | Max team size: {cls.MAX_TEAM_SIZE or 'any'}")
         log.info(f"  Companies/run    : {cls.LIMIT} | Workers: {cls.WORKERS} | Pages/site: {cls.MAX_PAGES_PER_SITE}")
         log.info(f"  Job keywords     : {', '.join(cls.JOB_KEYWORDS[:8])}{'…' if len(cls.JOB_KEYWORDS) > 8 else ''}"

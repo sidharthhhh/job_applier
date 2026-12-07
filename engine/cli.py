@@ -137,13 +137,23 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         action="store_true",
         help="Research companies: founders + socials, public emails, funding, open jobs (YC open data or your domains)",
     )
-    parser.add_argument("--source", choices=["yc", "wellfound", "boards", "remoteintech", "oss", "techstars", "all"],
+    parser.add_argument("--source", choices=["yc", "wellfound", "boards", "remoteintech", "oss", "techstars", "vc",
+                                             "wikidata", "all"],
                         default=None,
                         help="Company Intel: where companies come from (yc, wellfound, boards = Himalayas/WWR/…, "
-                             "remoteintech = Remote In Tech list, oss = open-source companies, techstars, all)")
+                             "remoteintech = Remote In Tech list, oss = open-source companies, techstars, "
+                             "vc = VC portfolio job boards, wikidata = companies based in --city, all)")
     parser.add_argument("--domain", action="append", help="Company Intel: research this domain (repeatable)")
     parser.add_argument("--domains-file", type=str, default=None, help="Company Intel: file with one domain per line")
     parser.add_argument("--regions", type=str, default=None, help="Company Intel: YC regions, e.g. Remote,India")
+    parser.add_argument("--city", type=str, default=None,
+                        help="Company Intel: only companies based or hiring in this city, e.g. Bengaluru, Pune, "
+                             "Gurugram, Berlin, 'Cambridge, US' (CI_CITY)")
+    parser.add_argument("--city-mode", choices=["any", "hq", "jobs"], default=None,
+                        help="Company Intel with --city: any = based there OR hiring there (default), "
+                             "hq = based there, jobs = your roles open there")
+    parser.add_argument("--include-remote", action="store_true",
+                        help="Company Intel with --city: remote roles open to your country count as in the city")
     parser.add_argument("--keywords", type=str, default=None, help="Company Intel: YC tag keywords, e.g. devops,infrastructure")
     parser.add_argument("--all-companies", action="store_true", help="Company Intel: include YC companies not hiring")
     parser.add_argument("--refresh", action="store_true", help="Company Intel: re-research recently researched companies")
