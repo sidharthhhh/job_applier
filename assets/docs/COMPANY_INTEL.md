@@ -71,6 +71,15 @@ python main.py --company-intel --export-only                               # exp
 
 Settings (optional, in your profile env): `CI_SOURCE` (yc/wellfound/boards/remoteintech/oss/techstars/all), `CI_BOARDS`, `CI_BOARD_SEARCH_KEYWORDS` (default: `RR_SEARCH_KEYWORDS`), `CI_BOARD_CATEGORIES` (default: `RR_BOARD_CATEGORIES`), `CI_COMPANY_KEYWORDS` (default: none, so any startup), `CI_REGIONS`, `CI_LIMIT`, `CI_JOB_KEYWORDS`, `CI_MAX_TEAM_SIZE`, `CI_WORKERS`, `CI_MAX_PAGES_PER_SITE`, `CI_REFRESH_DAYS`, `CI_USE_WIKIDATA`, `CI_USE_GITHUB`, `CI_USE_FEEDS`, `CI_USE_HN`, `CI_USE_DNS`, `CI_USE_RDAP`, `CI_USE_FUNDING_NEWS`, `CI_TRACK_JOBS`, `CI_AI_SUMMARY` (default `true`), `CI_USE_NEWS`, `CI_USE_TRANCO` (default `false`), the [web search](#-web-search-optional-your-own-key) settings, and `GITHUB_TOKEN`. **Set a `GITHUB_TOKEN`** (a free personal access token with no scopes is enough): without it GitHub allows only 60 requests per hour, and with 2 per company (org + repos) the open-source/email lookups stop after ~30 companies.
 
+## 🚀 First run
+
+```bash
+python main.py --company-intel --setup                       # what works, what is missing, how to fix it
+python main.py --company-intel --limit 5 --no-ai             # a small first run
+```
+
+No MongoDB? Research, export and `--city` still work: results are kept in one local file (`CI_STORAGE=local` forces it, `CI_STORAGE=mongo` requires MongoDB). Emailing (`--outreach`) and follow-ups need MongoDB, because its record of who you already emailed must be reliable.
+
 ## 📍 Startups in one city (`--city`)
 
 ```bash
@@ -79,6 +88,7 @@ python main.py --company-intel --profile you --city Pune --city-mode jobs --incl
 python main.py --company-intel --profile you --city Berlin --source wikidata
 ```
 
+- **Built-in cities (~65):** Indian metros (Bengaluru, Delhi NCR, Mumbai, Pune, Hyderabad, Chennai…), the US (Bay Area, New York, Seattle, Austin, Boston, LA…), UK and Europe (London, Berlin, Paris, Amsterdam, Dublin…), and Singapore, Toronto, Dubai, Sydney and more. Anything else works through GeoNames.
 - **One city per run.** Aliases and areas are understood: *Bangalore*, *BLR*, *Whitefield*, *Electronic City* are Bengaluru; Gurugram and Noida belong to *Delhi NCR*; Thane to *Mumbai*. Any other city comes from [GeoNames](https://www.geonames.org) (CC BY 4.0, cities over 15,000 people, plus India's PIN codes), downloaded once a month into `cache/`. `Hosur` is not Bengaluru and `Hyderabad, Pakistan` is not Hyderabad.
 - **`--city-mode`:** `any` (default) = based there or hiring there (companies the sources already place in another city are skipped; use `jobs` to keep them), `hq` = based there, `jobs` = your roles are open there. `--include-remote` also counts remote roles open to your country.
 - **Sources:** YC offices (the city replaces `CI_REGIONS`), `--source vc` (portfolio job boards on Getro: each company's city and website; at most `CI_VC_PAGES_PER_RUN` new pages per run, 1 page per second per board, cached 30 days) and `--source wikidata` (companies whose headquarters is the city). `--source all` adds both when a city is set.

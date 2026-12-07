@@ -158,6 +158,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--all-companies", action="store_true", help="Company Intel: include YC companies not hiring")
     parser.add_argument("--refresh", action="store_true", help="Company Intel: re-research recently researched companies")
     parser.add_argument("--export-only", action="store_true", help="Company Intel: export all stored companies and exit")
+    parser.add_argument("--setup", action="store_true", help="Company Intel: check your setup and exit")
     parser.add_argument("--ai", type=str, default=None, metavar="PROVIDERS",
                         help="AI providers for this run, in order, e.g. --ai claude,openai or --ai gemini,claude "
                              "(bedrock, gemini, claude, openai/chatgpt, grok, ollama, assisted). Overrides ENABLE_* switches. "

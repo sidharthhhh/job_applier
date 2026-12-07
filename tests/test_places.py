@@ -51,6 +51,10 @@ CITIES = [
     (2653941, "Cambridge", "Cambridge", "", 52.2, 0.11667, "GB", "ENG", 145674),
     (4931972, "Cambridge", "Cambridge", "", 42.3751, -71.10561, "US", "MA", 110402),
     (5391959, "San Francisco", "San Francisco", "SF", 37.77493, -122.41942, "US", "CA", 827526),
+    (5368361, "Los Angeles", "Los Angeles", "", 34.05223, -118.24368, "US", "CA", 3820914),
+    (5106834, "Albany", "Albany", "", 42.65258, -73.75623, "US", "NY", 97856),
+    (5134086, "Rochester", "Rochester", "", 43.15478, -77.61556, "US", "NY", 209802),
+    (2643123, "Manchester", "Manchester", "", 53.48095, -2.23743, "GB", "ENG", 568996),
 ]
 ADMIN1 = """IN.19\tKarnataka\tKarnataka\t1267701
 IN.25\tTamil Nadu\tTamil Nadu\t1255053
@@ -65,6 +69,7 @@ DE.11\tBrandenburg\tBrandenburg\t2945356
 GB.ENG\tEngland\tEngland\t6269131
 US.MA\tMassachusetts\tMassachusetts\t6254926
 US.CA\tCalifornia\tCalifornia\t5332921
+US.NY	New York	New York	5128638
 """
 # country, PIN, place, state, state code, district, …, lat, lon (India Post via GeoNames)
 POSTAL = [
@@ -155,8 +160,9 @@ def test_find_metro_curated(query, key):
 
 def test_find_metro_any_city(gaz):
     assert find_metro("Thane", gaz).key == "mumbai"        # a GeoNames suburb of a built-in metro
-    berlin = find_metro("Berlin", gaz)
-    assert (berlin.name, berlin.country, berlin.geonames, berlin.curated) == ("Berlin", "DE", (2950159,), False)
+    cam = find_metro("Cambridge, GB", gaz)
+    assert (cam.name, cam.country, cam.geonames, cam.curated) == ("Cambridge", "GB", (2653941,), False)
+    assert find_metro("Berlin", gaz).curated and find_metro("Potsdam", gaz).key == "berlin"   # a suburb of a built-in metro
     assert find_metro("Cambridge, US", gaz).country == "US"
     assert find_metro("Cambridge", gaz).country == "GB"    # bigger
     assert find_metro("Atlantis", gaz) is None
@@ -355,3 +361,23 @@ def test_no_copy_and_no_network_means_no_gazetteer(tmp_path):
         raise OSError("offline")
     assert ensure_gazetteer(str(tmp_path / "geo.sqlite"), download=offline) is None
     assert ensure_gazetteer(str(tmp_path / "geo2.sqlite"), download=lambda url: b"<html>not a zip</html>") is None
+
+
+# ── built-in metros outside India ───────────────────────────
+@pytest.mark.parametrize("metro,text,where", [
+    ("New York", "New York, NY", "in"), ("New York", "Brooklyn", "in"), ("New York", "NYC, United States", "in"),
+    ("New York", "Rochester, New York", "elsewhere"), ("New York", "Albany, NY", "elsewhere"),
+    ("San Francisco", "Palo Alto, CA", "in"), ("San Francisco", "Bay Area", "in"), ("San Francisco", "San Jose, Costa Rica", "elsewhere"),
+    ("San Francisco", "Los Angeles, CA", "elsewhere"), ("San Francisco", "California, USA", "state"),
+    ("Boston", "Cambridge, MA", "in"), ("Boston", "Cambridge, UK", "elsewhere"),
+    ("London", "London, UK", "in"), ("London", "Shoreditch", "in"), ("London", "Manchester, UK", "elsewhere"),
+    ("Berlin", "Berlin, Germany", "in"), ("Berlin", "Berlin, NH, USA", "elsewhere"),
+    ("Singapore", "Singapore", "in"),
+])
+def test_where_other_countries(gaz, metro, text, where):
+    assert Matcher(find_metro(metro, gaz), gaz).where(text) == where
+
+
+def test_every_curated_metro_can_be_found_by_its_name():
+    for key, m in load_metros().items():
+        assert find_metro(m.name).key == key, key

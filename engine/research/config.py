@@ -41,6 +41,7 @@ DEFAULT_VC_BOARDS = "jobs.accel.com,careers.antler.co,jobs.3one4capital.com"
 class CompanyIntelConfig:
     PROFILE_NAME: str = "default"
     SOURCE: str = "yc"                      # yc | wellfound | boards | remoteintech | oss | techstars | vc | wikidata | all
+    STORAGE: str = "auto"                  # auto (MongoDB, else a local file) | mongo | local
     CITY: str = ""                          # --city: companies based or hiring in this city ("" = anywhere)
     CITY_MODE: str = "any"                  # any | hq (based there) | jobs (your roles open there)
     INCLUDE_REMOTE: bool = False            # count remote roles open to your country as "in the city"
@@ -111,6 +112,9 @@ class CompanyIntelConfig:
         ps = BaseConfig.profile_setting  # per-person keys: never from root .env
         cls.PROFILE_NAME = BaseConfig.PROFILE_NAME
         cls.SOURCE = s("CI_SOURCE", "yc").lower()
+        cls.STORAGE = s("CI_STORAGE", "auto").strip().lower()
+        if cls.STORAGE not in ("auto", "mongo", "local"):
+            cls.STORAGE = "auto"
         cls.CITY = ps("CI_CITY", "").strip()
         cls.CITY_MODE = s("CI_CITY_MODE", "any").strip().lower()
         if cls.CITY_MODE not in ("any", "hq", "jobs"):
