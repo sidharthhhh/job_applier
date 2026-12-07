@@ -86,6 +86,19 @@ python main.py --company-intel --profile you --city Berlin --source wikidata
 - **Set it per person:** `CI_CITY` in `profiles/<name>/profile.env` (a named profile never reads it from the shared `.env`).
 - **Politeness:** robots.txt is obeyed (server error or unreachable = no crawling, 401/403/429 = the site is left alone for the run, `Crawl-delay` honoured). Consider-based boards (Peak XV, Lightspeed) can't be read without a browser session, so they are not used.
 
+## 🔔 Follow-ups (no reply yet)
+
+```bash
+python main.py --company-intel --profile you --followups                 # who hasn't replied after 7 days
+python main.py --company-intel --profile you --followups --followup-days 10
+python main.py --company-intel --profile you --mark-replied acme.com     # they answered: stop reminding
+python main.py --company-intel --profile you --followed-up acme.com      # you nudged them: restart the wait
+python main.py --company-intel --profile you --stop-followup acme.com    # never remind me about this one
+python main.py --company-intel --profile you --snooze acme.com --followup-days 14
+```
+
+`--followups` only lists and exports a CSV (with a short note you can paste on the original thread); it never sends or calls AI. At most 2 follow-ups per company, and anyone on your do-not-contact list is left out.
+
 ## 🔎 Web search (optional, your own key)
 
 Company Intel works without any search key. With one, it can find more company websites and show recent press. Nothing is searched until you add a key to your `.env`.

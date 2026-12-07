@@ -413,6 +413,40 @@ def collect_companies(client, db, args, matcher: Matcher | None = None) -> list[
     return merged
 
 
+def run_followups(args, db) -> bool:
+    """--followups / --mark-replied / --followed-up / --stop-followup / --snooze. True when one ran (then exit)."""
+    marks = [("replied", args.mark_replied), ("followed-up", args.followed_up), ("stop", args.stop_followup),
+             ("snooze", args.snooze)] if hasattr(args, "mark_replied") else []
+    if not (getattr(args, "followups", False) or any(v for _, v in marks)):
+        return False
+    from engine.core.config import Config as BaseConfig
+    from engine.mail.sent_registry import SentRegistry
+    from engine.research.outreach import followups
+    from engine.research.outreach.storage import OutreachStore
+
+    store = OutreachStore(db.client[Config.MONGO_DB])
+    days = max(1, int(getattr(args, "followup_days", 7)))
+    for action, domains in marks:
+        for dom in domains or []:
+            dom = dom.strip().lower()
+            ok = followups.mark(store, dom, action, days)
+            log.info(f"[Follow-ups] {'✅' if ok else 'ℹ️  not emailed yet:'} {dom} → {action}")
+    if getattr(args, "followups", False):
+        registry = SentRegistry(BaseConfig.MONGO_URI, [BaseConfig.MONGO_DB])
+        try:
+            items = followups.due(store, days, blocked=registry.blocked)
+        finally:
+            registry.close()
+        log.info(f"[Follow-ups] {len(items)} sent email(s) with no reply after {days}+ days (nothing is sent by this command)")
+        for d in items[:10]:
+            log.info(f"  {d.get('company') or d['domain']:<28} {d.get('email', ''):<34} {d['days_waiting']}d, "
+                     f"follow-up #{d['followup_number']}")
+        if items:
+            log.info(f"[Follow-ups] 📄 {followups.export(items, EXPORT_DIR)}  (has a note you can paste on the original thread)")
+            log.info("[Follow-ups] After you reply/nudge: --mark-replied DOMAIN | --followed-up DOMAIN | --stop-followup DOMAIN")
+    return True
+
+
 def reuse_for_city(db, companies: list[dict], matcher: Matcher) -> list[dict]:
     """Companies researched recently (skipped this run): decide the city from their saved research, so they still
     reach this city's export. What this run's sources know (YC office, VC board city, Wikidata HQ) is added first."""
@@ -482,6 +516,10 @@ def run_pipeline(args=None):
     except Exception as e:
         log.warning(f"[Company Intel] ❌ MongoDB not reachable ({e}). Start it with: docker start mongodb")
         sys.exit(1)
+
+    if run_followups(args, db):
+        db.close()
+        return
 
     matcher = city_matcher(Config.CITY) if Config.CITY and not getattr(args, "status", False) else None
     metro_key = matcher.metro.key if matcher else None
@@ -695,6 +733,13 @@ def parse_args(argv=None) -> argparse.Namespace:
     p.add_argument("--assisted-batch", choices=["export", "import"], default=None,
                    help="With --outreach: export a prompt pack for ChatGPT/Claude/Gemini, or import its JSON answer")
     p.add_argument("--answers", type=str, default=None, help="With --assisted-batch import: answer file (default: clipboard)")
+    p.add_argument("--followups", action="store_true",
+                   help="List emails you sent that got no reply after --followup-days (sends nothing)")
+    p.add_argument("--followup-days", type=int, default=7, help="With --followups / --snooze: days to wait (default 7)")
+    p.add_argument("--mark-replied", action="append", metavar="DOMAIN", help="They replied: stop following up (repeatable)")
+    p.add_argument("--followed-up", action="append", metavar="DOMAIN", help="You sent a follow-up: restart the wait (repeatable)")
+    p.add_argument("--stop-followup", action="append", metavar="DOMAIN", help="Never remind me about this company (repeatable)")
+    p.add_argument("--snooze", action="append", metavar="DOMAIN", help="Hide this company for --followup-days (repeatable)")
     p.add_argument("--status", "--stats", action="store_true", help="Show stored company stats and exit")
     p.add_argument("--export-only", action="store_true", help="Export everything stored to CSV/JSON and exit")
     return p.parse_args(argv)

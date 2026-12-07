@@ -6,6 +6,7 @@ Recent features and fixes that change behaviour.
 
 ## 🆕 New platforms & features
 
+- **Follow-up tracking:** `--followups` lists sent emails with no reply after 7 days (CSV with a paste-ready note); `--mark-replied`, `--followed-up`, `--stop-followup` and `--snooze` record what you did. Nothing is sent automatically; max 2 follow-ups per company.
 - **Company Intel by city (`--city Bengaluru`):** startups based or hiring in one city, for any city worldwide.
   - Bengaluru/Bangalore/BLR, Whitefield, Gurugram→Delhi NCR and other areas of the 15 built-in Indian metros are understood; other cities come from GeoNames.
   - New sources: `--source vc` (Accel, Antler, 3one4 portfolio boards) and `--source wikidata` (companies headquartered in the city).

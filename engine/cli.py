@@ -158,6 +158,13 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--all-companies", action="store_true", help="Company Intel: include YC companies not hiring")
     parser.add_argument("--refresh", action="store_true", help="Company Intel: re-research recently researched companies")
     parser.add_argument("--export-only", action="store_true", help="Company Intel: export all stored companies and exit")
+    parser.add_argument("--followups", action="store_true",
+                        help="Company Intel: list sent emails with no reply after --followup-days (sends nothing)")
+    parser.add_argument("--followup-days", type=int, default=7, help="Company Intel --followups/--snooze: days (default 7)")
+    parser.add_argument("--mark-replied", action="append", metavar="DOMAIN", help="Company Intel: they replied (repeatable)")
+    parser.add_argument("--followed-up", action="append", metavar="DOMAIN", help="Company Intel: you sent a follow-up (repeatable)")
+    parser.add_argument("--stop-followup", action="append", metavar="DOMAIN", help="Company Intel: stop reminding me (repeatable)")
+    parser.add_argument("--snooze", action="append", metavar="DOMAIN", help="Company Intel: hide for --followup-days (repeatable)")
     parser.add_argument("--ai", type=str, default=None, metavar="PROVIDERS",
                         help="AI providers for this run, in order, e.g. --ai claude,openai or --ai gemini,claude "
                              "(bedrock, gemini, claude, openai/chatgpt, grok, ollama, assisted). Overrides ENABLE_* switches. "
