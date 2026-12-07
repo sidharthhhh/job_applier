@@ -71,6 +71,21 @@ python main.py --company-intel --export-only                               # exp
 
 Settings (optional, in your profile env): `CI_SOURCE` (yc/wellfound/boards/remoteintech/oss/techstars/all), `CI_BOARDS`, `CI_BOARD_SEARCH_KEYWORDS` (default: `RR_SEARCH_KEYWORDS`), `CI_BOARD_CATEGORIES` (default: `RR_BOARD_CATEGORIES`), `CI_COMPANY_KEYWORDS` (default: none, so any startup), `CI_REGIONS`, `CI_LIMIT`, `CI_JOB_KEYWORDS`, `CI_MAX_TEAM_SIZE`, `CI_WORKERS`, `CI_MAX_PAGES_PER_SITE`, `CI_REFRESH_DAYS`, `CI_USE_WIKIDATA`, `CI_USE_GITHUB`, `CI_USE_FEEDS`, `CI_USE_HN`, `CI_USE_DNS`, `CI_USE_RDAP`, `CI_USE_FUNDING_NEWS`, `CI_TRACK_JOBS`, `CI_AI_SUMMARY` (default `true`), `CI_USE_NEWS`, `CI_USE_TRANCO` (default `false`), the [web search](#-web-search-optional-your-own-key) settings, and `GITHUB_TOKEN`. **Set a `GITHUB_TOKEN`** (a free personal access token with no scopes is enough): without it GitHub allows only 60 requests per hour, and with 2 per company (org + repos) the open-source/email lookups stop after ~30 companies.
 
+## 🎯 Fit score (why this company ranks here)
+
+Each researched company gets a **0-100 fit score** (`strong` 65+, `good` 30+, else `weak`) and plain-words reasons, e.g. *3 open roles match your titles (SRE, DevOps); uses your skills: kubernetes, terraform; based in Bengaluru (yc)*. It uses only what research already found plus your profile (`YOUR_ROLE`, `YOUR_SKILLS`, `CI_COMPANY_KEYWORDS`, your city): no AI and no extra requests.
+
+| Signal | Up to |
+|---|---|
+| Open roles matching your titles | 35 |
+| Your skills in what they build or hire for | 30 |
+| In your city (with `--city`) | 15 |
+| Public email / founders named | 10 |
+| Your company keywords | 10 |
+| Hiring more than before, team size you can reach | 5 + 5 |
+
+Exports and `--outreach` put the best fit first. `--min-fit 40` leaves weaker companies out of the export (they stay in the database). List your real skills in `YOUR_SKILLS`: the score can only match what you tell it.
+
 ## 📍 Startups in one city (`--city`)
 
 ```bash

@@ -41,6 +41,7 @@ from engine.core.paths import data_path
 from engine.research.config import CompanyIntelConfig as Config
 from engine.research.database import CompanyIntelDB
 from engine.research.enrichers import relevant_jobs
+from engine.research.fit import assess, sort_key
 from engine.research.places import (
     Matcher,
     company_city,
@@ -77,6 +78,7 @@ log = get_logger(__name__)
 EXPORT_DIR = Path(data_path("exports"))
 CSV_FIELDS = [
     "name", "domain", "website", "description", "sources", "domain_found_by", "wellfound", "yc_batch", "yc_stage", "team_size", "founded",
+    "fit_score", "fit_level", "fit_reasons",
     "location", "regions", "hq_city", "city_match", "city_evidence", "founders", "founder_linkedins", "founder_x", "emails", "role_emails",
     "linkedin", "x", "github", "instagram", "crunchbase", "funding_rounds", "valuation", "market_cap_usd",
     "careers_url", "job_boards", "open_jobs", "relevant_jobs", "relevant_job_links", "job_locations", "workplace_mix",
@@ -139,7 +141,13 @@ def _city_columns(p: dict, metro_key: str | None) -> dict:
             "workplace_mix": match.get("workplace_mix") or workplace_mix(jobs)}
 
 
+def add_fit(p: dict, metro_key: str | None = None) -> dict:
+    p["fit"] = assess(p, Config, metro_key)
+    return p
+
+
 def _flat(p: dict, metro_key: str | None = None) -> dict:
+    fit = (p.get("fit") or add_fit(p, metro_key)["fit"])
     yc = p.get("yc") or {}
     founders = p.get("founders") or []
     rounds = (p.get("funding") or {}).get("rounds") or []
@@ -153,6 +161,7 @@ def _flat(p: dict, metro_key: str | None = None) -> dict:
         "wellfound": (p.get("socials") or {}).get("wellfound", ""),
         "yc_batch": yc.get("batch"), "yc_stage": yc.get("stage"),
         "team_size": yc.get("team_size") or p.get("employees"), "founded": p.get("founded"),
+        "fit_score": fit["score"], "fit_level": fit["level"], "fit_reasons": "; ".join(fit["reasons"]),
         "location": p.get("location") or _yc_locations(yc),
         "regions": ", ".join(yc.get("regions") or []),
         "founders": "; ".join(f"{f['name']} ({f.get('title', '')})" for f in founders),
@@ -271,8 +280,9 @@ def _print_profile(i: int, n: int, p: dict, metro_key: str | None = None) -> Non
     founders = ", ".join(f["name"] for f in p["founders"][:3]) or "—"
     emails = ", ".join(e["email"] for e in p["emails"][:3]) or "—"
     jobs = len(p["relevant_jobs"])
+    fit = (p.get("fit") or {}).get("score")
     log.info(f"[{i:>3}/{n}] {p.get('name') or p['domain']:<28} | founders: {founders[:40]:<40} | "
-          f"emails: {emails[:45]:<45} | relevant jobs: {jobs}")
+          f"emails: {emails[:45]:<45} | relevant jobs: {jobs}" + (f" | fit {fit}" if fit is not None else ""))
     what = (p.get("ai_summary") or {}).get("one_liner") or (p.get("company") or {}).get("tagline") or p.get("description")
     if what:
         log.info(f"          ↳ {what[:150]}")
@@ -477,8 +487,9 @@ def export_city(profiles: list[dict], reused: list[dict], tag: str, matcher: Mat
     log.info(f"[Company Intel] 📍 {city}: {yes} companies based or hiring there, {len(rows) - yes} likely "
              f"(only the state is known: check them). {len(every) - len(rows)} others are saved but not exported"
              + (f"; {len(reused)} came from earlier research" if reused else ""))
-    rows.sort(key=lambda p: (p["city_matches"][key]["match"] != "yes", -len(p.get("relevant_jobs") or []),
-                             -len(p.get("emails") or [])))
+    for p in rows:
+        add_fit(p, key)
+    rows.sort(key=lambda p: (p["city_matches"][key]["match"] != "yes", *sort_key(p)))
     csv_path, json_path = export(rows, tag, key)
     if not profiles:
         log.info(f"📄 {csv_path}\n📄 {json_path}")
@@ -557,6 +568,9 @@ def run_pipeline(args=None):
             for p in profiles:
                 p["city_matches"] = {**(p.get("city_matches") or {}), metro_key: decide_city(p, matcher)}
             profiles = [p for p in profiles if p["city_matches"][metro_key]["match"] in CITY_EXPORT]
+        for p in profiles:
+            add_fit(p, metro_key)
+        profiles.sort(key=sort_key)
         csv_path, json_path = export(profiles, f"all_{metro_key}" if metro_key else "all", metro_key)
         log.info(f"[Company Intel] 📄 Exported {len(profiles)} companies → {csv_path}\n                                   {json_path}")
         db.close()
@@ -645,6 +659,7 @@ def run_pipeline(args=None):
             if matcher is not None:          # keep the answers for other cities from earlier runs
                 stored = db.col.find_one({"domain": p["domain"]}, {"_id": 0, "city_matches": 1}) or {}
                 p["city_matches"] = {**(stored.get("city_matches") or {}), metro_key: decide_city(p, matcher)}
+            add_fit(p, metro_key)
             db.upsert(p)          # saved as soon as it's done (safe to Ctrl+C)
             profiles.append(p)
             _print_profile(i, len(companies), p, metro_key)
@@ -674,7 +689,14 @@ def run_pipeline(args=None):
                 row["city_matches"] = {metro_key: decide_city(row, matcher)}
             profiles.append(row)
 
-    profiles.sort(key=lambda p: (-len(p["relevant_jobs"]), -len(p["emails"])))
+    for p in profiles:
+        add_fit(p, metro_key)
+    profiles.sort(key=sort_key)
+    min_fit = int(getattr(args, "min_fit", 0) or 0)
+    if min_fit:
+        dropped = [p for p in profiles if p["fit"]["score"] < min_fit]
+        profiles = [p for p in profiles if p["fit"]["score"] >= min_fit]
+        log.info(f"[Company Intel] --min-fit {min_fit}: {len(dropped)} weaker companies left out of the export (still saved)")
     if matcher is not None:
         csv_path, json_path = export_city(profiles, reused, tag, matcher)
     else:
@@ -740,6 +762,8 @@ def parse_args(argv=None) -> argparse.Namespace:
     p.add_argument("--followed-up", action="append", metavar="DOMAIN", help="You sent a follow-up: restart the wait (repeatable)")
     p.add_argument("--stop-followup", action="append", metavar="DOMAIN", help="Never remind me about this company (repeatable)")
     p.add_argument("--snooze", action="append", metavar="DOMAIN", help="Hide this company for --followup-days (repeatable)")
+    p.add_argument("--min-fit", type=int, default=0, metavar="N",
+                   help="Leave companies with a fit score below N (0-100) out of the export (they are still saved)")
     p.add_argument("--status", "--stats", action="store_true", help="Show stored company stats and exit")
     p.add_argument("--export-only", action="store_true", help="Export everything stored to CSV/JSON and exit")
     return p.parse_args(argv)

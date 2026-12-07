@@ -304,7 +304,8 @@ def run_outreach(cfg, base_config, mongo_db, profiles: list[dict], *, dry_run: b
 
     profiles = for_active_profile(profiles, cfg)
     # stored order used the researching profile's job matches; re-rank with THIS profile's matches
-    profiles.sort(key=lambda p: (-len(p.get("relevant_jobs") or []), -(p.get("email_count") or 0)))
+    from engine.research.fit import assess
+    profiles.sort(key=lambda p: (-assess(p, cfg)["score"], -len(p.get("relevant_jobs") or []), -(p.get("email_count") or 0)))
     store = OutreachStore(mongo_db)
     companies = {p["domain"]: p for p in profiles if p.get("domain")}
     if batch == "import":

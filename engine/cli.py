@@ -158,6 +158,8 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--all-companies", action="store_true", help="Company Intel: include YC companies not hiring")
     parser.add_argument("--refresh", action="store_true", help="Company Intel: re-research recently researched companies")
     parser.add_argument("--export-only", action="store_true", help="Company Intel: export all stored companies and exit")
+    parser.add_argument("--min-fit", type=int, default=0, metavar="N",
+                        help="Company Intel: leave companies with a fit score below N (0-100) out of the export")
     parser.add_argument("--followups", action="store_true",
                         help="Company Intel: list sent emails with no reply after --followup-days (sends nothing)")
     parser.add_argument("--followup-days", type=int, default=7, help="Company Intel --followups/--snooze: days (default 7)")
