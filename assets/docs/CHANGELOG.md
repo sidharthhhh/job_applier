@@ -6,8 +6,7 @@ Recent features and fixes that change behaviour.
 
 ## 🆕 New platforms & features
 
-- **Easier first run:** `--company-intel --setup` checks Python, packages, profile, storage, AI key, email and city, and says how to fix each. Research now works **without MongoDB**: if it isn't running, results go to one local file (`CI_STORAGE=local` to always use it). Emailing and follow-ups still need MongoDB.
-- **44 more built-in cities for `--city`:** San Francisco Bay Area, New York, Seattle, Austin, Boston, Los Angeles, Chicago, London, Berlin, Paris, Amsterdam, Dublin, Singapore, Toronto, Dubai, Sydney and more, plus 7 more Indian metros (Nagpur, Lucknow, Surat, Vadodara, Visakhapatnam, Bhubaneswar, Kozhikode). Other cities still work through GeoNames.
+- **Follow-up tracking:** `--followups` lists sent emails with no reply after 7 days (CSV with a paste-ready note); `--mark-replied`, `--followed-up`, `--stop-followup` and `--snooze` record what you did. Nothing is sent automatically; max 2 follow-ups per company.
 - **Company Intel by city (`--city Bengaluru`):** startups based or hiring in one city, for any city worldwide.
   - Bengaluru/Bangalore/BLR, Whitefield, Gurugram→Delhi NCR and other areas of the 15 built-in Indian metros are understood; other cities come from GeoNames.
   - New sources: `--source vc` (Accel, Antler, 3one4 portfolio boards) and `--source wikidata` (companies headquartered in the city).
