@@ -151,8 +151,137 @@ def _clean_company_for_subject(company: str) -> str:
     return c
 
 
+# ── Customer Success track (EMAIL_TRACK=customer_success in profile.env) ─────────────────────────
+# Warm, specific, no invented numbers: only what the resume supports. One sub-track per kind of opening.
+def uses_customer_success_track() -> bool:
+    return Config.setting("EMAIL_TRACK", "").lower() == "customer_success"
+
+
+_CS_SUBTRACKS = (
+    ("ecommerce", ("seller", "merchant", "vendor", "marketplace", "e-commerce", "ecommerce", "catalogue", "catalog", "flipkart")),
+    ("account", ("account manager", "key account", "account executive", "client relationship", "client relations", "kam")),
+    ("support", ("support", "customer service", "customer care", "helpdesk", "help desk", "chat", "service representative")),
+)
+_REMOTE_WORDS = ("remote", "work from anywhere", "worldwide", "wfh", "work from home", "distributed", "global team",
+                 "us shift", "uk shift", "international")
+
+
+def cs_subtrack(post_text: str = "") -> str:
+    low = (post_text or "").lower()
+    best, score = "success", 0
+    for name, words in _CS_SUBTRACKS:
+        hits = sum(1 for w in words if w in low)
+        if hits > score:
+            best, score = name, hits
+    return best
+
+
+def _exp() -> str:
+    text = (Config.YOUR_EXPERIENCE or "2 years").strip()
+    return text[:1].lower() + text[1:]
+
+
+_CS_BODIES = {
+    "success": [
+        """Hi there,
+
+Your hiring post caught my eye, so I wanted to reach out directly rather than wait in a queue.
+
+I'm a B.Tech graduate with {exp} of experience in customer-facing roles, and the part of the job I enjoy most is the one customers remember: listening properly, fixing what is actually wrong, and following through until they feel looked after. Day to day that means chat and email conversations, escalations handled calmly, and service quality held to SLA and CSAT standards. Before that I managed seller accounts end to end on Flipkart and Shopsy, from onboarding and training to performance reviews and growth, so I'm used to being the person both sides trust.
+
+I'm based in India, set up to work fully remotely, and happy to talk through overlap with your team's hours. My resume is attached, and I'd love a short conversation to see whether I can help your customers succeed.""",
+        """Hello,
+
+I came across your opening and it felt like a close match for the work I do every day.
+
+With {exp} of experience across customer success, support and key account management, I've learned that retention is built in small moments: a clear answer, a proactive check-in, a problem owned instead of passed along. I've handled customer queries and escalations across chat and email, kept to SLA and CSAT targets, and worked with seller and enterprise clients across Flipkart and Shopsy, where onboarding and clear communication made the biggest difference.
+
+I work remotely from India and enjoy collaborating with international teams. My resume is attached, and I would be glad to chat about how I could support your customers and your team.""",
+    ],
+    "account": [
+        """Hi there,
+
+I saw your post about the account management opening and wanted to introduce myself.
+
+I have {exp} of experience managing key accounts and client relationships, most recently seller portfolios on Flipkart and Shopsy, where I worked on onboarding, performance reviews, pricing optimization and GMV growth, and kept a close eye on order defect rate. I work well across teams, because good account health usually depends on category, finance, supply and support all pulling in the same direction, and I'm comfortable being the clear voice that keeps everyone aligned.
+
+I'm based in India and ready to work remotely with international clients. My resume is attached, and I'd welcome a short call to hear what success looks like in this role for you.""",
+        """Hello,
+
+Your account management opening stood out, and I'd love to be considered.
+
+Over {exp} I've built a habit of treating every account like a long-term relationship: regular, honest communication, clear next steps, and spotting problems before the client has to raise them. I've managed seller and client accounts on Flipkart and Shopsy, tracked sales performance through daily dashboards, supported pricing and promotion decisions, and handled escalations while keeping to SLA standards.
+
+I work remotely from India and am comfortable with international stakeholders. My resume is attached, and I would be happy to talk about how I can help you grow and retain your accounts.""",
+    ],
+    "support": [
+        """Hi there,
+
+I noticed your customer support opening and wanted to reach out right away.
+
+I'm a B.Tech graduate with {exp} of experience in chat and email support, handling customer queries, account concerns and escalations with patience and clear written English. I care about first-contact resolution, keeping tickets moving, and leaving people feeling heard even when the answer isn't the one they hoped for. I also bring a seller-side view from managing marketplace accounts on Flipkart and Shopsy, which helps me understand what a customer is really asking.
+
+I'm based in India, working remotely, and flexible about shifts and time zones. My resume is attached, and I'd love a short conversation about how I can help your customers.""",
+        """Hello,
+
+Your support role looks like a great fit for what I do, so I wanted to get in touch directly.
+
+With {exp} of experience across multichannel customer support, I've learned that tone matters as much as the fix: calm, clear and kind, especially when a customer is frustrated. I've worked to SLA and CSAT targets, managed escalations, and coordinated with other teams to close issues instead of passing them around.
+
+I work remotely from India and am happy to discuss working hours that suit your customers. My resume is attached, and I would welcome the chance to chat.""",
+    ],
+    "ecommerce": [
+        """Hi there,
+
+Your post about the marketplace and seller operations role caught my attention.
+
+I have {exp} of hands-on experience managing seller accounts on Flipkart and Shopsy: seller onboarding and training, catalogue quality, pricing optimization, GMV growth initiatives and order defect rate monitoring, all backed by daily performance dashboards. I enjoy the mix of operations and relationships, because sellers grow when someone explains the numbers clearly and follows up on what they need.
+
+I'm based in India and ready to work remotely. My resume is attached, and I'd love to talk about how I could help your sellers and marketplace performance.""",
+        """Hello,
+
+I came across your opening and it lines up closely with the marketplace work I've been doing.
+
+Over {exp} I've supported seller and vendor accounts end to end: onboarding, catalogue management, pricing and promotion support, sales performance tracking and resolving the escalations that slow sellers down. I like turning a messy operational problem into a clear next step and staying on it until it's closed.
+
+I work remotely from India and enjoy working with distributed teams. My resume is attached, and I would be glad to connect.""",
+    ],
+}
+
+_CS_REMOTE_LINES = [   # index 1: added when the post mentions a shift or time zone
+    "I'm comfortable working fully remotely from India and happy to align with your team's time zone.",
+    "Remote work suits me well, and I'm glad to discuss overlap with your US, UK or European hours.",
+]
+
+
+def customer_success_body(post_text: str = "") -> str:
+    body = random.choice(_CS_BODIES[cs_subtrack(post_text)]).format(exp=_exp())
+    low = (post_text or "").lower()
+    if any(w in low for w in ("us shift", "uk shift", "us time", "uk time", "pst", "est ", "gmt", "cet", "time zone", "timezone")):
+        head, _, last = body.rpartition("\n\n")        # time-zone line goes before the closing paragraph
+        body = f"{head}\n\n{_CS_REMOTE_LINES[1]}\n\n{last}"
+    return body
+
+
+def customer_success_subject(company: str = "", post_text: str = "") -> str:
+    name = (Config.YOUR_NAME or "Candidate").strip()
+    sub = cs_subtrack(post_text)
+    title = {"success": "Customer Success", "account": "Account Management", "support": "Customer Support",
+             "ecommerce": "Marketplace & Seller Operations"}[sub]
+    remote = any(w in (post_text or "").lower() for w in _REMOTE_WORDS)
+    options = [f"{title} — {name} ({'Remote-ready, ' if remote else ''}Resume Attached)",
+               f"Application: {title} — {name}",
+               f"{name} — {title}{' (Open to Remote)' if remote else ''}"]
+    co = _clean_company_for_subject(company)
+    if co:
+        options.append(f"{title} role at {co} — {name}")
+    return random.choice(options)[:85]
+
+
 def fallback_email_body(post_text: str = "") -> str:
     """Pick a random spam-clean fallback template tailored to the active profile & post."""
+    if uses_customer_success_track():
+        return customer_success_body(post_text)
     if Config.PROFILE_NAME in ("sakshi", "analyst", "business_analyst"):
         track = detect_profile_track(post_text)
         if track == "account_manager":
@@ -203,6 +332,9 @@ def fallback_subject(company: str = "", post_text: str = "") -> str:
     """Pick a random spam-clean fallback subject tailored to the active profile."""
     clean_co = _clean_company_for_subject(company)
     short_role = _short_role()
+
+    if uses_customer_success_track():
+        return customer_success_subject(company, post_text)
 
     if Config.PROFILE_NAME in ("sakshi", "analyst", "business_analyst"):
         cand_name = (Config.YOUR_NAME or "Candidate").strip()

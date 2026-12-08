@@ -6,7 +6,13 @@ back, and the template fallback (email_templates.py) when no provider answers or
 
 import re
 
-from engine.ai.email_templates import detect_profile_track, fallback_email_body, fallback_subject
+from engine.ai.email_templates import (
+    cs_subtrack,
+    detect_profile_track,
+    fallback_email_body,
+    fallback_subject,
+    uses_customer_success_track,
+)
 from engine.ai.guardrails import UNTRUSTED_NOTE, fence, neutralize, output_problems
 from engine.ai.router import generate_with_provider, model_name
 from engine.ai.spam_check import SPAM_WORDS, check_spam_score, clean_email_body, clean_subject
@@ -126,7 +132,19 @@ def _profile_prompt_context(post_text: str = "") -> dict[str, str]:
         )
 
     track_line = ""
-    if Config.PROFILE_NAME in ("sakshi", "analyst", "business_analyst"):
+    if uses_customer_success_track():
+        focus = {"success": "customer success and retention", "account": "key account and client relationship management",
+                 "support": "chat and email customer support, escalations, SLA and CSAT",
+                 "ecommerce": "marketplace and seller operations (Flipkart and Shopsy onboarding, catalogue, pricing, GMV, ODR)"}
+        track_line = (
+            "ROLE EMPHASIS (Customer Success & Account Management, remote-first):\n"
+            f"- This opening is about {focus[cs_subtrack(post_text)]}. Lead with the experience that matches it.\n"
+            "- Tone: warm, confident, human and specific. Show care for the customer, not buzzwords. No emojis, no hashtags.\n"
+            "- Mention once, naturally, that she is India-based, set up to work fully remotely, and flexible about time zones.\n"
+            "- Use ONLY facts from the career highlights. Never invent numbers, tools, certifications or employers.\n"
+            "- End with one clear, friendly call to action (a short conversation), then stop.\n"
+        )
+    elif Config.PROFILE_NAME in ("sakshi", "analyst", "business_analyst"):
         track = detect_profile_track(post_text)
         if track == "data_analyst":
             track_line = (
