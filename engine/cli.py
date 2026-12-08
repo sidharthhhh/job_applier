@@ -200,6 +200,15 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--send-drafts", action="store_true",
                         help="Send every waiting draft as it is now in your mailbox (your edits included); "
                              "daily cap, gaps and duplicate checks apply. Use --limit N, --dry-run to preview")
+    # ── Apply links from saved LinkedIn posts (job boards, forms, careers pages) ──
+    parser.add_argument("--apply-links", action="store_true",
+                        help="List the apply links (job boards, forms, careers pages) in your saved LinkedIn hiring posts, "
+                             "check them (still open? fits you?) and export a CSV. Reads saved posts only; --limit N "
+                             "links checked per run (default 40), --open opens the top 10, --dry-run skips the checks")
+    parser.add_argument("--applied", action="append", default=None, metavar="URL",
+                        help="Apply links: you applied through this link (repeatable)")
+    parser.add_argument("--skip-link", action="append", default=None, metavar="URL",
+                        help="Apply links: not interested, hide this link (repeatable)")
     # ── Do-not-contact list (every platform) ───────────────
     parser.add_argument("--do-not-contact", action="append", default=None, metavar="EMAIL_OR_DOMAIN",
                         help="Never email this address (or every address at this domain) again, on any platform. "
@@ -335,6 +344,14 @@ def cli(argv: list[str] | None = None) -> None:
         setup_logging("drafts", args.profile, to_file=bool(args.send_drafts and not args.dry_run))
         from engine.mail.draft_queue import run_drafts_command
         run_drafts_command(args)
+        sys.exit(0)
+    if args.apply_links or args.applied or args.skip_link:
+        if platforms:
+            log.error("[CLI ERROR] --apply-links reads your saved LinkedIn posts: run it without a platform flag")
+            sys.exit(2)
+        setup_logging("apply_links", args.profile, to_file=not (args.applied or args.skip_link))
+        from engine.applylinks.main import run_apply_links
+        run_apply_links(args)
         sys.exit(0)
     setup_logging(platform, args.profile, to_file=not args.status)     # --status is read-only: no log file
 

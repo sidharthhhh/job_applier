@@ -122,6 +122,7 @@ For LinkedIn, Wellfound and Naukri, save each login once (a browser window opens
 | Get worldwide remote / contract jobs as a CSV | `job-applier --remote-radar --profile myname` |
 | Research companies and their founders | `job-applier --company-intel --profile myname --source all` |
 | Draft → review → send founder outreach | `--company-intel --outreach`, then `--outreach --review`, then `--outreach --send` |
+| Get the apply links (job boards, forms) from LinkedIn posts, checked | `job-applier --profile myname --apply-links` |
 | Put emails in Gmail Drafts to edit, then send them | add `--gmail-drafts` to any run, then `job-applier --profile myname --send-drafts` |
 | Use my ChatGPT / Claude / Gemini instead of an API key | `job-applier --profile myname --ai assisted --dry-run` |
 | See what's queued, applied and sent | add `--status` to any platform |

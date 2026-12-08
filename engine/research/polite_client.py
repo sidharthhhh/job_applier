@@ -14,7 +14,7 @@ import re
 import threading
 import time
 from urllib import robotparser
-from urllib.parse import urlparse
+from urllib.parse import urljoin, urlparse
 
 import requests
 from requests.adapters import HTTPAdapter
@@ -186,6 +186,28 @@ class PoliteClient:
             return body.decode("utf-8", errors="replace")
         except (requests.RequestException, OSError):
             return None
+
+    def redirect_target(self, url: str) -> str | None:
+        """
+        Where a short link points (its Location header), without following it or reading a page.
+        robots.txt-checked like every other request; None when not allowed, refused or not a redirect.
+        """
+        if not self.allowed(url):
+            return None
+        host = urlparse(url).netloc
+        self._throttle(host)
+        for method in ("HEAD", "GET"):          # some shorteners answer HEAD with 405 / 200
+            try:
+                r = self.session.request(method, url, timeout=self.timeout, allow_redirects=False, stream=True)
+                r.close()
+            except (requests.RequestException, OSError):
+                return None
+            if self._refused(host, r.status_code):
+                return None
+            location = r.headers.get("location")
+            if 300 <= r.status_code < 400 and location:
+                return urljoin(url, location)
+        return None
 
     def post_json(self, url: str, payload: dict, headers: dict | None = None):
         """POST JSON to a public API (web-search providers). Not retried: a POST may cost a paid credit."""

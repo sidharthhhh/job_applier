@@ -36,6 +36,25 @@ python -m engine.research.main --help
 - `--k8s` is always opt-in. Without it, nothing Kubernetes-specific (queries, strict filter, "immediate joiner" line) is applied.
 - Output is UTF-8 on every system, so `python main.py ... > run.log` works on Windows too.
 
+## 🔗 Apply links from your LinkedIn posts
+
+Hiring posts often give a link instead of an email: a job on the company's job board, a Google Form, a careers page. `--apply-links` turns those into a checked to-do list. It reads the posts your LinkedIn runs already saved. The LinkedIn run itself is unchanged, and no browser or LinkedIn login is used.
+
+```bash
+python main.py --profile devops --apply-links              # collect + check 40 links + CSV
+python main.py --profile devops --apply-links --open       # …and open the top 10 in your browser
+python main.py --profile devops --applied https://boards.greenhouse.io/acme/jobs/4001   # done: leaves the list
+python main.py --profile devops --skip-link https://forms.gle/AbC123                    # not interested
+```
+
+1. **Collect.** Every link in your saved posts that match your profile is collected, using the same relevance filter as the email flow. Each link is labelled by type: job board (Greenhouse, Lever, Ashby, Workable, Keka, Workday…), form (Google Forms, Typeform, Tally, Microsoft / Zoho forms), careers page, job portal (Naukri, Indeed, Wellfound…), LinkedIn job, short link, or document. Social and chat links are left out. Running it again only adds what is new.
+2. **Check.** Up to `--limit N` links per run (default 40) are checked, several sites at a time, each robots.txt-checked and paced. Short links are followed to where they go. Job-board links are read from the company's public job feed: title, location, work mode, date, **still open?** and **fits you?** (your role keywords and experience). A link to a whole board, or a careers page that links one, lists the roles on it that fit you. Open jobs are checked again after a week, and closed ones leave the list.
+3. **Export.** `exports/apply_links.csv` (`apply_links_<profile>.csv` for a named profile) lists open roles that fit you first, then the links the post itself calls apply links ("Apply here: …"). Each row has the post's words around the link and the post URL.
+
+> **LinkedIn short links (`lnkd.in/…`):** LinkedIn rewrites most links in posts to `lnkd.in`, and its robots.txt forbids following them automatically. So they are never requested. They are listed with the post's words around them for you to open (`--open` opens the top ones). Other short links (bit.ly, rb.gy…) are followed when their site allows it.
+
+Nothing is applied for you and no form is submitted: the list tells you where to apply.
+
 ## 📥 Drafts first: review in Gmail, then send
 
 Add `--gmail-drafts` to any platform's run, or set `EMAIL_DELIVERY=drafts` in your `.env` or `profile.env` to make it the default. Every email the run would send is then saved to your mailbox's **Drafts** folder instead, ready to send, with your signature and resume attached. Nothing is sent.
@@ -69,6 +88,7 @@ Good to know:
 | LinkedIn — test SMTP login and exit | `python main.py --profile devops --test-smtp` |
 | LinkedIn — DB stats (queries searched, posts, pending, sent today) and exit | `python main.py --profile devops --status` |
 | LinkedIn — search every query again (ignore "already searched") | `python main.py --profile devops --rescrape` |
+| LinkedIn — apply links (job boards, forms, careers pages) from saved posts, checked ➜ CSV | `python main.py --profile devops --apply-links` (`--open`, `--applied URL`) |
 | Any platform — save emails to Gmail Drafts instead of sending | add `--gmail-drafts` (or `EMAIL_DELIVERY=drafts`) |
 | See the drafts waiting in Gmail | `python main.py --profile devops --drafts` |
 | Send the waiting drafts as you edited them | `python main.py --profile devops --send-drafts` (`--limit 10`, `--dry-run`) |
