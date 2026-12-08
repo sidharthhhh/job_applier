@@ -522,11 +522,27 @@ def run_pipeline(args=None):
     if getattr(args, "review", False) or getattr(args, "send", False) or getattr(args, "assisted_batch", None):
         args.outreach = True
 
+    if getattr(args, "setup", False):
+        from engine.core.config import Config as BaseConfig
+        from engine.research.setup_check import print_report, run_checks
+
+        rows = run_checks(BaseConfig, Config, lambda: CompanyIntelDB(Config.MONGO_URI, Config.MONGO_DB, Config.COLLECTION,
+                                                                     Config.STORAGE))
+        sys.exit(0 if print_report(rows, log) else 1)
+
     try:
-        db = CompanyIntelDB(Config.MONGO_URI, Config.MONGO_DB, Config.COLLECTION)
+        db = CompanyIntelDB(Config.MONGO_URI, Config.MONGO_DB, Config.COLLECTION, Config.STORAGE)
     except Exception as e:
-        log.warning(f"[Company Intel] ❌ MongoDB not reachable ({e}). Start it with: docker start mongodb")
+        log.warning(f"[Company Intel] ❌ MongoDB not reachable ({e}). Start it with: docker start mongodb "
+                    "(or set CI_STORAGE=local to research without it)")
         sys.exit(1)
+    needs_mongo = (getattr(args, "outreach", False) or getattr(args, "followups", False) or getattr(args, "review", False)
+                   or getattr(args, "send", False))
+    if db.local and needs_mongo:
+        log.error("[CLI ERROR] Emailing and follow-ups need MongoDB (its record of who you already emailed). "
+                  "Start it with: docker start mongodb")
+        db.close()
+        sys.exit(2)
 
     if run_followups(args, db):
         db.close()

@@ -9,7 +9,7 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from pymongo import ASCENDING, DESCENDING, MongoClient, UpdateOne
+from pymongo import ASCENDING, DESCENDING, MongoClient
 
 from engine.core.log import get_logger
 
@@ -17,9 +17,24 @@ log = get_logger(__name__)
 
 
 class CompanyIntelDB:
-    def __init__(self, uri: str, db_name: str, collection: str = "company_profiles"):
-        self.client: MongoClient[dict[str, Any]] = MongoClient(uri, serverSelectionTimeoutMS=8000)
-        self.client.admin.command("ping")
+    def __init__(self, uri: str, db_name: str, collection: str = "company_profiles", storage: str = "auto",
+                 local_path: str | None = None):
+        """storage: mongo | local (one SQLite file, no MongoDB needed) | auto (MongoDB if it answers, else local)."""
+        self.client: Any
+        self.local = False
+        if storage != "local":
+            try:
+                self.client = MongoClient(uri, serverSelectionTimeoutMS=8000 if storage == "mongo" else 3000)
+                self.client.admin.command("ping")
+            except Exception as err:
+                if storage == "mongo":
+                    raise
+                log.info(f"[Company Intel] MongoDB not reachable ({str(err)[:60]}): using the local file database instead")
+                storage = "local"
+        if storage == "local":
+            from engine.core.paths import data_path
+            from engine.research.localdb import LocalClient
+            self.client, self.local = LocalClient(local_path or data_path("local", "company_intel.sqlite")), True
         self.col = self.client[db_name][collection]
         self.col.create_index([("domain", ASCENDING)], unique=True)
         self.col.create_index([("researched_at", DESCENDING)])
@@ -28,7 +43,7 @@ class CompanyIntelDB:
         self.snapshots.create_index([("domain", ASCENDING), ("day", ASCENDING)], unique=True)
         self.jobs_seen = self.client[db_name]["company_jobs_seen"]
         self.jobs_seen.create_index([("domain", ASCENDING), ("key", ASCENDING)], unique=True)
-        log.info(f"[Company Intel] ✅ Connected to '{db_name}.{collection}'")
+        log.info(f"[Company Intel] ✅ Connected to '{db_name}.{collection}'" + (" (local file)" if self.local else ""))
 
     TREND_DAYS = 90
 
@@ -41,12 +56,11 @@ class CompanyIntelDB:
         day = now.date().isoformat()
         self.snapshots.update_one({"domain": domain, "day": day},
                                   {"$set": {"open": len(jobs), "relevant": relevant, "at": now}}, upsert=True)
-        ops = [UpdateOne({"domain": domain, "key": key},
-                         {"$set": {"title": j.get("title") or "", "last_seen": now}, "$setOnInsert": {"first_seen": now}},
-                         upsert=True)
-               for key, j in {(j.get("url") or j.get("title") or "").strip(): j for j in jobs}.items() if key]
-        if ops:
-            self.jobs_seen.bulk_write(ops, ordered=False)
+        for key, j in {(j.get("url") or j.get("title") or "").strip(): j for j in jobs}.items():
+            if key:
+                self.jobs_seen.update_one({"domain": domain, "key": key},
+                                          {"$set": {"title": j.get("title") or "", "last_seen": now},
+                                           "$setOnInsert": {"first_seen": now}}, upsert=True)
         first = self.snapshots.find_one({"domain": domain, "at": {"$gte": now - timedelta(days=self.TREND_DAYS)}},
                                         sort=[("at", ASCENDING)])
         if not first or first["day"] == day:

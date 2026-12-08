@@ -441,10 +441,12 @@ class Matcher:
                         country, strong = COUNTRIES[code.lower()], True
                 elif code in m.state_codes:
                     states.append(code)
+                    country = country or m.country         # "Cambridge, MA" is the US, not Cambridge UK
                 elif code in US_STATES and (code in IN_STATE_CODES or code in ISO2):
                     pass                                   # TN, IN, CA, DE…: a US state or another place
                 elif code in US_STATES:
                     country, strong = country or "US", strong or country is None
+                    states.append(code)
                 elif code in ISO2:
                     country = country or code
                 elif code in IN_STATE_CODES:
@@ -464,6 +466,7 @@ class Matcher:
                 continue
             if part in US_STATE_NAMES:
                 country, strong = country or "US", strong or country is None
+                states.append(part)
                 continue
             places.append(part)
         spot = lambda where, c=None: Spot(where, c or country, wp, worldwide, open_to)  # noqa: E731
