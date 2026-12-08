@@ -10,7 +10,6 @@ import os
 import random
 import re
 import time
-import urllib.parse
 from datetime import datetime
 
 from playwright.sync_api import Page
@@ -165,24 +164,18 @@ def random_idle_behaviour(page: Page):
 # URL BUILDER
 # ─────────────────────────────────────────────────────────────────────────────
 
-def build_search_url(hashtag_query: str, date_filter: str) -> str:
-    """Build LinkedIn content search URL for given query and date filter."""
-    filter_map = {
-        "past-week":    '["past-week"]',
-        "past-2-weeks": '["past-2-weeks"]',
-        "past-month":   '["past-month"]',
-    }
-    date_param = filter_map.get(date_filter, '["past-week"]')
-    encoded_keywords = urllib.parse.quote(hashtag_query.strip())
-    encoded_date = urllib.parse.quote(date_param)
+def effective_query(hashtag_query: str) -> str:
+    """The query as searched: your own, or narrowed with Boolean terms when LINKEDIN_SMART_QUERY is set."""
+    from engine.linkedin.query import smart_query
+    return smart_query(hashtag_query, Config.LINKEDIN_SMART_PARTS, Config.own_title_words(),
+                       Config.MAX_TARGET_EXPERIENCE)
 
-    # Use standard search results URL (exact schema that returned 246 posts)
-    return (
-        f"https://www.linkedin.com/search/results/content/"
-        f"?keywords={encoded_keywords}"
-        f"&origin=GLOBAL_SEARCH_HEADER"
-        f"&datePosted={encoded_date}"
-    )
+
+def build_search_url(hashtag_query: str, date_filter: str) -> str:
+    """LinkedIn content search URL. With LINKEDIN_SMART_QUERY / LINKEDIN_SORT / LINKEDIN_CONTENT_TYPE unset it is
+    the same URL as always (the schema that returned 246 posts)."""
+    from engine.linkedin.query import search_url
+    return search_url(effective_query(hashtag_query), date_filter, Config.LINKEDIN_SORT, Config.LINKEDIN_CONTENT_TYPE)
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -232,15 +225,25 @@ def _navigate_like_human(page: Page, url: str) -> bool:
     return True
 
 
-def scrape_posts_for_hashtag(page: Page, hashtag_query: str) -> list[dict]:
+def scrape_posts_for_hashtag(page: Page, hashtag_query: str, date_filter: str = "",
+                             known: set[str] | None = None) -> list[dict]:
     """
     Scrape LinkedIn posts for a search query (hashtag or plain text keywords) with full human behaviour.
     Uses robust action-bar anchoring that works across modern LinkedIn layouts.
+    date_filter: this query's date filter (default: from LINKEDIN_SCRAPE_DAYS).
+    known: links / text hashes of posts already saved (LINKEDIN_INCREMENTAL). Those are skipped while scrolling and
+    don't count toward MAX_POSTS_PER_SEARCH; a few scrolls that bring only those end the query.
     """
-    date_filter = Config.get_linkedin_date_filter()
+    from engine.linkedin.incremental import dedup_key, is_known, label
+    from engine.linkedin.query import SORTS
+
+    date_filter = date_filter or Config.get_linkedin_date_filter()
     url = build_search_url(hashtag_query, date_filter)
 
-    log.info(f"\n[Scraper] 🔍 Search Query: '{hashtag_query}' | Last {Config.LINKEDIN_SCRAPE_DAYS} days")
+    log.info(f"\n[Scraper] 🔍 Search Query: '{hashtag_query}' | {label(date_filter)}")
+    searched = effective_query(hashtag_query)
+    if searched != hashtag_query.strip():
+        log.info(f"[Scraper]    searched as: {searched}")
 
     if not _navigate_like_human(page, url):
         log.warning(f"[Scraper] ⚠️  Timed out loading search page for '{hashtag_query}' — skipping query.")
@@ -263,6 +266,10 @@ def scrape_posts_for_hashtag(page: Page, hashtag_query: str) -> list[dict]:
     scroll_count  = 0
     max_scrolls   = (Config.MAX_POSTS_PER_SEARCH // 5) + 8
     no_new_streak = 0
+    known_skipped = 0
+    # Newest-first results: once a few scrolls bring only posts you have, everything further down is older.
+    newest_first  = SORTS.get((Config.LINKEDIN_SORT or "").strip().lower()) == "date_posted"
+    streak_limit  = 3 if (known is not None and newest_first) else 5
     pause_base    = max(1.0, Config.SCROLL_PAUSE_TIME)
 
     while len(posts_data) < Config.MAX_POSTS_PER_SEARCH and scroll_count < max_scrolls:
@@ -481,11 +488,14 @@ def scrape_posts_for_hashtag(page: Page, hashtag_query: str) -> list[dict]:
             if len(clean_text) < 15:
                 continue
 
-            # Deduplication key
-            key = raw_item.get("post_url") or clean_text[:100]
+            # Deduplication key: the link, else a fingerprint that ignores the age label ("15m •" → "16m •")
+            key = dedup_key(raw_item.get("post_url") or "", clean_text)
             if key in seen_keys:
                 continue
             seen_keys.add(key)
+            if known is not None and is_known(raw_item.get("post_url") or "", clean_text, known):
+                known_skipped += 1          # saved in an earlier run: no place in this query's 50
+                continue
 
             post_record = {
                 "post_text": clean_text,
@@ -495,6 +505,7 @@ def scrape_posts_for_hashtag(page: Page, hashtag_query: str) -> list[dict]:
                 "post_url": raw_item.get("post_url") or "",
                 "hashtags": re.findall(r"#\w+", clean_text),
                 "scraped_at": datetime.utcnow().isoformat(),
+                "search_query": hashtag_query,          # which of your queries found it (--query-report)
             }
             posts_data.append(post_record)
 
@@ -507,7 +518,7 @@ def scrape_posts_for_hashtag(page: Page, hashtag_query: str) -> list[dict]:
         # ── Check if new posts were found ─────────────────────
         if len(posts_data) == before_count:
             no_new_streak += 1
-            if no_new_streak >= 5:
+            if no_new_streak >= streak_limit:
                 log.info("[Scraper] No new posts after several scrolls — stopping.")
                 break
         else:
@@ -531,7 +542,8 @@ def scrape_posts_for_hashtag(page: Page, hashtag_query: str) -> list[dict]:
 
         scroll_count += 1
 
-    log.info(f"[Scraper] ✅ '{hashtag_query}' → {len(posts_data)} posts scraped")
+    skipped_note = f" ({known_skipped} you already have, skipped)" if known_skipped else ""
+    log.info(f"[Scraper] ✅ '{hashtag_query}' → {len(posts_data)} posts scraped{skipped_note}")
     return posts_data
 
 
@@ -577,7 +589,8 @@ def _start_media_block(page, patterns: list[str] | None = None):
     return stop
 
 
-def run_scraper(page: Page, on_batch=None, skip_query=None, on_query_done=None) -> list[dict]:
+def run_scraper(page: Page, on_batch=None, skip_query=None, on_query_done=None,
+                date_filter_for=None, known: set[str] | None = None) -> list[dict]:
     """
     Master scraper: iterates all unique configured search queries.
     on_batch(posts): called after EACH query with that query's new (globally deduplicated) posts, so the
@@ -585,6 +598,8 @@ def run_scraper(page: Page, on_batch=None, skip_query=None, on_query_done=None) 
     the query in progress. Without on_batch, returns the full deduplicated list (old behaviour).
     skip_query(query) -> bool: queries already searched recently are skipped (resume after a restart).
     on_query_done(query, posts_found): called after a query's posts were handed to on_batch — the checkpoint.
+    date_filter_for(query) -> str and known (LINKEDIN_INCREMENTAL): each query's date filter since its last search,
+    and the posts already saved, skipped while scrolling. Posts handed over in this run are added to `known`.
     """
     # Images/videos are only skipped while reading the feed — never during login or security checks
     # (those are handled before this function, and a checkpoint mid-scrape stops the run).
@@ -598,14 +613,17 @@ def run_scraper(page: Page, on_batch=None, skip_query=None, on_query_done=None) 
         except Exception as err:     # non-Chromium browser etc. — never fall back to page.route (kills the cache)
             log.info(f"[Scraper] ℹ️  Media skipping not available here ({err}) — continuing normally")
     try:
-        return _scrape_queries(page, on_batch, skip_query, on_query_done)
+        return _scrape_queries(page, on_batch, skip_query, on_query_done, date_filter_for, known)
     finally:
         _PUMP_PAGE = None
         if stop_media_block:
             stop_media_block()
 
 
-def _scrape_queries(page: Page, on_batch, skip_query=None, on_query_done=None) -> list[dict]:
+def _scrape_queries(page: Page, on_batch, skip_query=None, on_query_done=None, date_filter_for=None,
+                    known: set[str] | None = None) -> list[dict]:
+    from engine.linkedin.incremental import dedup_key, post_keys
+
     all_posts: list[dict] = []     # only filled when there is no on_batch (old behaviour)
     all_keys: set[str] = set()     # dedup keys only (~100 bytes per post) — kept across queries
     total = 0
@@ -631,8 +649,13 @@ def _scrape_queries(page: Page, on_batch, skip_query=None, on_query_done=None) -
             return all_posts
 
     for i, hashtag_query in enumerate(unique_queries):
+        extra: dict = {}                                   # only when incremental: the plain call stays as it was
+        if date_filter_for is not None:
+            extra["date_filter"] = date_filter_for(hashtag_query)
+        if known is not None:
+            extra["known"] = known
         try:
-            posts = scrape_posts_for_hashtag(page, hashtag_query)
+            posts = scrape_posts_for_hashtag(page, hashtag_query, **extra)
         except SessionInterruptedError as e:
             log.info(f"\n[Scraper] 🛑 LinkedIn session interrupted ({e})")
             log.info("[Scraper]    Stopping further queries cleanly instead of looping on a logged-out browser.")
@@ -647,7 +670,7 @@ def _scrape_queries(page: Page, on_batch, skip_query=None, on_query_done=None) -
 
         fresh = []
         for post in posts:
-            key = post.get("post_url") or post["post_text"][:100]
+            key = dedup_key(post.get("post_url") or "", post["post_text"])
             if key not in all_keys:
                 all_keys.add(key)
                 fresh.append(post)
@@ -657,6 +680,9 @@ def _scrape_queries(page: Page, on_batch, skip_query=None, on_query_done=None) -
                 on_batch(fresh)          # saved now → survives a stop/crash later in the run
         else:
             all_posts.extend(fresh)
+        if known is not None:                              # handed over → later queries skip them while scrolling
+            for post in fresh:
+                known.update(post_keys(post.get("post_url") or "", post.get("post_text") or ""))
         if on_query_done is not None:
             on_query_done(hashtag_query, len(posts))   # checkpoint only AFTER the posts were saved
         del posts, fresh

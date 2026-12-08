@@ -68,7 +68,11 @@ Good to know:
 | LinkedIn — force scraping even if `SCRAPE_MODE=false` | `python main.py --profile devops --scrape` |
 | LinkedIn — test SMTP login and exit | `python main.py --profile devops --test-smtp` |
 | LinkedIn — DB stats (queries searched, posts, pending, sent today) and exit | `python main.py --profile devops --status` |
-| LinkedIn — search every query again (ignore "already searched") | `python main.py --profile devops --rescrape` |
+| LinkedIn — search every query again over the full date window (ignore "already searched" and "only new posts") | `python main.py --profile devops --rescrape` |
+| LinkedIn — show what each query searches, with its URL (no browser) | `python main.py --profile devops --preview-search` |
+| LinkedIn — which queries find posts that fit you and emails | `python main.py --profile devops --query-report` |
+| LinkedIn — remove repeat copies of saved posts (backup first) | `python main.py --profile devops --dedupe-posts` (`--dry-run` to count) |
+| LinkedIn — sharper search (opt-in) | `LINKEDIN_SMART_QUERY=true`, `LINKEDIN_SORT=latest`, `LINKEDIN_SCRAPE_DAYS=1` ([details](LINKEDIN.md#-sharper-search-opt-in)) |
 | Any platform — save emails to Gmail Drafts instead of sending | add `--gmail-drafts` (or `EMAIL_DELIVERY=drafts`) |
 | See the drafts waiting in Gmail | `python main.py --profile devops --drafts` |
 | Send the waiting drafts as you edited them | `python main.py --profile devops --send-drafts` (`--limit 10`, `--dry-run`) |

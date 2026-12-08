@@ -14,6 +14,7 @@ class JobTargeting:
 
     # Date filter map for LinkedIn URL param
     SCRAPE_DAYS_TO_LINKEDIN_FILTER: dict = {
+        1: "past-24h",
         7: "past-week",
         14: "past-2-weeks",
         30: "past-month",
@@ -24,6 +25,12 @@ class JobTargeting:
     LINKEDIN_SCRAPE_DAYS: int = 7
     LINKEDIN_BLOCK_MEDIA: bool = True
     LINKEDIN_QUERY_COOLDOWN_HOURS: float = 12.0
+    # Only what's new since each query's last search (engine/linkedin/incremental.py). --rescrape turns it off.
+    LINKEDIN_INCREMENTAL: bool = True
+    # Search tuning (engine/linkedin/query.py). All off by default = the search URL exactly as before.
+    LINKEDIN_SMART_PARTS: tuple[str, ...] = ()
+    LINKEDIN_SORT: str = ""
+    LINKEDIN_CONTENT_TYPE: str = ""
     MAX_POSTS_PER_SEARCH: int = 50
     SCROLL_PAUSE_TIME: float = 3.0
     HEADLESS: bool = False
@@ -56,6 +63,11 @@ class JobTargeting:
             cls.LINKEDIN_QUERY_COOLDOWN_HOURS = float(s.get("LINKEDIN_QUERY_COOLDOWN_HOURS", "12") or "12")
         except ValueError:
             cls.LINKEDIN_QUERY_COOLDOWN_HOURS = 12.0
+        cls.LINKEDIN_INCREMENTAL = s.get("LINKEDIN_INCREMENTAL", "true").strip().lower() not in ("0", "false", "no", "off")
+        from engine.linkedin.query import smart_parts
+        cls.LINKEDIN_SMART_PARTS = smart_parts(s.get("LINKEDIN_SMART_QUERY", ""))
+        cls.LINKEDIN_SORT = s.get("LINKEDIN_SORT", "").strip().lower()
+        cls.LINKEDIN_CONTENT_TYPE = s.get("LINKEDIN_CONTENT_TYPE", "").strip().lower()
         cls.MAX_POSTS_PER_SEARCH = int(s.get("MAX_POSTS_PER_SEARCH", "50") or "50")
         cls.SCROLL_PAUSE_TIME = float(s.get("SCROLL_PAUSE_TIME", "3") or "3")
         cls.HEADLESS = s.get("HEADLESS", "false").lower() == "true"

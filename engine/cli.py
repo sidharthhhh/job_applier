@@ -191,6 +191,14 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
                         help="Company Intel outreach: approve / edit / reject drafts (nothing is sent without approval)")
     parser.add_argument("--send", action="store_true",
                         help="Company Intel outreach: send ONLY the drafts you approved")
+    # ── LinkedIn search tuning ─────────────────────────────
+    parser.add_argument("--query-report", action="store_true",
+                        help="LinkedIn: which of your search queries find posts that fit you and emails (read-only, CSV)")
+    parser.add_argument("--preview-search", action="store_true",
+                        help="LinkedIn: print the exact search and URL each query runs with your settings, and exit")
+    parser.add_argument("--dedupe-posts", action="store_true",
+                        help="LinkedIn: remove repeat copies of the same post from the database (backup first; "
+                             "--dry-run only counts)")
     # ── Drafts first: review in your mailbox, then send (every platform) ──
     parser.add_argument("--gmail-drafts", "--draft-only", dest="gmail_drafts", action="store_true",
                         help="Save every email to your mailbox's Drafts folder instead of sending it (any platform). "
@@ -327,6 +335,23 @@ def cli(argv: list[str] | None = None) -> None:
     if args.do_not_contact or args.allow_contact or args.do_not_contact_list:
         setup_logging("do_not_contact", args.profile, to_file=False)    # list upkeep: console only
         manage_do_not_contact(args)
+        sys.exit(0)
+    if args.query_report or args.preview_search or args.dedupe_posts:
+        if platforms:
+            log.error("[CLI ERROR] --query-report / --preview-search / --dedupe-posts are for LinkedIn: "
+                      "run them without a platform flag")
+            sys.exit(2)
+        if args.dedupe_posts:
+            setup_logging("linkedin_dedupe", args.profile)                   # changes the database: keep a log file
+            from engine.linkedin.dedupe import run_dedupe
+            run_dedupe(args)
+            sys.exit(0)
+        setup_logging("linkedin_queries", args.profile, to_file=False)       # read-only: console only
+        from engine.linkedin.report import run_preview_search, run_query_report
+        if args.query_report:
+            run_query_report(args)
+        else:
+            run_preview_search(args)
         sys.exit(0)
     if args.drafts or args.send_drafts:
         if platforms:

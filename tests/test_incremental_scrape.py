@@ -158,6 +158,12 @@ class FakeDB:
     def mark_query_done(self, query, posts_found):
         self.done[self.query_key(query)] = posts_found
 
+    def last_searched(self):                  # LINKEDIN_INCREMENTAL (tests/test_linkedin_only_new.py)
+        return {}
+
+    def known_post_keys(self, days):
+        return {p["post_url"] for p in self.posts}
+
     def save_post(self, post):
         if post["post_url"] in [p["post_url"] for p in self.posts]:
             return False
@@ -191,7 +197,7 @@ def test_main_pipeline_keeps_posts_and_emails_when_stopped(monkeypatch):
     monkeypatch.setattr(main.Config, "validate", classmethod(lambda cls, **k: True))
     monkeypatch.setattr(main.Config, "display", classmethod(lambda cls, **k: None))
 
-    def fake_run_scraper(page, on_batch=None, skip_query=None, on_query_done=None):
+    def fake_run_scraper(page, on_batch=None, skip_query=None, on_query_done=None, **incremental):
         on_batch([_post(1), _post(2)])          # query 1 done
         on_batch([_post(3)])                    # query 2 done
         raise KeyboardInterrupt                 # Ctrl+C during query 3
@@ -261,7 +267,7 @@ def test_restart_resumes_where_the_last_run_stopped(monkeypatch):
     searched = []
     stop_at = {"#cloud"}
 
-    def scrape(page, q):
+    def scrape(page, q, **incremental):
         searched.append(q)
         if q in stop_at:
             raise KeyboardInterrupt

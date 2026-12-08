@@ -3,7 +3,6 @@ personal/linkedin/database/mongo_handler.py
 Handles all MongoDB operations for the LinkedIn Scraper pipeline
 """
 
-import hashlib
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
@@ -12,6 +11,7 @@ from pymongo.errors import DuplicateKeyError, OperationFailure
 
 from engine.core.config import Config
 from engine.core.log import get_logger
+from engine.linkedin.incremental import content_hash, post_keys
 
 log = get_logger(__name__)
 
@@ -78,17 +78,37 @@ class MongoHandler:
 
     # ─── POSTS ──────────────────────────────────────────────
     def save_post(self, post: dict) -> bool:
-        """Save scraped LinkedIn post. Returns True if new, False if duplicate."""
+        """Save scraped LinkedIn post. Returns True if new, False if duplicate.
+        seen_by records which profile/mode found it, so a track sharing this database still reads it with its own
+        filters (it is only skipped while scrolling for the profiles that already saw it)."""
         doc = dict(post)
         doc["scraped_at"] = datetime.utcnow()
-        text_sample = (doc.get("post_text") or "").strip()[:250].lower()
-        if text_sample:
-            doc["content_hash"] = hashlib.sha256(text_sample.encode("utf-8")).hexdigest()
+        h = content_hash(doc.get("post_text") or "")
+        if h:
+            doc["content_hash"] = h
+        scope = self._query_scope()
+        doc["seen_by"] = [scope]
         try:
             self.posts.insert_one(doc)
             return True
         except DuplicateKeyError:
+            match = [{"post_url": doc["post_url"]}] if doc.get("post_url") else []
+            match += [{"content_hash": h}] if h else []
+            if match:
+                self.posts.update_many({"$or": match}, {"$addToSet": {"seen_by": scope}})
             return False
+
+    def known_post_keys(self, days: int) -> set[str]:
+        """Links and text hashes ("hash:…") of posts this profile/mode saved or found again in the last `days` days.
+        Posts saved before seen_by existed don't count: which profile saved them is unknown (two profiles can share a
+        database without both having search history), so they are read once more and get seen_by then."""
+        keys: set[str] = set()
+        since = _utcnow() - timedelta(days=days)
+        query = {"scraped_at": {"$gte": since}, "seen_by": self._query_scope()}
+        # fingerprints are computed from the text here, so they always match the scraper's (not a stored older hash)
+        for d in self.posts.find(query, {"post_url": 1, "post_text": 1, "_id": 0}):
+            keys.update(post_keys(d.get("post_url") or "", d.get("post_text") or ""))
+        return keys
 
     def get_all_posts(self) -> list:
         """Get all scraped posts"""
@@ -226,6 +246,11 @@ class MongoHandler:
         since = _utcnow() - timedelta(hours=hours)
         cursor = self.queries.find({"profile": self._query_scope(), "completed_at": {"$gte": since}}, {"query_key": 1})
         return {d["query_key"] for d in cursor}
+
+    def last_searched(self) -> dict[str, datetime]:
+        """query_key → when this profile/mode last FINISHED searching it (an interrupted search doesn't count)."""
+        cursor = self.queries.find({"profile": self._query_scope()}, {"query_key": 1, "completed_at": 1})
+        return {d["query_key"]: d["completed_at"] for d in cursor if d.get("completed_at")}
 
     def mark_query_done(self, query: str, posts_found: int) -> None:
         """Record a finished search (called only AFTER its posts were saved)."""
