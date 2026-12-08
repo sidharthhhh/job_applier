@@ -6,6 +6,7 @@ Recent features and fixes that change behaviour.
 
 ## 🆕 New platforms & features
 
+- **Your own email templates, kept private:** put them in `profiles/<name>/email_templates.json` (copy `profiles/_template/email_templates.example.json`). They are used whenever no AI answers or an AI draft fails a safety check, can have several tracks picked by keywords (with remote and time-zone variants), and can give the AI a tone guide. The folder is never committed; a missing or broken file falls back to the generic templates.
 - **Fit score:** every company gets a 0-100 score for how well it fits you, with the reasons (`fit_score`, `fit_level`, `fit_reasons` in the export). It counts open roles matching your titles, your skills found in what they build or hire for, your fields, your city, a public email or named founders, growing hiring, and a team size you can reach. Exports and outreach now list the best fit first; `--min-fit 40` leaves weaker ones out of the export.
 - **Follow-up tracking:** `--followups` lists sent emails with no reply after 7 days (CSV with a paste-ready note); `--mark-replied`, `--followed-up`, `--stop-followup` and `--snooze` record what you did. Nothing is sent automatically; max 2 follow-ups per company.
 - **Company Intel by city (`--city Bengaluru`):** startups based or hiring in one city, for any city worldwide.

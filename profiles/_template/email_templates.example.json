@@ -1,0 +1,21 @@
+{
+ "_about": "Copy to profiles/<name>/email_templates.json (that file is never committed). Used when no AI answers or an AI draft fails a safety check, and as the AI's tone guide. Placeholders: {name} {exp} {title} {company}. Do not add a sign-off: your signature is added for you.",
+ "default_track": "main",
+ "remote_triggers": ["remote", "work from anywhere", "worldwide", "distributed"],
+ "timezone_triggers": ["us shift", "uk shift", "time zone", "timezone"],
+ "timezone_line": "I'm happy to align with your team's working hours.",
+ "tracks": {
+  "main": {
+   "title": "Customer Success",
+   "keywords": ["customer success", "client success", "account manager"],
+   "bodies": [
+    "Hi there,\n\nYour opening caught my eye. With {exp} of experience in customer-facing work, I enjoy solving the real problem and following through.\n\nMy resume is attached, and I'd welcome a short conversation.",
+    "Hello,\n\nI came across your post and it matches the work I do every day. I bring {exp} of experience and a careful, friendly way of working with customers.\n\nMy resume is attached; I'd be glad to chat."
+   ],
+   "subjects": ["Application: {title} — {name}", "{name} — {title} (Resume Attached)"],
+   "subjects_remote": ["{title} — {name} (Open to Remote)"],
+   "subjects_company": ["{title} role at {company} — {name}"],
+   "ai_guidance": "ROLE EMPHASIS: lead with the experience that matches this opening. Warm, specific tone. Use ONLY facts from the career highlights; never invent numbers, tools or employers. End with one friendly call to action."
+  }
+ }
+}
