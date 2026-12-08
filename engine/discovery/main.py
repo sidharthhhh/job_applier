@@ -356,6 +356,9 @@ def run_pipeline(args=None):
         from engine.ai.email_writer import generate_email_content
         from engine.mail.smtp_handler import SMTPHandler
         mailer = SMTPHandler(source="remote_radar")
+        if mailer.delivery == "drafts" and not mailer.test_connection():
+            log.warning("[Step 4] ❌ Drafts folder unavailable (IMAP login) — no emails drafted")
+            verified = []
 
         for i, rec in enumerate(verified, 1):
             em = rec["email"]
@@ -368,6 +371,9 @@ def run_pipeline(args=None):
             log.info(f"[Mailer] [{i}/{len(verified)}] Generating {src} pitch for {em}...")
             subject, body = generate_email_content(ctx, comp, source=src)
             res = mailer.send_email(em, subject, body)
+            if res.get("status") == "drafted":
+                db.emails.update_one({"email": em}, {"$set": {"status": "drafted"}})
+                continue                                # saved to Drafts — nothing sent
             if res.get("status") == "skipped_duplicate":
                 db.emails.update_one({"email": em}, {"$set": {"status": "sent"}})
                 continue

@@ -6,6 +6,7 @@ Recent features and fixes that change behaviour.
 
 ## 🆕 New platforms & features
 
+- **Drafts first, for every platform:** `--gmail-drafts` (or `EMAIL_DELIVERY=drafts`) saves each email to your Gmail Drafts instead of sending it. Edit or delete them in Gmail, then `--send-drafts` sends the rest as you left them, with every usual check. `--drafts` shows the queue and records the drafts you sent or deleted yourself. Needs IMAP turned on in Gmail (same app password). See [Drafts first](USAGE.md#-drafts-first-review-in-gmail-then-send).
 - **Fit score:** every company gets a 0-100 score for how well it fits you, with the reasons (`fit_score`, `fit_level`, `fit_reasons` in the export). It counts open roles matching your titles, your skills found in what they build or hire for, your fields, your city, a public email or named founders, growing hiring, and a team size you can reach. Exports and outreach now list the best fit first; `--min-fit 40` leaves weaker ones out of the export.
 - **Follow-up tracking:** `--followups` lists sent emails with no reply after 7 days (CSV with a paste-ready note); `--mark-replied`, `--followed-up`, `--stop-followup` and `--snooze` record what you did. Nothing is sent automatically; max 2 follow-ups per company.
 - **Company Intel by city (`--city Bengaluru`):** startups based or hiring in one city, for any city worldwide.

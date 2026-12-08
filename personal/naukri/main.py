@@ -377,6 +377,9 @@ def run_pipeline(args=None):
                 else:
                     from engine.mail.smtp_handler import SMTPHandler
                     mailer = SMTPHandler(source="naukri")
+                    if verified and mailer.delivery == "drafts" and not mailer.test_connection():
+                        log.warning("[Email] ❌ Drafts folder unavailable (IMAP login) — no emails drafted")
+                        verified = []
             for idx, item in enumerate(verified, 1):
                 to, company = item["email"], item.get("company", "")
                 role = item.get("title", "") or Config.YOUR_ROLE
@@ -387,6 +390,9 @@ def run_pipeline(args=None):
                     log.info(f"[DryRun] {body[:220].replace(chr(10), ' ')}...")
                     continue
                 res = mailer.send_email(to, subject, body)
+                if res.get("status") == "drafted":
+                    db.emails.update_one({"email": to}, {"$set": {"status": "drafted"}})
+                    continue                            # saved to Drafts — nothing sent
                 if res.get("status") == "skipped_duplicate":
                     db.emails.update_one({"email": to}, {"$set": {"status": "sent"}})
                     continue

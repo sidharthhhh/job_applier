@@ -4,6 +4,7 @@ Anti-spam SMTP email sender.
 Proper headers, multipart plain+HTML, rate limiting, human-like send delays.
 """
 
+import imaplib
 import os
 import random
 import re
@@ -13,9 +14,13 @@ from email.mime.application import MIMEApplication
 from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
 from email.utils import formataddr, formatdate, make_msgid
+from typing import TYPE_CHECKING
 
 from engine.core.config import Config
 from engine.core.log import get_logger
+
+if TYPE_CHECKING:
+    from engine.mail.imap_drafts import DraftBox
 
 log = get_logger(__name__)
 
@@ -111,12 +116,17 @@ def _text_to_html(plain_text: str) -> str:
 # ─────────────────────────────────────────────────────────────────────────────
 # SMTP HANDLER
 # ─────────────────────────────────────────────────────────────────────────────
+_ADDRESS_RE = re.compile(r"[^@\s,;<>\"']{1,64}@[^@\s,;<>\"']{1,190}\.[A-Za-z]{2,24}")
+
+
 class SMTPHandler:
-    def __init__(self, source: str = "", extra_dbs: list[str] | None = None):
+    def __init__(self, source: str = "", extra_dbs: list[str] | None = None, delivery: str | None = None):
         """
         source:    label stored in the send ledger (e.g. "linkedin", "naukri").
         extra_dbs: other MongoDB databases whose send history must also be respected
                    (e.g. Wellfound's DB when it differs from the profile DB).
+        delivery:  "send" (default) or "drafts" (save to your mailbox's Drafts instead of sending);
+                   None = the EMAIL_DELIVERY setting (--gmail-drafts sets it for one run).
         """
         self.smtp_host  = Config.SMTP_HOST
         self.smtp_port  = Config.SMTP_PORT
@@ -124,8 +134,16 @@ class SMTPHandler:
         self.password   = Config.SMTP_PASSWORD
         self.resume_path = Config.RESUME_PATH
         self.source = source
+        if delivery is None:
+            from engine.mail.draft_queue import drafts_mode
+            delivery = "drafts" if drafts_mode() else "send"
+        self.delivery = delivery
+        self._box: DraftBox | None = None
         self._sent_count = 0
         self._sent_this_run: set[str] = set()
+        if self.delivery == "drafts":
+            log.info("[Mailer] 📥 Drafts mode — emails are saved to your mailbox's Drafts folder, NOT sent. "
+                     "Review them in Gmail, then: --send-drafts")
 
         # Global duplicate guard: never email an address that any platform/profile already emailed
         self.registry = None
@@ -210,13 +228,164 @@ class SMTPHandler:
     def _human_send_delay(self):
         """
         Random delay between emails — mimics human sending behavior.
-        Varies around the configured base delay so pattern isn't fixed.
+        Varies around the configured base delay so pattern isn't fixed. No wait in drafts mode (nothing is sent).
         """
+        if getattr(self, "delivery", "send") == "drafts":
+            return
         base  = Config.DELAY_BETWEEN_EMAILS
         jitter = random.uniform(-base * 0.2, base * 0.4)
         delay = max(15, base + jitter)
         log.info(f"[Mailer] Waiting {delay:.0f}s before next email...")
         time.sleep(delay)
+
+    # ─────────────────────────────────────────────────────────
+    # SAFETY CHECKS (shared by sending, drafting and sending a draft)
+    # ─────────────────────────────────────────────────────────
+    def _precheck(self, to_email: str, subject: str, body: str, result: dict, from_queue: bool = False) -> bool:
+        """
+        Every guard an email must pass. False = stop (result says why).
+        from_queue: the email IS the queued draft being sent, so "already in your drafts" does not apply.
+        """
+        # Header-injection guard: one plain address, single-line subject (applies to every platform)
+        if any(ch in str(to_email or "") + str(subject or "") for ch in ("\r", "\n")) or \
+                not _ADDRESS_RE.fullmatch(str(to_email or "").strip()):
+            result["error"] = "Rejected unsafe recipient/subject (possible header injection)"
+            result["permanent_failure"] = True
+            log.info(f"[Mailer] ⛔ {result['error']}: {str(to_email)[:60]!r}")
+            return False
+
+        # Secret-leak guard: never send a password / API key / token, whatever generated the text
+        from engine.ai.guardrails import contains_secret
+        if contains_secret(f"{subject}\n{body}"):
+            result["error"] = "Rejected: email content contains a secret / credential"
+            log.info(f"[Mailer] ⛔ {result['error']} — not sent to {str(to_email)[:60]!r}")
+            return False
+
+        # Duplicate guard (fail closed: if history can't be checked, don't send)
+        norm = (to_email or "").strip().lower()
+        if self.registry is None:
+            result["error"] = f"Duplicate guard unavailable: {self._registry_error}"
+            return False
+        if norm in self._sent_this_run or self.registry.already_sent(norm):
+            result["status"] = "skipped_duplicate"
+            result["error"] = "Already emailed earlier — skipped (never sent twice)"
+            log.info(f"[Mailer] ⏭️  Skipped {to_email} — already emailed earlier")
+            return False
+        dnc = self.registry.blocked(norm)
+        if dnc:
+            # Same status as a duplicate, so every platform treats it as done and never retries it
+            result.update(status="skipped_duplicate", blocked=True, error=f"On your do-not-contact list ({dnc}) — skipped")
+            log.info(f"[Mailer] ⛔ Skipped {to_email} — on your do-not-contact list ({dnc})")
+            return False
+        draft_status = getattr(self.registry, "draft_status", None)
+        state = draft_status(norm) if callable(draft_status) and not from_queue else None
+        if state:
+            why = "waiting in your Drafts (--send-drafts)" if state == "queued" else "you deleted its draft earlier"
+            result.update(status="skipped_duplicate", error=f"Already drafted — {why}")
+            log.info(f"[Mailer] ⏭️  Skipped {to_email} — {why}")
+            return False
+
+        # Daily limit guard (sending only: a draft is not an email sent)
+        if getattr(self, "delivery", "send") != "drafts" and self._sent_count >= Config.MAX_EMAILS_PER_DAY:
+            result["error"] = f"Daily limit reached ({Config.MAX_EMAILS_PER_DAY})"
+            log.info(f"[Mailer] Daily limit of {Config.MAX_EMAILS_PER_DAY} reached. Stopping.")
+            return False
+        return True
+
+    # ─────────────────────────────────────────────────────────
+    # DRAFTS MODE
+    # ─────────────────────────────────────────────────────────
+    def _draftbox(self, fresh: bool = False):
+        from engine.mail.imap_drafts import open_draftbox
+
+        if fresh and self._box is not None:
+            self._box.close()
+            self._box = None
+        if self._box is None:
+            self._box = open_draftbox(Config)
+        return self._box
+
+    def _save_draft(self, to_email: str, norm: str, subject: str, body: str, result: dict) -> dict:
+        """Put the finished email (signature + resume) in Drafts and queue it. Nothing is sent."""
+        from engine.mail.draft_queue import DraftQueue
+        from engine.mail.imap_drafts import DraftBoxError
+
+        assert self.registry is not None
+        msg = self._build_message(to_email, subject, attach_signature(body))
+        queue = DraftQueue(self.registry.primary_db)
+        # Queue first: if the run dies between the two steps, the address is skipped, never drafted twice
+        queue.add(norm, subject, self.source, str(msg["Message-ID"]), profile=Config.PROFILE_NAME)
+        raw = msg.as_bytes()
+        try:
+            try:
+                self._draftbox().save(raw)
+            except (DraftBoxError, OSError, imaplib.IMAP4.error):
+                self._draftbox(fresh=True).save(raw)     # one retry on a dropped connection
+        except Exception as err:
+            queue.remove(norm)
+            result["error"] = f"Could not save the draft: {err}"
+            log.info(f"[Mailer] ❌ {result['error']}")
+            return result
+        self.registry.note_draft(norm, "queued")
+        self._sent_this_run.add(norm)
+        result["status"] = "drafted"
+        log.info(f"[Mailer] 📥 Draft saved for {to_email} — review it in your Drafts folder")
+        return result
+
+    def send_prepared(self, to_email: str, raw: bytes, source: str = "") -> dict:
+        """
+        Send a draft from your Drafts folder exactly as you left it (edits, Cc and attachments included),
+        through the same guards as any other email. to_email = the address it was queued for.
+        """
+        from engine.mail.draft_queue import prepare_for_send
+
+        result = {"email": to_email, "subject": "", "status": "failed", "permanent_failure": False, "error": None}
+        try:
+            data, rcpts, subject, text = prepare_for_send(raw)
+        except Exception as err:
+            result["error"] = f"Could not read the draft: {err}"
+            return result
+        result["subject"] = subject
+        norm = (to_email or "").strip().lower()
+        if norm not in rcpts:
+            result["error"] = "The draft is no longer addressed to this recipient"
+            return result
+        if not self._precheck(norm, subject, text, result, from_queue=True):
+            return result
+        registry = self.registry
+        assert registry is not None
+        for extra in rcpts:
+            if extra != norm and (not _ADDRESS_RE.fullmatch(extra) or registry.blocked(extra)):
+                result["error"] = f"Cc/Bcc address refused ({extra[:60]}: invalid or on your do-not-contact list)"
+                result["permanent_failure"] = True
+                return result
+        try:
+            server = self._connect()
+            server.sendmail(self.email, rcpts, data)
+            server.quit()
+        except smtplib.SMTPRecipientsRefused:
+            result.update(permanent_failure=True, error="Recipient refused — likely invalid email")
+            return result
+        except smtplib.SMTPAuthenticationError as e:
+            detail = e.smtp_error.decode(errors="ignore") if isinstance(e.smtp_error, bytes) else str(e.smtp_error)
+            result["error"] = f"SMTP auth failed ({e.smtp_code}): {detail}"
+            return result
+        except smtplib.SMTPResponseException as e:
+            detail = e.smtp_error.decode(errors="ignore") if isinstance(e.smtp_error, bytes) else str(e.smtp_error)
+            result.update(permanent_failure=e.smtp_code in (550, 551, 553), error=f"({e.smtp_code}) {detail}")
+            return result
+        except Exception as e:
+            result["error"] = str(e)
+            return result
+        self._sent_count += 1
+        result["status"] = "sent"
+        for addr in rcpts:
+            self._sent_this_run.add(addr)
+            try:
+                registry.record(addr, subject=subject, source=source or self.source)
+            except Exception as rec_err:
+                log.warning(f"[Mailer] ⚠️  Sent, but could not write send ledger: {rec_err}")
+        return result
 
     # ─────────────────────────────────────────────────────────
     # SEND SINGLE EMAIL
@@ -233,44 +402,12 @@ class SMTPHandler:
             "permanent_failure": False,
             "error":             None,
         }
-
-        # Header-injection guard: one plain address, single-line subject (applies to every platform)
-        if any(ch in str(to_email or "") + str(subject or "") for ch in ("\r", "\n")) or \
-                not re.fullmatch(r"[^@\s,;<>\"']{1,64}@[^@\s,;<>\"']{1,190}\.[A-Za-z]{2,24}", str(to_email or "").strip()):
-            result["error"] = "Rejected unsafe recipient/subject (possible header injection)"
-            result["permanent_failure"] = True
-            log.info(f"[Mailer] ⛔ {result['error']}: {str(to_email)[:60]!r}")
+        if not self._precheck(to_email, subject, body, result):
             return result
-
-        # Secret-leak guard: never send a password / API key / token, whatever generated the text
-        from engine.ai.guardrails import contains_secret
-        if contains_secret(f"{subject}\n{body}"):
-            result["error"] = "Rejected: email content contains a secret / credential"
-            log.info(f"[Mailer] ⛔ {result['error']} — not sent to {str(to_email)[:60]!r}")
-            return result
-
-        # Duplicate guard (fail closed: if history can't be checked, don't send)
+        assert self.registry is not None         # _precheck refuses to go on without the duplicate guard
         norm = (to_email or "").strip().lower()
-        if self.registry is None:
-            result["error"] = f"Duplicate guard unavailable: {self._registry_error}"
-            return result
-        if norm in self._sent_this_run or self.registry.already_sent(norm):
-            result["status"] = "skipped_duplicate"
-            result["error"] = "Already emailed earlier — skipped (never sent twice)"
-            log.info(f"[Mailer] ⏭️  Skipped {to_email} — already emailed earlier")
-            return result
-        dnc = self.registry.blocked(norm)
-        if dnc:
-            # Same status as a duplicate, so every platform treats it as done and never retries it
-            result.update(status="skipped_duplicate", blocked=True, error=f"On your do-not-contact list ({dnc}) — skipped")
-            log.info(f"[Mailer] ⛔ Skipped {to_email} — on your do-not-contact list ({dnc})")
-            return result
-
-        # Daily limit guard
-        if self._sent_count >= Config.MAX_EMAILS_PER_DAY:
-            result["error"] = f"Daily limit reached ({Config.MAX_EMAILS_PER_DAY})"
-            log.info(f"[Mailer] Daily limit of {Config.MAX_EMAILS_PER_DAY} reached. Stopping.")
-            return result
+        if getattr(self, "delivery", "send") == "drafts":
+            return self._save_draft(to_email, norm, subject, body, result)
 
         try:
             # Always attach static signature (strips AI-written one, adds real one)
@@ -359,16 +496,27 @@ class SMTPHandler:
                 self._human_send_delay()
 
         sent    = sum(1 for r in results if r["status"] == "sent")
+        drafted = sum(1 for r in results if r["status"] == "drafted")
         failed  = sum(1 for r in results if r["status"] == "failed")
         skipped = sum(1 for r in results if r["status"] == "skipped_duplicate")
-        log.info(f"\n[Mailer] Done — {sent} sent, {failed} failed, {skipped} skipped (already emailed)")
+        log.info(f"\n[Mailer] Done — {sent} sent, " + (f"{drafted} saved to Drafts, " if drafted else "")
+                 + f"{failed} failed, {skipped} skipped (already emailed)")
         return results
 
     # ─────────────────────────────────────────────────────────
     # CONNECTION TEST
     # ─────────────────────────────────────────────────────────
     def test_connection(self) -> bool:
-        """Test SMTP connection before batch sending"""
+        """Test SMTP connection before batch sending (drafts mode: the mailbox's Drafts folder over IMAP)"""
+        if getattr(self, "delivery", "send") == "drafts":
+            from engine.mail.imap_drafts import DraftBoxError
+            try:
+                box = self._draftbox(fresh=True)
+                log.info(f"[Mailer] Drafts folder OK ({box.folders['drafts']})")
+                return True
+            except DraftBoxError as e:
+                log.info(f"[Mailer] ❌ {e}")
+                return False
         try:
             server = self._connect()
             server.quit()

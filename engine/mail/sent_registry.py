@@ -25,6 +25,8 @@ from pymongo import ASCENDING, MongoClient
 from pymongo.errors import DuplicateKeyError, PyMongoError
 
 LEDGER_COLLECTION = "email_send_ledger"
+DRAFT_QUEUE_COLLECTION = "email_draft_queue"        # engine/mail/draft_queue.py
+DRAFT_SKIP_STATUSES = ("queued", "discarded")
 DNC_COLLECTION = "do_not_contact"
 PLATFORM_SENT_COLLECTIONS = ("sent_emails", "wf_sent_emails", "naukri_sent_emails", "rr_sent_emails")
 
@@ -71,7 +73,13 @@ class SentRegistry:
         self._dnc.create_index([("entry", ASCENDING)], unique=True)
         self._last_sent: dict[str, datetime | None] = {}
         self._blocked: set[str] = set()
+        self._drafts: dict[str, str] = {}       # address → draft-queue status (queued / discarded)
         self._load()
+
+    @property
+    def primary_db(self):
+        """The active profile's database (where the ledger, do-not-contact list and draft queue are written)."""
+        return self._dbs[0]
 
     # ── loading ─────────────────────────────────────────────
     def _remember(self, email: str, when) -> None:
@@ -89,6 +97,10 @@ class SentRegistry:
                 for doc in db[col].find({}, {"email": 1, "sent_at": 1, "last_sent_at": 1}):
                     self._remember(doc.get("email", ""), doc.get("last_sent_at") or doc.get("sent_at"))
             self._blocked.update(d["entry"] for d in db[DNC_COLLECTION].find({}, {"entry": 1}) if d.get("entry"))
+            for d in db[DRAFT_QUEUE_COLLECTION].find({"status": {"$in": list(DRAFT_SKIP_STATUSES)}},
+                                                     {"email": 1, "status": 1}):
+                if d.get("email"):
+                    self._drafts.setdefault(normalize(d["email"]), d["status"])
 
     # ── queries ─────────────────────────────────────────────
     def __len__(self) -> int:
@@ -147,6 +159,27 @@ class SentRegistry:
             return False
         return sum([db[DNC_COLLECTION].delete_one({"entry": e}).deleted_count for db in self._dbs]) > 0
 
+    def draft_status(self, email: str) -> str | None:
+        """'queued' (waiting in your Drafts) or 'discarded' (you deleted that draft), else None."""
+        e = normalize(email)
+        if not e:
+            return None
+        if e not in self._drafts:
+            # Another process may have drafted it since this registry loaded
+            doc = self._dbs[0][DRAFT_QUEUE_COLLECTION].find_one({"email": e}, {"status": 1})
+            if not doc or doc.get("status") not in DRAFT_SKIP_STATUSES:
+                return None
+            self._drafts[e] = doc["status"]
+        return self._drafts[e]
+
+    def note_draft(self, email: str, status: str | None) -> None:
+        """Keep the in-memory draft state in step with the queue (None = no longer skipped)."""
+        e = normalize(email)
+        if status in DRAFT_SKIP_STATUSES:
+            self._drafts[e] = status
+        else:
+            self._drafts.pop(e, None)
+
     def blocked_entries(self) -> list[dict]:
         out: dict[str, dict] = {}
         for db in self._dbs:
@@ -159,7 +192,7 @@ class SentRegistry:
         kept, seen, skipped = [], set(), 0
         for rec in records:
             e = normalize(rec.get(key, ""))
-            if not e or e in seen or self.already_sent(e) or self.blocked(e):
+            if not e or e in seen or self.already_sent(e) or self.blocked(e) or self.draft_status(e):
                 skipped += 1
                 continue
             seen.add(e)

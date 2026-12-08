@@ -649,6 +649,9 @@ def run_pipeline(args=None):
     if mailer.registry is None:
         log.warning("[Pipeline] ❌ Duplicate guard unavailable (MongoDB) — not sending to avoid repeat emails.")
         to_send = []
+    elif to_send and mailer.delivery == "drafts" and not mailer.test_connection():
+        log.warning("[Pipeline] ❌ Drafts folder unavailable (IMAP login) — no emails drafted.")
+        to_send = []
 
     for i, rec in enumerate(to_send, 1):
         email   = rec["email"]
@@ -670,6 +673,9 @@ def run_pipeline(args=None):
             db.log_sent_email(email, subject, company)
             sent_count += 1
             log.info(f"[Mailer] ✅ Sent → {email}")
+        elif result.get("status") == "drafted":
+            db.emails.update_one({"email": email}, {"$set": {"status": "drafted"}})
+            continue                                    # saved to Drafts — no send, no pause
         elif result.get("status") == "skipped_duplicate":
             db.emails.update_one({"email": email}, {"$set": {"status": "sent"}})
             continue

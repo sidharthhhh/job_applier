@@ -52,6 +52,8 @@ def _apply_ai_flag(argv: list[str]) -> None:
                 return argv[i + 1]
         return None
 
+    if any(a in ("--gmail-drafts", "--draft-only") for a in argv):
+        os.environ["EMAIL_DELIVERY"] = "drafts"     # every mailer saves to Drafts instead of sending, this run
     site = _value("--assisted-site")
     if site:
         os.environ["ASSISTED_SITE"] = site.strip().lower()
@@ -189,6 +191,15 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
                         help="Company Intel outreach: approve / edit / reject drafts (nothing is sent without approval)")
     parser.add_argument("--send", action="store_true",
                         help="Company Intel outreach: send ONLY the drafts you approved")
+    # ── Drafts first: review in your mailbox, then send (every platform) ──
+    parser.add_argument("--gmail-drafts", "--draft-only", dest="gmail_drafts", action="store_true",
+                        help="Save every email to your mailbox's Drafts folder instead of sending it (any platform). "
+                             "Edit / delete them in Gmail, then --send-drafts. Same as EMAIL_DELIVERY=drafts")
+    parser.add_argument("--drafts", action="store_true",
+                        help="Show the drafts waiting in your Drafts folder (and record the ones you sent or deleted)")
+    parser.add_argument("--send-drafts", action="store_true",
+                        help="Send every waiting draft as it is now in your mailbox (your edits included); "
+                             "daily cap, gaps and duplicate checks apply. Use --limit N, --dry-run to preview")
     # ── Do-not-contact list (every platform) ───────────────
     parser.add_argument("--do-not-contact", action="append", default=None, metavar="EMAIL_OR_DOMAIN",
                         help="Never email this address (or every address at this domain) again, on any platform. "
@@ -316,6 +327,14 @@ def cli(argv: list[str] | None = None) -> None:
     if args.do_not_contact or args.allow_contact or args.do_not_contact_list:
         setup_logging("do_not_contact", args.profile, to_file=False)    # list upkeep: console only
         manage_do_not_contact(args)
+        sys.exit(0)
+    if args.drafts or args.send_drafts:
+        if platforms:
+            log.error("[CLI ERROR] --drafts / --send-drafts work across every platform: run them without a platform flag")
+            sys.exit(2)
+        setup_logging("drafts", args.profile, to_file=bool(args.send_drafts and not args.dry_run))
+        from engine.mail.draft_queue import run_drafts_command
+        run_drafts_command(args)
         sys.exit(0)
     setup_logging(platform, args.profile, to_file=not args.status)     # --status is read-only: no log file
 

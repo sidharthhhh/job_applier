@@ -47,6 +47,8 @@ def plan(profiles: list[dict], store: OutreachStore, registry, cfg, limit: int, 
             return "AI draft failed recently", None
         if doc.get("status") == "approved":
             return "approved, waiting to send (--send)", None
+        if doc.get("status") == "gmail_draft":
+            return "waiting in your Drafts folder (--send-drafts)", None
         if doc.get("status") == "rejected" and not redraft:
             return "rejected by you", None
         if doc.get("status") == "drafted" and not redraft and recent(doc.get("drafted_at"), DRAFT_MAX_AGE_DAYS):
@@ -58,6 +60,9 @@ def plan(profiles: list[dict], store: OutreachStore, registry, cfg, limit: int, 
         # Any address at this company already emailed (by ANY platform/profile) → company already contacted
         if any(registry.already_sent(e.get("email", "")) for e in p.get("emails") or []):
             return "company already emailed elsewhere", None
+        drafted = getattr(registry, "draft_status", None)
+        if callable(drafted) and any(drafted(e.get("email", "")) for e in p.get("emails") or []):
+            return "already drafted to your mailbox", None
         rcpt = select_recipient(p, cfg.OUTREACH_TARGET)
         if not rcpt:
             return "no suitable founder/company address", None
@@ -154,6 +159,12 @@ def send_all(ready: list[dict], store: OutreachStore, mailer, cfg, db, daily_cap
             continue
         res = mailer.send_email(rcpt["email"], draft["subject"], draft["body"])
         status = res.get("status")
+        if status == "drafted":
+            # EMAIL_DELIVERY=drafts: now in your mailbox's Drafts; --send-drafts sends it and marks it sent
+            stats["drafted"] = stats.get("drafted", 0) + 1
+            store.save(p["domain"], status="gmail_draft", mailbox_draft_at=datetime.now(UTC))
+            log.info(f"[Outreach] 📥 Draft for {rcpt['email']} saved to your Drafts folder — {draft['subject']}")
+            continue                                   # nothing sent: no delay needed
         if status == "sent":
             stats["sent"] += 1
             store.save(p["domain"], status="sent", sent_at=datetime.now(UTC))
@@ -279,8 +290,11 @@ def run_send(cfg, base_config, mongo_db, store: OutreachStore, companies: dict[s
     if mailer.registry is None or not mailer.test_connection():
         log.warning("[Outreach] ❌ Mailer not ready (duplicate guard or SMTP login failed) — nothing sent.")
         return {"approved": len(ready), "sent": 0}
-    log.info(f"[Outreach] 📤 Sending {len(ready)} approved email(s) with random "
-          f"{cfg.OUTREACH_DELAY_MIN:.0f}–{cfg.OUTREACH_DELAY_MAX:.0f}s gaps…")
+    if getattr(mailer, "delivery", "send") == "drafts":
+        log.info(f"[Outreach] 📥 Saving {len(ready)} approved email(s) to your Drafts folder (nothing is sent)…")
+    else:
+        log.info(f"[Outreach] 📤 Sending {len(ready)} approved email(s) with random "
+                 f"{cfg.OUTREACH_DELAY_MIN:.0f}–{cfg.OUTREACH_DELAY_MAX:.0f}s gaps…")
     try:
         stats = send_all(ready, store, mailer, cfg, mongo_db, daily_cap)
     except KeyboardInterrupt:
