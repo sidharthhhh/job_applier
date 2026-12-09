@@ -91,7 +91,7 @@ Good to know:
 | LinkedIn — show what each query searches, with its URL (no browser) | `python main.py --profile devops --preview-search` |
 | LinkedIn — which queries find posts that fit you and emails | `python main.py --profile devops --query-report` |
 | LinkedIn — remove repeat copies of saved posts (backup first) | `python main.py --profile devops --dedupe-posts` (`--dry-run` to count) |
-| LinkedIn — sharper search (opt-in) | `LINKEDIN_SMART_QUERY=true`, `LINKEDIN_SORT=latest`, `LINKEDIN_SCRAPE_DAYS=1` ([details](LINKEDIN.md#-sharper-search-opt-in)) |
+| LinkedIn — sharper search (opt-in) | `LINKEDIN_SMART_QUERY=true`, `LINKEDIN_SCRAPE_DAYS=1`; newest posts first is the default (`LINKEDIN_SORT=relevance` for LinkedIn's ranking) ([details](LINKEDIN.md#-sharper-search-opt-in)) |
 | LinkedIn — apply links (job boards, forms, careers pages) from saved posts, checked ➜ CSV | `python main.py --profile devops --apply-links` (`--open`, `--applied URL`) |
 | Any platform — save emails to Gmail Drafts instead of sending | add `--gmail-drafts` (or `EMAIL_DELIVERY=drafts`) |
 | See the drafts waiting in Gmail | `python main.py --profile devops --drafts` |

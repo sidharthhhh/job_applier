@@ -20,7 +20,7 @@ from engine.mail.email_verifier import is_personal_email, verify_email
 from engine.mail.smtp_handler import SMTPHandler
 from personal.linkedin.database.mongo_handler import MongoHandler
 from personal.linkedin.scraper.email_extractor import extract_emails_from_posts
-from personal.linkedin.scraper.linkedin_scraper import run_scraper
+from personal.linkedin.scraper.linkedin_scraper import BrowserClosedError, run_scraper
 from personal.linkedin.scraper.session_manager import get_authenticated_browser
 
 log = get_logger(__name__)
@@ -192,12 +192,16 @@ def run_pipeline(scrape_only: bool = False):
             run_scraper(page, on_batch=process_batch,
                         skip_query=lambda q: db.query_key(q) in recent,
                         on_query_done=db.mark_query_done, **incremental)
-        except KeyboardInterrupt:
-            log.warning(f"\n[Pipeline] ⚠️  Stopped by you — everything from completed queries is already saved "
+        except (KeyboardInterrupt, BrowserClosedError) as stop:
+            how = "the browser window was closed" if isinstance(stop, BrowserClosedError) else "by you"
+            log.warning(f"\n[Pipeline] ⚠️  Stopped ({how}) — everything from completed queries is already saved "
                   f"({scrape_stats['posts']} posts, {scrape_stats['new_emails']} new emails).")
             raise
         finally:
-            browser.close()
+            try:
+                browser.close()             # already gone when the window was closed: never hide the real error
+            except Exception:
+                pass
             playwright.stop()
 
         if not scrape_stats["posts"]:
@@ -503,3 +507,8 @@ def run(args: argparse.Namespace) -> None:
         # completed queries are already saved; a restart resumes with the remaining ones
         log.info("\n[Pipeline] ⏹️  Stopped. Run the same command again to continue where you left off.")
         sys.exit(130)
+    except BrowserClosedError:
+        # like Ctrl+C: nothing is generated or sent after the browser was closed mid-scrape
+        log.info("\n[Pipeline] ⏹️  The browser window was closed, so the run stopped (no emails were sent). "
+                 "Run the same command again to continue where you left off.")
+        sys.exit(1)

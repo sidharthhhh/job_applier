@@ -29,7 +29,7 @@ class JobTargeting:
     LINKEDIN_INCREMENTAL: bool = True
     # Search tuning (engine/linkedin/query.py). All off by default = the search URL exactly as before.
     LINKEDIN_SMART_PARTS: tuple[str, ...] = ()
-    LINKEDIN_SORT: str = ""
+    LINKEDIN_SORT: str = "latest"       # newest posts first; "relevance" = LinkedIn's own ranking
     LINKEDIN_CONTENT_TYPE: str = ""
     MAX_POSTS_PER_SEARCH: int = 50
     SCROLL_PAUSE_TIME: float = 3.0
@@ -64,9 +64,9 @@ class JobTargeting:
         except ValueError:
             cls.LINKEDIN_QUERY_COOLDOWN_HOURS = 12.0
         cls.LINKEDIN_INCREMENTAL = s.get("LINKEDIN_INCREMENTAL", "true").strip().lower() not in ("0", "false", "no", "off")
-        from engine.linkedin.query import smart_parts
+        from engine.linkedin.query import smart_parts, sort_setting
         cls.LINKEDIN_SMART_PARTS = smart_parts(s.get("LINKEDIN_SMART_QUERY", ""))
-        cls.LINKEDIN_SORT = s.get("LINKEDIN_SORT", "").strip().lower()
+        cls.LINKEDIN_SORT = sort_setting(s.get("LINKEDIN_SORT", ""))          # default: latest (newest first)
         cls.LINKEDIN_CONTENT_TYPE = s.get("LINKEDIN_CONTENT_TYPE", "").strip().lower()
         cls.MAX_POSTS_PER_SEARCH = int(s.get("MAX_POSTS_PER_SEARCH", "50") or "50")
         cls.SCROLL_PAUSE_TIME = float(s.get("SCROLL_PAUSE_TIME", "3") or "3")

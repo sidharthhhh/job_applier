@@ -11,9 +11,9 @@ LINKEDIN_SMART_QUERY narrows each of your queries with LinkedIn's Boolean search
   true = senior,seekers,hiring · all = every part · off (default) = your queries exactly as written.
 A query you already wrote with AND / OR / NOT or ( ) is never changed.
 
-LINKEDIN_SORT=latest adds the "Latest" sort (sortBy="date_posted"); LINKEDIN_CONTENT_TYPE=jobs keeps only
-"Job posts". LINKEDIN_SCRAPE_DAYS=1 searches the past 24 hours. With none of them set, the URL is the same as
-before this module existed.
+Searches open on LinkedIn's "Latest" sort (sortBy="date_posted", newest posts first) unless LINKEDIN_SORT=relevance
+(LinkedIn's own ranking). LINKEDIN_CONTENT_TYPE=jobs keeps only "Job posts". LINKEDIN_SCRAPE_DAYS=1 searches the past
+24 hours. With relevance and nothing else set, the URL is the same as before this module existed.
 """
 
 from __future__ import annotations
@@ -36,7 +36,9 @@ EMAIL_TERMS = ('"send your resume"', '"share your resume"', '"send your CV"', '"
                '"email your resume"')
 MAX_QUERY_LENGTH = 400          # long queries are trimmed part by part (email terms first)
 
-SORTS ={"": "", "relevance": "", "top": "", "latest": "date_posted", "date": "date_posted", "recent": "date_posted"}
+SORTS = {"": "", "relevance": "", "top": "", "latest": "date_posted", "date": "date_posted", "recent": "date_posted",
+         "newest": "date_posted"}
+DEFAULT_SORT = "latest"
 CONTENT_TYPES = {"": "", "all": "", "jobs": "jobs", "job_posts": "jobs", "job-posts": "jobs"}
 
 _BOOLEAN = re.compile(r"\b(AND|OR|NOT)\b|[()]")
@@ -54,6 +56,13 @@ def smart_parts(raw: str | None) -> tuple[str, ...]:
     if value == "all":
         return SMART_PARTS
     return tuple(p for p in SMART_PARTS if p in {x.strip() for x in value.split(",")})
+
+
+def sort_setting(raw: str | None) -> str:
+    """LINKEDIN_SORT → the sort to use: newest first unless it asks for LinkedIn's own ranking (relevance / top).
+    Empty or unknown → the default, latest."""
+    value = (raw or "").strip().lower()
+    return value if value and value in SORTS else DEFAULT_SORT
 
 
 def has_boolean(query: str) -> bool:

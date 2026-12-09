@@ -332,7 +332,17 @@ def cli(argv: list[str] | None = None) -> None:
 
     `--ai` / `--assisted-site` are read from sys.argv when this module is imported, before `config` loads."""
     args = parse_args(argv)
+    try:
+        _route(args)
+    except Exception as err:
+        if type(err).__name__ != "ServerSelectionTimeoutError":      # pymongo: no MongoDB server answered
+            raise
+        log.error("\n[MongoDB] ❌ Can't reach MongoDB — is it running? Start it (the MongoDB service, or your "
+                  "MongoDB container) and run the command again. Connection: MONGO_URI in your profile.env")
+        sys.exit(1)
 
+
+def _route(args: argparse.Namespace) -> None:
     platforms = [n for n, on in (("--naukri", args.naukri), ("--remote-radar", args.remote_radar),
                                  ("--wellfound", args.wellfound), ("--company-intel", args.company_intel)) if on]
     if len(platforms) > 1:

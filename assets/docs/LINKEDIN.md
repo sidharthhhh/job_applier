@@ -45,12 +45,13 @@ A full run searches every query in `LINKEDIN_SEARCH_QUERIES` (often 50–75 hash
 
 | What | How |
 |---|---|
-| **Saved after every query** | Each query's posts are saved, filtered and mined for emails **immediately** (MongoDB `scraped_posts` + `extracted_emails`). Stopping with Ctrl+C or closing the window loses at most the query in progress. The run prints how much is already saved. |
+| **Saved after every query** | Each query's posts are saved, filtered and mined for emails **immediately** (MongoDB `scraped_posts` + `extracted_emails`). Stopping with Ctrl+C or closing the window loses at most the query in progress. The run prints how much is already saved, and no emails are written or sent after a stop. |
 | **No repeated searches** | A finished query is recorded **per profile and per mode** (normal / `--k8s`) in `scrape_query_state` (when it finished, posts found, times searched), so two tracks sharing a database (e.g. `myname` and `myname_fullstack`) each still run their own searches and filters. On restart, queries finished in the last `LINKEDIN_QUERY_COOLDOWN_HOURS` (default **12**) are skipped instantly, so the run resumes where it stopped. Interrupted queries are searched again; queries that found nothing count as done. |
-| **Only new posts** (on by default) | Each query searches only the period since **its own** last finished search: past 24 hours after a daily run, past week after a few days, and your `LINKEDIN_SCRAPE_DAYS` the first time or after a long break. It never goes wider than your setting, and LinkedIn's steps always round up, so nothing in between is missed. Posts you already saved are skipped while scrolling and don't take one of the query's `MAX_POSTS_PER_SEARCH` places. A few scrolls with only such posts end the query (3 with `LINKEDIN_SORT=latest`, 5 otherwise). A profile or `--k8s` mode sharing the database still reads posts only the other one saw, with its own filters. Posts saved before this feature are read once more, on the first run, so it can record who saw them. `LINKEDIN_INCREMENTAL=false` turns it off. |
+| **Only new posts** (on by default) | Each query searches only the period since **its own** last finished search: past 24 hours after a daily run, past week after a few days, and your `LINKEDIN_SCRAPE_DAYS` the first time or after a long break. It never goes wider than your setting, and LinkedIn's steps always round up, so nothing in between is missed. Posts you already saved are skipped while scrolling and don't take one of the query's `MAX_POSTS_PER_SEARCH` places. A few newly loaded batches with only such posts end the query (3 when sorted newest first, the default; 5 with `LINKEDIN_SORT=relevance`). A profile or `--k8s` mode sharing the database still reads posts only the other one saw, with its own filters. Posts saved before this feature are read once more, on the first run, so it can record who saw them. `LINKEDIN_INCREMENTAL=false` turns it off. |
 | **Search everything again** | `--rescrape` for one run: every query, your full date window, and posts you have are read again. Or `LINKEDIN_QUERY_COOLDOWN_HOURS=0` to always search every query. |
 | **See progress** | `--status` shows e.g. `Queries searched: 40/75 in the last 12h`. |
 | **Lower RAM** | While reading search results, images and videos from LinkedIn's media servers aren't downloaded (`LINKEDIN_BLOCK_MEDIA=true`, default). This uses Chrome's own blocklist, so the browser cache keeps working and LinkedIn's data requests are never touched. Post text and emails are unaffected; login and security-check pages still load images. If LinkedIn ever shows extra checks, set it to `false`. |
+| **How it scrolls** | Like scrolling by hand: the mouse wheel over the results, down to the bottom of the loaded posts, where LinkedIn loads the next batch. This also works when the results scroll in their own panel. It clicks **Show more results** when LinkedIn shows that button, then waits for the new posts (up to 2.5 × `SCROLL_PAUSE_TIME`, 5–12 s). A query ends at `MAX_POSTS_PER_SEARCH`, when nothing more loads twice in a row, or after batches with no new posts. |
 
 ```shell
 python main.py --profile devops --scrape-only      # stop it whenever you like…
@@ -60,12 +61,12 @@ python main.py --profile devops --rescrape         # fresh search of every query
 ```
 
 ## 🎯 Sharper search (opt-in)
-Every setting below is **off by default**: without them, the search URL is exactly the one used before.
+Searches open on LinkedIn's **Latest** sort (newest posts first) by default, then scroll from the top. The other settings below are **off by default**.
 
 | Setting | What it does |
 |---|---|
 | `LINKEDIN_SMART_QUERY=true` | Narrows each query with LinkedIn's Boolean search (`AND`, `OR`, `NOT`, brackets): leaves out senior posts you don't qualify for (`senior`), "open to work" posts from job seekers (`seekers`), and requires a hiring word (`hiring`). `all` also requires a "send your resume / CV" phrase (`email`). Or pick parts: `LINKEDIN_SMART_QUERY=seekers,hiring` |
-| `LINKEDIN_SORT=latest` | Newest posts first instead of LinkedIn's own ranking |
+| `LINKEDIN_SORT=relevance` | LinkedIn's own ranking instead of newest posts first (the default, `latest`) |
 | `LINKEDIN_SCRAPE_DAYS=1` | Only posts from the past 24 hours (good for a daily run) |
 | `LINKEDIN_CONTENT_TYPE=jobs` | Only posts LinkedIn tags as job posts. This can miss plain "we're hiring" posts, so compare with `--query-report` |
 
