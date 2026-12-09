@@ -103,6 +103,7 @@ def scroll(monkeypatch):
     monkeypatch.setattr(ls, "_navigate_like_human", lambda page, url: urls.append(url) or True)
     for name in ("human_pause", "human_scroll", "random_idle_behaviour", "_sleep"):
         monkeypatch.setattr(ls, name, lambda *a, **k: None)
+    monkeypatch.setattr(ls, "_load_more_results", lambda *a, **k: "grew")    # every scroll brings a new batch
     for attr, value in (("LINKEDIN_SORT", ""), ("LINKEDIN_SMART_PARTS", ()), ("LINKEDIN_CONTENT_TYPE", ""),
                         ("LINKEDIN_SCRAPE_DAYS", 30), ("MAX_POSTS_PER_SEARCH", 50), ("SCROLL_PAUSE_TIME", 1.0)):
         monkeypatch.setattr(ls.Config, attr, value)

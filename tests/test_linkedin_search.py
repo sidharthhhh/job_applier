@@ -23,7 +23,7 @@ def test_default_url_is_exactly_the_old_one():
     assert lq.smart_query('hiring "DevOps Engineer" email', (), OWN) == 'hiring "DevOps Engineer" email'
 
 
-def test_scraper_builds_the_old_url_when_nothing_is_set(monkeypatch):
+def test_scraper_builds_the_old_url_with_linkedins_own_ranking_and_nothing_else_set(monkeypatch):
     pytest.importorskip("playwright")
     from engine.core.config import Config
     from personal.linkedin.scraper import linkedin_scraper as scraper
@@ -48,6 +48,28 @@ def test_scraper_builds_the_old_url_when_nothing_is_set(monkeypatch):
 ])
 def test_smart_parts(raw, parts):
     assert lq.smart_parts(raw) == parts
+
+
+@pytest.mark.parametrize("raw,sort", [
+    (None, "latest"), ("", "latest"), ("  ", "latest"), ("Latest", "latest"), ("newest", "newest"),
+    ("relevance", "relevance"), ("TOP", "top"), ("bogus", "latest"),
+])
+def test_newest_posts_first_unless_you_ask_for_linkedins_ranking(raw, sort):
+    assert lq.sort_setting(raw) == sort
+    newest = lq.SORTS[sort] == "date_posted"
+    assert ("sortBy=%22date_posted%22" in lq.search_url("devops", "past-week", sort=sort)) == newest
+
+
+def test_a_profile_without_linkedin_sort_searches_newest_first():
+    from engine.core.config import Config
+    from engine.core.settings.profile_env import ProfileEnv
+
+    class Throwaway(Config):                      # loading sets values on this copy only, never the shared Config
+        pass
+
+    for env, sort in (({}, "latest"), ({"LINKEDIN_SORT": ""}, "latest"), ({"LINKEDIN_SORT": "relevance"}, "relevance")):
+        Throwaway._load_targeting(ProfileEnv("test", env, env, shell={}))
+        assert sort == Throwaway.LINKEDIN_SORT
 
 
 def test_an_unknown_date_filter_is_past_week_as_before():

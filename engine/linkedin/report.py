@@ -129,12 +129,13 @@ def run_query_report(args) -> dict:
 
 def run_preview_search(args) -> list[dict]:
     from engine.core.config import Config
-    from engine.linkedin.query import search_url, smart_query
+    from engine.linkedin.query import SORTS, search_url, smart_query
 
     Config.load(args.profile)
     days, date_filter = Config.LINKEDIN_SCRAPE_DAYS, Config.get_linkedin_date_filter()
+    order = "newest first" if SORTS.get(Config.LINKEDIN_SORT) == "date_posted" else "LinkedIn's ranking"
     log.info(f"[Search] Settings: LINKEDIN_SMART_QUERY={','.join(Config.LINKEDIN_SMART_PARTS) or 'off'} · "
-             f"LINKEDIN_SORT={Config.LINKEDIN_SORT or 'LinkedIn default'} · "
+             f"LINKEDIN_SORT={Config.LINKEDIN_SORT} ({order}) · "
              f"LINKEDIN_CONTENT_TYPE={Config.LINKEDIN_CONTENT_TYPE or 'all posts'} · "
              f"LINKEDIN_SCRAPE_DAYS={days} ({date_filter})")
     out = []
