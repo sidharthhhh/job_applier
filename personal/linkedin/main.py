@@ -192,9 +192,8 @@ def run_pipeline(scrape_only: bool = False):
             run_scraper(page, on_batch=process_batch,
                         skip_query=lambda q: db.query_key(q) in recent,
                         on_query_done=db.mark_query_done, **incremental)
-        except (KeyboardInterrupt, BrowserClosedError) as stop:
-            how = "the browser window was closed" if isinstance(stop, BrowserClosedError) else "by you"
-            log.warning(f"\n[Pipeline] ⚠️  Stopped ({how}) — everything from completed queries is already saved "
+        except KeyboardInterrupt:
+            log.warning(f"\n[Pipeline] ⚠️  Stopped by you — everything from completed queries is already saved "
                   f"({scrape_stats['posts']} posts, {scrape_stats['new_emails']} new emails).")
             raise
         finally:
