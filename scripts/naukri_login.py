@@ -39,12 +39,12 @@ def login_interactively():
             headless=False,
             args=[
                 "--disable-blink-features=AutomationControlled",
-                "--window-size=1366,768",
+                "--start-maximized",
             ]
         )
         context = browser.new_context(
             user_agent=USER_AGENT,
-            viewport={"width": 1366, "height": 768},
+            no_viewport=True,
             locale="en-IN",
             timezone_id="Asia/Kolkata",
         )

@@ -148,14 +148,16 @@ def _build_persistent_context(playwright, headless: bool = False):
         "user_data_dir": profile_dir,
         "headless": headless,
         "args": common_args,
-        "viewport": {"width": 1440, "height": 900},
         "locale": "en-US",
         "timezone_id": "Asia/Kolkata",
         "color_scheme": "light",
     }
     if headless:
         # Never expose 'HeadlessChrome' in User-Agent when running headless
+        launch_kwargs["viewport"] = {"width": 1440, "height": 900}
         launch_kwargs["user_agent"] = get_random_user_agent()
+    else:
+        launch_kwargs["no_viewport"] = True
 
     try:
         context = playwright.chromium.launch_persistent_context(

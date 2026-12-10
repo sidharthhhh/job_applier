@@ -71,7 +71,7 @@ def main():
                 "AppleWebKit/537.36 (KHTML, like Gecko) "
                 "Chrome/124.0.0.0 Safari/537.36"
             ),
-            viewport={"width": 1366, "height": 768},
+            no_viewport=True,
             locale="en-US",
             timezone_id="Asia/Kolkata",
         )
