@@ -9,19 +9,31 @@ Researches startups for outreach. **Where companies come from** (`--source`):
 | `yc` (default) | Hiring YC startups matching your field | YC open dataset (yc-oss) |
 | `wellfound` | Startups from the jobs your **Wellfound automator already scraped** (~730 companies) | No extra Wellfound requests. Adds team size, pay, pitch and Wellfound link |
 | `boards` | Companies hiring on **Himalayas, WeWorkRemotely, Remotive, Jobicy, RemoteOK, Working Nomads, Arbeitnow, HN "Who is hiring"** | Live via Remote Radar's fetchers. `--sources himalayas,weworkremotely` picks boards |
+| `hn` | Companies posting in Hacker News' monthly **"Ask HN: Who is hiring?"** threads (the last `CI_HN_MONTHS`, default 2) | Official HN Search API (Algolia), never the HN website. See [HN "Who is hiring?"](#hn-who-is-hiring---source-hn) below |
 | `remoteintech` | ~870 remote-friendly tech companies from [Remote In Tech](https://remoteintech.company/companies/) | One public page. Filtered by `CI_REGIONS`: worldwide companies plus your regions (India counts as Asia) |
 | `oss` | ~1,200 commercial open-source companies from [Awesome-OSS-Companies](https://github.com/Chinstrap-Community/Awesome-OSS-Companies) | One file. Filtered by `CI_COMPANY_KEYWORDS` when set. Its data licence is non-commercial (CC BY-NC 4.0): fine for your own job search, don't republish the list |
 | `techstars` | ~2,800 Techstars portfolio companies from the company sitemap of [Techstars' job board](https://jobs.techstars.com/jobs) | Names only; websites are found like board names below |
-| `all` | All of the above, **merged**: one profile per company with every source and job | |
+| `all` | All of the above, **merged**: one profile per company with every source and job. With `hn` in the mix, the `boards` pass skips `hn_hiring` (the same threads, read more thinly) | |
 | `--domain` / `--domains-file` | Exactly the companies you name | |
 
-For `wellfound` / `boards`, only companies with at least one job matching **your** roles are kept, ranked by number of matching openings. The lists (`remoteintech`, `oss`, `techstars`) say who exists, not who is hiring: research checks each company's own job board, and companies with open roles for you come first in the export and outreach. Boards and Techstars list company *names*, so the website is found automatically:
+For `wellfound` / `boards` / `hn`, only companies with at least one job matching **your** roles are kept, ranked by number of matching openings. The lists (`remoteintech`, `oss`, `techstars`) say who exists, not who is hiring: research checks each company's own job board, and companies with open roles for you come first in the export and outreach. Boards and Techstars list company *names*, so the website is found automatically:
 1. an apply link on the company's own site
 2. Wikidata (open data)
 3. a web search, if you set up a search key (see [Web search](#-web-search-optional-your-own-key))
 4. Clearbit's public company autocomplete (unofficial, so it is tried last)
 
 Search and Clearbit candidates are **verified** (the homepage must mention the company by name), and every result is cached. Companies whose website can't be found still appear in the export with their listed jobs.
+
+#### HN "Who is hiring?" (`--source hn`)
+
+Each month's thread has a few hundred company posts written as `Company | Role | Location | …`. Each post is read for:
+
+- **The company, its roles and where they are:** several roles in one post become separate jobs, including roles listed under the first line. Remote, hybrid or onsite comes from the post's first line.
+- **Its website:** a link in the company part (`Acme (acme.dev)`), or a link whose host is the company's name (`careers.acme.dev` → `acme.dev`, `getacme.com`). About 6 in 10 posts give one, so fewer names need looking up.
+- **Its job board:** a Greenhouse, Lever, Ashby, Workable… link in the post is read through that board's official API during research (`job_board_found_by` = `hn hiring post`).
+- **The address it gives for applying:** used first for outreach, like before (posters promise to reply to applicants).
+
+Skipped: job-seeker posts, posts marked filled, role titles posted in place of a company name, and posts not open to you. Without `--city`, a post is open to you when it is placed in a `CI_REGIONS` country or city (`India` covers Bengaluru, Pune, Delhi NCR…), or, when `CI_REGIONS` includes `Remote`, when it is remote and not limited to another region ("REMOTE (US only)" is skipped). With `--city`, a post must be in or near the city, elsewhere in its country, or remote and open to that country. A company that posts every month is read from its newest post only. The run makes 1 + `CI_HN_MONTHS` API requests.
 
 For each company it collects:
 
@@ -41,7 +53,7 @@ For each company it collects:
 | **Launches & founders in their own words**: Launch HN / Show HN posts and stories about the company | Hacker News official public search API. A Launch HN post is usually the founders introducing themselves and their product ("Hi HN, we're Priya and Rahul…"). Only posts linking to or naming the company's own domain are kept. Turn off with `CI_USE_HN=false` |
 | **AI summary**: one-liner, overview, products + key features, target customers, use cases, business & pricing model, tech keywords, and **how your profile fits** | Your AI chain (Bedrock → Gemini → Grok), told to use **only** the crawled material and leave unknowns empty. Turn off with `--no-ai` |
 | Funding / valuation | Funding the company mentions itself ("raised $20M Series A") + market cap from Wikidata (public companies). *There is no free source for private-startup valuations.* |
-| **Funding news** | Recent posts from five startup-funding feeds (TechCrunch venture, Inc42, Entrackr, YourStory, Crunchbase News), read once per run and matched to the company by name or domain. Shown in the export only: funding is never given to the outreach AI. Turn off with `CI_USE_FUNDING_NEWS=false` |
+| **Funding news** | Funding stories from the last 12 months, read once per run and matched to the company by name or domain. Sources: TechCrunch venture, YourStory funding and Crunchbase News; Inc42 and Entrackr news, keeping only headlines about a raise ("raises $5 Mn", "bags ₹40 Cr", "Series A"); and Inc42's weekly **Funding Galore** table, one item per funded company with amount, round and sector (investors are left out). A feed with nothing new for 4 months is named in the log, since its address has probably moved. Shown in the export only: funding is never given to the outreach AI. Turn off with `CI_USE_FUNDING_NEWS=false` |
 | **Is it growing?** | Each run saves a dated snapshot of the company's open roles (`company_job_snapshots`, `company_jobs_seen`), so later runs show a trend such as "12 → 18 open roles since 2026-10-01 (7 new)". The data stays in your database. Turn off with `CI_TRACK_JOBS=false` |
 | **Is it real?** | DNS: mail provider, services named in SPF (e.g. HubSpot, SendGrid), DMARC policy and verification records (`CI_USE_DNS`). Domain age from the registry's official RDAP lookup (`CI_USE_RDAP`; some country domains such as `.io` and `.de` have none). Optional Tranco top-1M rank (`CI_USE_TRANCO=true`: downloads the ~10 MB list once a day into `cache/` and reads it locally; the list is never republished). For a small startup a missing signal means little: presence is evidence, absence is neutral |
 | **News** (optional) | Headlines from the last 3 months that name the company, from [GDELT](https://www.gdeltproject.org/) (free, keyless). About 20 seconds per company, so it is off unless you set `CI_USE_NEWS=true` |
@@ -54,6 +66,8 @@ python main.py --company-intel --profile myname                          # 25 hi
 python main.py --company-intel --profile myname --source wellfound      # startups from your scraped Wellfound jobs
 python main.py --company-intel --profile myname --source boards         # companies hiring on Himalayas, WWR, Remotive…
 python main.py --company-intel --profile myname --source boards --sources himalayas,weworkremotely
+python main.py --company-intel --profile myname --source hn             # companies in HN "Who is hiring?" open to you
+python main.py --company-intel --profile myname --source hn --city Bengaluru
 python main.py --company-intel --profile myname --source remoteintech   # remote-friendly companies (Remote In Tech)
 python main.py --company-intel --profile myname --source oss --keywords kubernetes   # open-source companies
 python main.py --company-intel --profile myname --source techstars      # Techstars portfolio companies
@@ -69,7 +83,7 @@ python main.py --company-intel --status                                    # sto
 python main.py --company-intel --export-only                               # export everything stored
 ```
 
-Settings (optional, in your profile env): `CI_SOURCE` (yc/wellfound/boards/remoteintech/oss/techstars/all), `CI_BOARDS`, `CI_BOARD_SEARCH_KEYWORDS` (default: `RR_SEARCH_KEYWORDS`), `CI_BOARD_CATEGORIES` (default: `RR_BOARD_CATEGORIES`), `CI_COMPANY_KEYWORDS` (default: none, so any startup), `CI_REGIONS`, `CI_LIMIT`, `CI_JOB_KEYWORDS`, `CI_MAX_TEAM_SIZE`, `CI_WORKERS`, `CI_MAX_PAGES_PER_SITE`, `CI_REFRESH_DAYS`, `CI_USE_WIKIDATA`, `CI_USE_GITHUB`, `CI_USE_FEEDS`, `CI_USE_HN`, `CI_USE_DNS`, `CI_USE_RDAP`, `CI_USE_FUNDING_NEWS`, `CI_TRACK_JOBS`, `CI_AI_SUMMARY` (default `true`), `CI_USE_NEWS`, `CI_USE_TRANCO` (default `false`), the [web search](#-web-search-optional-your-own-key) settings, and `GITHUB_TOKEN`. **Set a `GITHUB_TOKEN`** (a free personal access token with no scopes is enough): without it GitHub allows only 60 requests per hour, and with 2 per company (org + repos) the open-source/email lookups stop after ~30 companies.
+Settings (optional, in your profile env): `CI_SOURCE` (yc/wellfound/boards/hn/remoteintech/oss/techstars/vc/wikidata/all), `CI_BOARDS`, `CI_HN_MONTHS` (1–6, default 2), `CI_BOARD_SEARCH_KEYWORDS` (default: `RR_SEARCH_KEYWORDS`), `CI_BOARD_CATEGORIES` (default: `RR_BOARD_CATEGORIES`), `CI_COMPANY_KEYWORDS` (default: none, so any startup), `CI_REGIONS`, `CI_LIMIT`, `CI_JOB_KEYWORDS`, `CI_MAX_TEAM_SIZE`, `CI_WORKERS`, `CI_MAX_PAGES_PER_SITE`, `CI_REFRESH_DAYS`, `CI_USE_WIKIDATA`, `CI_USE_GITHUB`, `CI_USE_FEEDS`, `CI_USE_HN`, `CI_USE_DNS`, `CI_USE_RDAP`, `CI_USE_FUNDING_NEWS`, `CI_TRACK_JOBS`, `CI_AI_SUMMARY` (default `true`), `CI_USE_NEWS`, `CI_USE_TRANCO` (default `false`), the [web search](#-web-search-optional-your-own-key) settings, and `GITHUB_TOKEN`. **Set a `GITHUB_TOKEN`** (a free personal access token with no scopes is enough): without it GitHub allows only 60 requests per hour, and with 2 per company (org + repos) the open-source/email lookups stop after ~30 companies.
 
 ## 🎯 Fit score (why this company ranks here)
 

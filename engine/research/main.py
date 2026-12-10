@@ -42,6 +42,7 @@ from engine.research.config import CompanyIntelConfig as Config
 from engine.research.database import CompanyIntelDB
 from engine.research.enrichers import relevant_jobs
 from engine.research.fit import assess, sort_key
+from engine.research.hn_hiring import hn_companies
 from engine.research.places import (
     Matcher,
     company_city,
@@ -70,7 +71,7 @@ from engine.research.sources import (
     yc_in_city,
 )
 
-SOURCE_CHOICES = ["yc", "wellfound", "boards", *LIST_SOURCES, "vc", "wikidata", "all"]
+SOURCE_CHOICES = ["yc", "wellfound", "boards", "hn", *LIST_SOURCES, "vc", "wikidata", "all"]
 CITY_SOURCES = ("vc", "wikidata")          # part of --source all only when --city is set
 
 log = get_logger(__name__)
@@ -343,7 +344,7 @@ def add_tranco_ranks(profiles: list[dict], db=None, path: str | None = None, dow
 def collect_companies(client, db, args, matcher: Matcher | None = None) -> list[dict]:
     want = Config.SOURCE
     if want == "all":
-        use = {"yc", "wellfound", "boards", *LIST_SOURCES, *(CITY_SOURCES if matcher else ())}
+        use = {"yc", "wellfound", "boards", "hn", *LIST_SOURCES, *(CITY_SOURCES if matcher else ())}
     else:
         use = {want}
     if "wikidata" in use and matcher is None:
@@ -403,10 +404,24 @@ def collect_companies(client, db, args, matcher: Matcher | None = None) -> list[
         if unknown:
             log.error(f"[CLI ERROR] Unknown job board(s): {', '.join(unknown)}. Available: {', '.join(FETCHERS)}")
             sys.exit(2)
-        log.info(f"[Company Intel]   Fetching remote job boards: {', '.join(boards)}")
-        bc = board_companies(boards, keywords=Config.BOARD_SEARCH_KEYWORDS, categories=Config.BOARD_CATEGORIES)
-        log.info(f"[Company Intel]   Boards: {len(bc)} companies")
-        hiring_groups.append(bc)
+        if "hn" in use:       # the HN source reads the same threads in full: no second, thinner pass
+            boards = [b for b in boards if b != "hn_hiring"]
+        if boards:
+            log.info(f"[Company Intel]   Fetching remote job boards: {', '.join(boards)}")
+            bc = board_companies(boards, keywords=Config.BOARD_SEARCH_KEYWORDS, categories=Config.BOARD_CATEGORIES)
+            log.info(f"[Company Intel]   Boards: {len(bc)} companies")
+            hiring_groups.append(bc)
+    if "hn" in use:
+        months = Config.HN_MONTHS
+        log.info(f'[Company Intel]   Reading Hacker News "Who is hiring?" (last {months} monthly '
+                 f"thread{'s' if months != 1 else ''}, official HN Search API)...")
+        hn_stats: dict = {}
+        hn = hn_companies(client, months, [] if matcher else Config.REGIONS, matcher, hn_stats)
+        where = f"in or near {city}, or remote open to you" if matcher else ", ".join(Config.REGIONS) or "anywhere"
+        log.info(f"[Company Intel]   HN Who is hiring: {len(hn)} companies open to you ({where}) "
+                 f"of {hn_stats.get('posts', 0)} posts; {sum(1 for c in hn if c.get('domain'))} with their website "
+                 f"in the post")
+        hiring_groups.append(hn)
     # Wellfound / board companies: keep only those hiring for YOUR roles, most relevant openings first
     for g in hiring_groups:
         kept = []
@@ -741,8 +756,8 @@ def parse_args(argv=None) -> argparse.Namespace:
     p.add_argument("--profile", type=str, default=None)
     p.add_argument("--source", choices=SOURCE_CHOICES, default=None,
                    help="Where companies come from (default: CI_SOURCE, normally yc): yc, wellfound, boards, "
-                        "remoteintech, oss (open-source companies), techstars, vc (VC portfolio job boards), "
-                        "wikidata (companies based in --city), or all")
+                        "hn (Hacker News \"Who is hiring?\"), remoteintech, oss (open-source companies), techstars, "
+                        "vc (VC portfolio job boards), wikidata (companies based in --city), or all")
     p.add_argument("--sources", type=str, default=None,
                    help="Boards for --source boards/all, e.g. himalayas,weworkremotely")
     p.add_argument("--domain", action="append", help="Research this company domain (repeatable)")

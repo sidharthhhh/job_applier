@@ -3,7 +3,8 @@ engine/research/open_signals.py
 Is the company real, growing, in the news? Free, keyless signals (each one optional, CI_USE_* switches):
 
   · News: GDELT DOC 2.0 (free, commercial use with citation; rolling 3 months; ~20 s per query, so off by default)
-  · Funding news: five startup-funding RSS feeds, read once per run and matched to the company by name or domain
+  · Funding news: startup-funding RSS feeds, a weekly Indian roundup table and two news feeds filtered to funding
+    headlines (newest year only), read once per run and matched to the company by name or domain
   · DNS profile: mail provider (MX), services named in SPF, DMARC policy, verification records (TXT)
   · Domain age: RDAP, the registries' official lookup, found through IANA's bootstrap file (RFC 9224)
   · Tranco rank: the daily top-1M domain list, downloaded at most once a day and read locally (never republished)
@@ -20,9 +21,12 @@ import re
 import threading
 import time
 import zipfile
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
-from engine.research.signals import parse_feed
+from engine.core.log import get_logger
+from engine.research.signals import _date, _text, parse_feed
+
+log = get_logger(__name__)
 
 # ── News (GDELT) ────────────────────────────────────────────
 GDELT_DOC = "https://api.gdeltproject.org/api/v2/doc/doc"
@@ -63,43 +67,166 @@ def gdelt_news(client, name: str | None, limit: int = 5) -> list[dict]:
 
 
 # ── Funding news (RSS) ──────────────────────────────────────
-FUNDING_FEEDS = {
+FUNDING_FEEDS = {       # feeds that carry only funding stories
     "TechCrunch": "https://techcrunch.com/category/venture/feed/",
-    "Inc42": "https://inc42.com/tag/funding/feed/",
-    "Entrackr": "https://entrackr.com/rss",
     "YourStory": "https://yourstory.com/category/funding/feed",
     "Crunchbase News": "https://news.crunchbase.com/sections/venture/feed/",
 }   # EU-Startups' feed sits behind a bot challenge, so it is left out rather than worked around
+NEWS_FEEDS = {          # whole-site news feeds: only headlines that read like a funding story are kept
+    "Inc42": "https://inc42.com/buzz/feed/",          # inc42.com/tag/funding/feed/ stopped updating in July 2023
+    "Entrackr": "https://entrackr.com/rss",
+}
+ROUNDUP_FEEDS = {       # weekly tables of every round: one item per funded company
+    "Inc42": "https://inc42.com/tag/funding-galore/feed/",
+}
+FUNDING_MAX_AGE_DAYS = 365      # older stories are history, not "recent funding"
+STALE_FEED_DAYS = 120           # a feed whose newest item is older than this has probably moved
+
+FUNDING_HEADLINE = re.compile(
+    r"\b(?:rais(?:e|es|ed|ing)|secures?|secured|bags?|bagged|nets?|netted|closes?|closed|mops?\s+up|garners?|"
+    r"snags?|lands?|receives?|gets?|announces?|invests?|invested)\b[^.]{0,60}?"
+    r"(?:[$₹€£]|\brs\.?\s|\binr\b|\busd\b|\b(?:mn|million|bn|billion|cr|crore|lakh)\b|\bfunding\b|\bround\b|"
+    r"\bseed\b|\bseries\b|\bcapital\b|\bfunds?\b)"
+    r"|\b(?:pre-?seed|seed round|seed funding|series\s+[a-h]|pre-series|funding round|fundraise|bridge round|"
+    r"invests?\s+in)\b",
+    re.I)
+
+_DASH = {"", "-", "–", "—", "na", "n/a", "undisclosed"}
+
+
+def _cell(raw: str) -> str:
+    return re.sub(r"\s+", " ", _text(raw)).strip()
+
+
+def _row_date(raw: str) -> datetime | None:
+    for fmt in ("%d %b %Y", "%d %B %Y", "%b %d, %Y", "%B %d, %Y", "%Y-%m-%d"):
+        try:
+            return datetime.strptime(raw.strip(), fmt).replace(tzinfo=UTC)
+        except ValueError:
+            continue
+    return None
+
+
+def _column(header: list[str], *words: str) -> int | None:
+    """The first column whose heading contains the first word, else the second, and so on (headings are lower-case)."""
+    for word in words:
+        at = next((i for i, h in enumerate(header) if word in h), None)
+        if at is not None:
+            return at
+    return None
+
+
+def parse_roundup(xml_text: str) -> list[dict]:
+    """A weekly funding-roundup feed (Inc42 "Funding Galore") → one item per funded company in each post's table.
+
+    The columns are found by their headings, so a reordered table still reads right. Investors are left out on
+    purpose: that column names individual angels, and only the company matters here."""
+    def tag(block: str, name: str) -> str:
+        m = re.search(rf"<{name}>(.*?)</{name}>", block, re.S | re.I)
+        return m.group(1) if m else ""
+
+    out = []
+    for block in re.findall(r"<item\b.*?</item>", xml_text or "", re.S | re.I)[:30]:
+        link, posted = _text(tag(block, "link")), _date(_text(tag(block, "pubDate")))
+        body = re.sub(r"<!\[CDATA\[(.*?)\]\]>", r"\1", tag(block, "content:encoded"), flags=re.S)
+        for table in re.findall(r"<table\b.*?</table>", body, re.S | re.I):
+            rows = [[_cell(c) for c in re.findall(r"<t[dh]\b[^>]*>(.*?)</t[dh]>", tr, re.S | re.I)]
+                    for tr in re.findall(r"<tr\b.*?</tr>", table, re.S | re.I)]
+            if not rows:
+                continue
+            header = [h.lower() for h in rows[0]]
+            name_at = _column(header, "name")
+            if name_at is None:
+                continue
+            date_at, amount_at = _column(header, "date"), _column(header, "size", "amount")
+            round_at, sector_at = _column(header, "type", "stage"), _column(header, "subsector", "sector")
+
+            def get(row, at):
+                value = row[at] if at is not None and at < len(row) else ""
+                return "" if value.lower() in _DASH else value
+
+            for row in rows[1:]:
+                company = get(row, name_at)
+                if not company or len(row) < len(header) - 2:     # footnote rows ("Source: …") are one wide cell
+                    continue
+                when = _row_date(get(row, date_at))
+                if when is None or (posted and not posted - timedelta(days=60) <= when <= posted + timedelta(days=2)):
+                    when = posted                           # a typo in the table ("2926") falls back to the post date
+                if when is None:
+                    continue
+                amount, stage, sector = get(row, amount_at).rstrip("*").strip(), get(row, round_at), get(row, sector_at)
+                title = f"{company} raised {amount or 'funding'}" + (f" ({stage})" if stage else "")
+                title += (f" · {sector}" if sector else "") + " — weekly funding roundup"
+                out.append({"title": title[:160], "date": when.date().isoformat(), "url": link[:300],
+                            "company": company, "_when": when})
+    out.sort(key=lambda p: p["_when"], reverse=True)
+    return out
 
 
 class FundingNews:
-    """The funding feeds, read once (on first use) and shared by every company of the run."""
+    """The funding feeds, read once (on first use) and shared by every company of the run.
 
-    def __init__(self, feeds: dict[str, str] | None = None):
-        self.feeds = FUNDING_FEEDS if feeds is None else feeds
+    Three kinds: funding-only feeds (every item kept), whole-site news feeds (only funding headlines kept) and
+    weekly roundup tables (one item per company). Items older than `max_age_days` are dropped."""
+
+    def __init__(self, feeds: dict[str, str] | None = None, news: dict[str, str] | None = None,
+                 roundups: dict[str, str] | None = None, max_age_days: int = FUNDING_MAX_AGE_DAYS):
+        defaults = feeds is None and news is None and roundups is None
+        self.feeds = FUNDING_FEEDS if defaults else (feeds or {})
+        self.news = NEWS_FEEDS if defaults else (news or {})
+        self.roundups = ROUNDUP_FEEDS if defaults else (roundups or {})
+        self.max_age_days = max_age_days
+        self.stale: list[str] = []          # feeds that answered but have published nothing for months
         self._items: list[dict] | None = None
         self._lock = threading.Lock()
+
+    def _read(self, client, kind: str, url: str) -> list[dict]:
+        try:
+            text = client.get_feed(url) or ""
+            return parse_roundup(text) if kind == "roundup" else parse_feed(text)
+        except Exception:
+            return []
 
     def _load(self, client) -> list[dict]:
         with self._lock:
             if self._items is None:
+                now = datetime.now(UTC)
+                since, stale = now - timedelta(days=self.max_age_days), now - timedelta(days=STALE_FEED_DAYS)
                 items = []
-                for site, url in self.feeds.items():
-                    try:
-                        posts = parse_feed(client.get_feed(url) or "")
-                    except Exception:
-                        posts = []
-                    items += [{"title": p["title"], "url": p["url"], "date": p["date"], "site": site} for p in posts]
+                for kind, feeds in (("topic", self.feeds), ("news", self.news), ("roundup", self.roundups)):
+                    for site, url in feeds.items():
+                        posts = self._read(client, kind, url)
+                        if posts and max(p["_when"] for p in posts) < stale:
+                            self.stale.append(f"{site} ({url})")
+                        for p in posts:
+                            if p["_when"] < since or (kind == "news" and not FUNDING_HEADLINE.search(p["title"])):
+                                continue
+                            item = {"title": p["title"], "url": p["url"], "date": p["date"], "site": site}
+                            if p.get("company"):
+                                item["company"] = p["company"]
+                            items.append(item)
+                if self.stale:
+                    log.warning("[Company Intel] Funding feeds with nothing new for %d+ days (the URL may have "
+                                "moved): %s", STALE_FEED_DAYS, ", ".join(self.stale))
+                items.sort(key=lambda i: i["date"], reverse=True)
                 self._items = items
             return self._items
 
     def for_company(self, client, name: str | None, domain: str = "") -> list[dict]:
+        """Up to five funding items about the company, newest first. A roundup row matches on its company name only."""
         pattern = _name_re(name or "")
         dom = (domain or "").lower()
         if pattern is None and not dom:
             return []
-        return [i for i in self._load(client)
-                if (pattern and pattern.search(i["title"])) or (dom and dom in (i["title"] + " " + i["url"]).lower())][:5]
+        out = []
+        for i in self._load(client):
+            if "company" in i:
+                hit = bool(pattern and pattern.search(i["company"]))
+            else:
+                hit = bool((pattern and pattern.search(i["title"])) or (dom and dom in (i["title"] + " " + i["url"]).lower()))
+            if hit:
+                out.append({k: v for k, v in i.items() if k != "company"})
+        return out[:5]
 
 
 # ── DNS profile ─────────────────────────────────────────────

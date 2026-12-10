@@ -232,6 +232,10 @@ def research_company(company: dict, client, cfg) -> dict:
 
     # ── 2. Job boards (official public APIs) ───────────────
     prefetched: dict[str, list[dict]] = {}
+    for board, token in (profile["board_info"].get("ats_boards") or {}).items():
+        if board not in profile["job_boards"]:          # the company linked this board in its own HN post
+            profile["job_boards"][board] = token
+            profile["job_board_found_by"] = profile.get("job_board_found_by") or "hn hiring post"
     if not profile["job_boards"]:
         # Many careers pages render the job list with JavaScript, so the board link isn't in the HTML.
         # Try the company's likely board token directly on each public API (first hit wins).

@@ -139,12 +139,13 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         action="store_true",
         help="Research companies: founders + socials, public emails, funding, open jobs (YC open data or your domains)",
     )
-    parser.add_argument("--source", choices=["yc", "wellfound", "boards", "remoteintech", "oss", "techstars", "vc",
-                                             "wikidata", "all"],
+    parser.add_argument("--source", choices=["yc", "wellfound", "boards", "hn", "remoteintech", "oss", "techstars",
+                                             "vc", "wikidata", "all"],
                         default=None,
                         help="Company Intel: where companies come from (yc, wellfound, boards = Himalayas/WWR/…, "
-                             "remoteintech = Remote In Tech list, oss = open-source companies, techstars, "
-                             "vc = VC portfolio job boards, wikidata = companies based in --city, all)")
+                             "hn = Hacker News \"Who is hiring?\", remoteintech = Remote In Tech list, "
+                             "oss = open-source companies, techstars, vc = VC portfolio job boards, "
+                             "wikidata = companies based in --city, all)")
     parser.add_argument("--domain", action="append", help="Company Intel: research this domain (repeatable)")
     parser.add_argument("--domains-file", type=str, default=None, help="Company Intel: file with one domain per line")
     parser.add_argument("--regions", type=str, default=None, help="Company Intel: YC regions, e.g. Remote,India")

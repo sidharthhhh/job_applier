@@ -40,7 +40,7 @@ DEFAULT_VC_BOARDS = "jobs.accel.com,careers.antler.co,jobs.3one4capital.com"
 
 class CompanyIntelConfig:
     PROFILE_NAME: str = "default"
-    SOURCE: str = "yc"                      # yc | wellfound | boards | remoteintech | oss | techstars | vc | wikidata | all
+    SOURCE: str = "yc"                      # yc | wellfound | boards | hn | remoteintech | oss | techstars | vc | wikidata | all
     STORAGE: str = "auto"                  # auto (MongoDB, else a local file) | mongo | local
     CITY: str = ""                          # --city: companies based or hiring in this city ("" = anywhere)
     CITY_MODE: str = "any"                  # any | hq (based there) | jobs (your roles open there)
@@ -56,6 +56,7 @@ class CompanyIntelConfig:
     JOB_KEYWORDS: list[str] = []
     MAX_JOB_EXPERIENCE: float = 3.0
     BOARDS: list[str] = []                  # remote job boards used by --source boards/all
+    HN_MONTHS: int = 2                      # --source hn: monthly "Who is hiring?" threads read, newest first
     BOARD_SEARCH_KEYWORDS: list[str] = []   # search terms for boards that support search (Himalayas)
     BOARD_CATEGORIES: dict[str, list[str]] = {}  # categories of Remotive/Jobicy/RemoteOK/WWR (RR_BOARD_CATEGORIES)
 
@@ -71,7 +72,7 @@ class CompanyIntelConfig:
     USE_HN: bool = True                     # Hacker News launches (founders in their own words)
     USE_DNS_PROFILE: bool = True            # mail provider, SPF services, DMARC, verification records
     USE_RDAP: bool = True                   # domain registration date (official registry lookup)
-    USE_FUNDING_FEEDS: bool = True          # six startup-funding RSS feeds, matched by name/domain
+    USE_FUNDING_FEEDS: bool = True          # startup-funding RSS feeds + Inc42's weekly roundup, matched by name/domain
     USE_NEWS: bool = False                  # GDELT news (last 3 months; slow, so opt-in)
     USE_TRANCO: bool = False                # Tranco top-1M rank (downloads ~10 MB once a day; opt-in)
     TRACK_JOBS: bool = True                 # dated job snapshots → "open roles 12 → 18 since …"
@@ -133,6 +134,7 @@ class CompanyIntelConfig:
         cls.JOB_KEYWORDS = [k.lower() for k in _list(ps("CI_JOB_KEYWORDS", ",".join(BaseConfig.role_terms())))]
         cls.MAX_JOB_EXPERIENCE = float(s("CI_MAX_JOB_EXPERIENCE", str(BaseConfig.MAX_TARGET_EXPERIENCE)))
         cls.BOARDS = [b.lower() for b in _list(s("CI_BOARDS", s("RR_SOURCES", DEFAULT_BOARDS)))]
+        cls.HN_MONTHS = min(6, max(1, _int(s("CI_HN_MONTHS", "2"), 2)))
         cls.BOARD_SEARCH_KEYWORDS = _list(ps("CI_BOARD_SEARCH_KEYWORDS", ps("RR_SEARCH_KEYWORDS",
                                                                      ",".join(BaseConfig.search_terms(8)))))
         cls.BOARD_CATEGORIES = parse_board_categories(ps("CI_BOARD_CATEGORIES", ps("RR_BOARD_CATEGORIES", "")))
@@ -185,6 +187,9 @@ class CompanyIntelConfig:
             log.info(f"  VC boards        : {', '.join(cls.VC_BOARDS)} | new pages/run: {cls.VC_PAGES_PER_RUN}")
         if cls.SOURCE in ("boards", "all"):
             log.info(f"  Job boards       : {', '.join(cls.BOARDS)}")
+        if cls.SOURCE in ("hn", "all"):
+            log.info(f"  HN Who is hiring : last {cls.HN_MONTHS} monthly thread(s), open to "
+                     f"{'the city (or remote)' if cls.CITY else ', '.join(cls.REGIONS) or 'anywhere'}")
         if cls.SOURCE in ("yc", "oss", "remoteintech", "all"):
             log.info(f"  Company keywords : {', '.join(cls.COMPANY_KEYWORDS[:8])}{'…' if len(cls.COMPANY_KEYWORDS) > 8 else ''}")
             log.info(f"  Regions          : {'(replaced by the city)' if cls.CITY else ', '.join(cls.REGIONS) or 'any'}")

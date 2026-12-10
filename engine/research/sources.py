@@ -115,7 +115,8 @@ def group_by_company(rows: list[dict]) -> list[dict]:
                                     "sources": [], "listed_jobs": [], "links": [], "board_info": {}})
         if r["source"] not in g["sources"]:
             g["sources"].append(r["source"])
-        if r.get("job") and r["job"]["url"] not in {j["url"] for j in g["listed_jobs"]}:
+        # one HN post can list several roles under the same link: a job is its link and its title
+        if r.get("job") and (r["job"]["url"], r["job"]["title"]) not in {(j["url"], j["title"]) for j in g["listed_jobs"]}:
             g["listed_jobs"].append(r["job"])
         g["links"].extend(x for x in r.get("links", []) if x)
         for k, v in (r.get("info") or {}).items():
