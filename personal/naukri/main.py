@@ -33,6 +33,7 @@ from engine.core.log import get_logger, setup_logging
 from engine.mail.email_verifier import verify_email
 from personal.naukri.config import NaukriConfig as Config
 from personal.naukri.database.mongo_handler import NaukriMongoHandler
+from personal.naukri.recency import ago, newest_first
 from personal.naukri.session.session_manager import get_authenticated_browser, session_file
 
 log = get_logger(__name__)
@@ -108,6 +109,14 @@ def extract_emails_from_text(text: str) -> list[str]:
         if e.split("@")[-1].lower() not in IGNORE_EMAIL_DOMAINS and len(e) < 60:
             clean.append(e.lower())
     return list(set(clean))
+
+
+def apply_queue(not_applied: list[dict], relevant_ids: set, remaining: int, sort: str = "latest") -> list[dict]:
+    """The jobs to apply to this run: relevant, not applied yet, newest posted first (sort=latest), capped."""
+    pending = [j for j in not_applied if j.get("job_id") in relevant_ids]
+    if sort == "latest":
+        pending = newest_first(pending)
+    return pending[:max(0, remaining)]
 
 
 def print_status(db: NaukriMongoHandler):
@@ -213,6 +222,7 @@ def run_pipeline(args=None):
                     freshness_days=Config.FRESHNESS_DAYS,
                     max_per_keyword=Config.MAX_POSTS_PER_KEYWORD,
                     pages_per_search=Config.PAGES_PER_SEARCH,
+                    sort=Config.SORT,
                 )
                 new_saved = filtered_out = 0
                 for j in scraped_jobs:
@@ -258,14 +268,17 @@ def run_pipeline(args=None):
             remaining = max(0, Config.MAX_APPLIES_PER_DAY - applied_24h)
             if run_limit is not None:
                 remaining = min(remaining, max(0, int(run_limit)))
-            pending = [j for j in db.get_jobs_not_applied(Config.APPLY_COOLDOWN_DAYS)
-                       if j.get("job_id") in relevant_ids][:remaining]
+            pending = apply_queue(db.get_jobs_not_applied(Config.APPLY_COOLDOWN_DAYS), relevant_ids, remaining,
+                                  Config.SORT)
             log.info(f"[Apply] 📊 24h quota: {applied_24h}/{Config.MAX_APPLIES_PER_DAY} used"
-                  f"{f' | run limit {run_limit}' if run_limit is not None else ''} | {len(pending)} queued")
+                  f"{f' | run limit {run_limit}' if run_limit is not None else ''} | {len(pending)} queued"
+                  f"{' (newest first)' if Config.SORT == 'latest' else ''}")
 
             if dry_run:
                 for i, job in enumerate(pending, 1):
-                    log.info(f"  [DryRun {i}] {job.get('title')} @ {job.get('company')} | {job.get('apply_url')}")
+                    when = ago(job)
+                    log.info(f"  [DryRun {i}] {job.get('title')} @ {job.get('company')}"
+                             f"{f' · {when}' if when else ''} | {job.get('apply_url')}")
                 log.info("[Apply] 🧪 Dry run — no applications submitted")
             elif pending:
                 from personal.naukri.scraper.auto_apply import auto_apply_to_job
@@ -274,7 +287,8 @@ def run_pipeline(args=None):
                 try:
                     for i, job in enumerate(pending, 1):
                         title, company = job.get("title", ""), job.get("company", "")
-                        log.info(f"\n[Apply] [{i}/{len(pending)}] {title} @ {company}")
+                        when = ago(job)
+                        log.info(f"\n[Apply] [{i}/{len(pending)}] {title} @ {company}{f' · {when}' if when else ''}")
                         try:
                             result = auto_apply_to_job(page2, job, candidate)
                         except Exception as err:

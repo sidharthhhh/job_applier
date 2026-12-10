@@ -9,6 +9,8 @@ Searches Naukri with `NAUKRI_KEYWORDS` (left out → your `YOUR_ROLE` titles), k
 
 Requires a saved Naukri session (`python scripts/naukri_login.py --profile devops`). The browser runs **visible** by default because Naukri blocks headless browsers.
 
+**Newest jobs first (default):** each search opens on Naukri's **Sort by: Date**, so the newest jobs are read first. Applying also goes newest first. Every job's posted label ("Just Now", "3 Days Ago") is turned into a posting time when its card is read, and the apply queue is ordered by it. Your daily quota goes to the freshest jobs, including saved jobs in `--apply-only` runs. The log shows each job's age (`[Apply] [1/20] DevOps Engineer @ Acme · posted 2 hours ago`). If Naukri ever shows a different sort on the results page, the log says so, and applying still goes newest first. `NAUKRI_SORT=relevance` in your `profile.env` switches back to Naukri's own ranking and the saved order.
+
 **How many jobs:** every keyword in `NAUKRI_KEYWORDS` is a separate search. `NAUKRI_PAGES_PER_SEARCH` sets how many result pages each search reads, and `NAUKRI_MAX_POSTS_PER_KEYWORD` caps jobs **per keyword** (each keyword gets its own budget). `NAUKRI_FRESHNESS_DAYS` sets how recent jobs must be. A wide setup (~28 keywords × 5 pages × 30 days) collects many more jobs but takes 20–30 minutes to scrape. Applying is still capped by `NAUKRI_MAX_APPLIES_PER_DAY` and by Naukri's own daily limit.
 
 ```shell

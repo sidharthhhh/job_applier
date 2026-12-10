@@ -17,6 +17,7 @@ if hasattr(sys.stderr, "reconfigure"):
 
 from engine.core.config import Config as BaseConfig
 from engine.core.log import get_logger
+from personal.naukri.recency import DEFAULT_SORT, sort_setting
 
 log = get_logger(__name__)
 
@@ -57,6 +58,7 @@ class NaukriConfig:
     KEYWORDS: list[str] = []
     LOCATIONS: list[str] = []
     FRESHNESS_DAYS: int = 15
+    SORT: str = DEFAULT_SORT        # latest: search by date + apply newest first | relevance: Naukri's ranking
     MAX_TARGET_EXPERIENCE: float = 3.0
     TARGET_ROLE_KEYWORDS: list[str] = []
     KUBERNETES_MODE: bool = False
@@ -119,6 +121,7 @@ class NaukriConfig:
             cls.KEYWORDS = _list(ps("NAUKRI_KEYWORDS", ",".join(BaseConfig.search_terms(10))))
         cls.LOCATIONS = _list(ps("NAUKRI_LOCATIONS", ""))
         cls.FRESHNESS_DAYS = _int(s("NAUKRI_FRESHNESS_DAYS", "15"), 15)
+        cls.SORT = sort_setting(s("NAUKRI_SORT", DEFAULT_SORT))
         cls.MAX_TARGET_EXPERIENCE = float(
             s("NAUKRI_MAX_TARGET_EXPERIENCE", str(BaseConfig.MAX_TARGET_EXPERIENCE))
         )
@@ -179,6 +182,9 @@ class NaukriConfig:
         log.info(f"  Keywords         : {', '.join(cls.KEYWORDS) or '⚠️ none: set YOUR_ROLE or NAUKRI_KEYWORDS'}")
         log.info(f"  Locations        : {loc_display}")
         log.info(f"  Freshness Filter : {fresh_display}")
+        order = ("Newest first (search by date, newest jobs applied first)" if cls.SORT == "latest"
+                 else "Naukri relevance (NAUKRI_SORT=relevance)")
+        log.info(f"  Order            : {order}")
         log.info(f"  Target Max Exp   : <= {cls.MAX_TARGET_EXPERIENCE} years")
         log.info(f"  Browser Mode     : {'Headless' if cls.HEADLESS else 'Visible Chrome (safe from Akamai WAF)'}")
         log.info(f"  Auto Apply       : {'✅ Yes' if cls.AUTO_APPLY else '❌ No'}")
