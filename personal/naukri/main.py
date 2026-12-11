@@ -283,12 +283,16 @@ def run_pipeline(args=None):
             elif pending:
                 from personal.naukri.scraper.auto_apply import auto_apply_to_job
                 limit_hit = False
+                queued_at = datetime.now(UTC)
                 p2, browser2, _context2, page2 = get_authenticated_browser(headless=Config.HEADLESS)
                 try:
                     for i, job in enumerate(pending, 1):
                         title, company = job.get("title", ""), job.get("company", "")
                         when = ago(job)
                         log.info(f"\n[Apply] [{i}/{len(pending)}] {title} @ {company}{f' · {when}' if when else ''}")
+                        if db.handled_since(job.get("job_id", ""), queued_at):
+                            log.info("[Apply] ⏭️  Already handled by another run (other profile / terminal) — skipping")
+                            continue
                         try:
                             result = auto_apply_to_job(page2, job, candidate)
                         except Exception as err:

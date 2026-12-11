@@ -10,6 +10,11 @@ An address counts as already emailed if it appears in ANY of:
 Comparison is case- and whitespace-insensitive. By default an address is never emailed twice
 (EMAIL_RECONTACT_DAYS=0). Set EMAIL_RECONTACT_DAYS=N to allow a follow-up after N days.
 
+Runs at the same time (other profiles, other platforms, other terminals) never both email one address: each
+send first claims the address (collection email_send_claims, one document per address), checks the ledger again,
+and gives the claim back after the send is recorded. A claim left by a run that crashed mid-send can be taken
+over after CLAIM_STALE_MINUTES.
+
 It also keeps your do-not-contact list (collection do_not_contact): addresses or whole domains that asked not to
 be emailed. Every mailer refuses them, on every platform, forever (until you remove the entry yourself):
     job-applier --do-not-contact someone@acme.com     (or acme.com for the whole company)
@@ -18,6 +23,7 @@ be emailed. Every mailer refuses them, on every platform, forever (until you rem
 from __future__ import annotations
 
 import os
+import uuid
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
@@ -28,6 +34,8 @@ LEDGER_COLLECTION = "email_send_ledger"
 DRAFT_QUEUE_COLLECTION = "email_draft_queue"        # engine/mail/draft_queue.py
 DRAFT_SKIP_STATUSES = ("queued", "discarded")
 DNC_COLLECTION = "do_not_contact"
+CLAIMS_COLLECTION = "email_send_claims"
+CLAIM_STALE_MINUTES = 15
 PLATFORM_SENT_COLLECTIONS = ("sent_emails", "wf_sent_emails", "naukri_sent_emails", "rr_sent_emails")
 
 
@@ -74,6 +82,7 @@ class SentRegistry:
         self._last_sent: dict[str, datetime | None] = {}
         self._blocked: set[str] = set()
         self._drafts: dict[str, str] = {}       # address → draft-queue status (queued / discarded)
+        self._owner = uuid.uuid4().hex          # this run, in email_send_claims
         self._load()
 
     @property
@@ -216,6 +225,36 @@ class SentRegistry:
         except DuplicateKeyError:
             pass
         self._last_sent[e] = now
+
+    def claim(self, email: str) -> bool:
+        """
+        Reserve an address for one send, so two runs at the same time can never both email it. False = another
+        run is emailing it right now. A claim older than CLAIM_STALE_MINUTES (a crashed run) is taken over.
+        Give it back with release() once the send is recorded (or failed).
+        """
+        e = normalize(email)
+        if not e:
+            return False
+        now = datetime.now(UTC)
+        claims = self.primary_db[CLAIMS_COLLECTION]
+        try:
+            claims.insert_one({"_id": e, "owner": self._owner, "claimed_at": now})
+            return True
+        except DuplicateKeyError:
+            stale = now - timedelta(minutes=CLAIM_STALE_MINUTES)
+            taken = claims.update_one({"_id": e, "$or": [{"owner": self._owner}, {"claimed_at": {"$lt": stale}}]},
+                                      {"$set": {"owner": self._owner, "claimed_at": now}})
+            return taken.matched_count == 1
+
+    def release(self, email: str) -> None:
+        """Give back this run's claim on an address (another run's claim is left alone)."""
+        e = normalize(email)
+        if not e:
+            return
+        try:
+            self.primary_db[CLAIMS_COLLECTION].delete_one({"_id": e, "owner": self._owner})
+        except PyMongoError:
+            pass
 
     def mark_extracted_as_sent(self) -> int:
         """Repair: set status='sent' on saved recruiter emails that were already emailed (any platform)."""

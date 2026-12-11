@@ -242,7 +242,8 @@ class LocalClient:
         os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
         self.path = path
         self.lock = threading.Lock()
-        self.conn = sqlite3.connect(path, check_same_thread=False)
+        # timeout: a run in another terminal may be writing; wait for it instead of failing after 5 s
+        self.conn = sqlite3.connect(path, check_same_thread=False, timeout=30)
         self.conn.execute("PRAGMA journal_mode=WAL")
         self.conn.execute("CREATE TABLE IF NOT EXISTS docs(coll TEXT, id TEXT, body TEXT, PRIMARY KEY(coll, id))")
         self.admin = _Admin()

@@ -48,7 +48,11 @@ def _export_path() -> Path:
     base = EXPORT_CSV_K8S if Config.KUBERNETES_MODE else EXPORT_CSV
     if _TITLE_SUFFIX:
         base = base.with_name(base.stem + _TITLE_SUFFIX + base.suffix)
-    return base.with_name(base.stem + _SOURCES_SUFFIX + base.suffix) if _SOURCES_SUFFIX else base
+    if _SOURCES_SUFFIX:
+        base = base.with_name(base.stem + _SOURCES_SUFFIX + base.suffix)
+    # A named profile gets its own file, so profiles running at the same time never overwrite each other's export
+    profile = (Config.PROFILE_NAME or "default").strip().lower()
+    return base if profile == "default" else base.with_name(f"{base.stem}_{profile}{base.suffix}")
 
 
 _TITLE_GEO_LOCK = re.compile(
