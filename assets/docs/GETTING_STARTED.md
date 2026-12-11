@@ -271,7 +271,7 @@ Remote Radar and Company Intel need no login.
 
 ```shell
 python scripts/linkedin_login.py --profile myname     # saved to session/myname/ (cookies + browser data)
-python scripts/wellfound_login.py --profile myname    # check the feed loads, then press Enter here; saved to session/wellfound/
+python scripts/wellfound_login.py --profile myname    # sends WELLFOUND_EMAIL/PASSWORD, you finish any captcha/code; saved to session/wellfound/
 python scripts/naukri_login.py --profile myname       # saved automatically to session/naukri/
 ```
 

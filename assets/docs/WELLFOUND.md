@@ -10,6 +10,15 @@ Scrapes fresh listings, saves to MongoDB, applies to matches, and cold-emails re
 python main.py --wellfound --profile devops
 ```
 
+## Login (checked at the start of every run that applies)
+A run that applies makes sure it is logged in to Wellfound **before** it scrapes or applies:
+1. **Saved session:** the profile's cookies (`session/wellfound/wf_cookies_<profile>.json`) are checked on a Wellfound page. Logged in → the run goes on, and the cookies are saved again so they stay fresh.
+2. **Your saved login details:** if the session is missing or expired, it logs in with `WELLFOUND_EMAIL` and `WELLFOUND_PASSWORD` from your `profile.env` (the root `.env` for the default person).
+3. **You, in a visible window:** if that doesn't finish (a captcha, an email code, a wrong password, Google sign-in), a browser window opens on the login page with your details filled in, and a red banner says to log in there. Finish the login in that window. The run notices by itself and goes on, for up to 5 minutes. The session is saved, so the next runs start logged in.
+4. **Otherwise the run stops** before scraping or applying, with what to do. This happens when the wait runs out, when you close the window, or when nobody can log in (`NON_INTERACTIVE=true`: Docker, cron). In those cases, log in on your PC first: `python scripts/wellfound_login.py --profile devops`.
+
+A captcha is never solved or skipped for you: you solve it in the window. Each profile uses only its own saved session, never another person's. `--scrape-only` runs and `WF_AUTO_APPLY=false` runs don't need a login (role pages are public): they use your session or your saved details when they can, and otherwise go on logged out without waiting.
+
 ## Newest jobs first (default)
 Applying goes newest first: the jobs posted most recently are applied to before older ones, so your per-run limit (`WF_MAX_APPLIES_PER_DAY` or `--limit`) goes to the freshest jobs. This also applies to saved jobs in `--apply-only` runs, and `--status` lists the next jobs in that order.
 

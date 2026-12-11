@@ -50,7 +50,7 @@ from personal.wellfound.database.mongo_handler import WellfoundMongoHandler
 from personal.wellfound.recency import ago, newest_first
 from personal.wellfound.scraper.auto_apply import auto_apply_to_job
 from personal.wellfound.scraper.job_scraper import scrape_wellfound_jobs
-from personal.wellfound.session.session_manager import get_authenticated_browser
+from personal.wellfound.session.session_manager import WellfoundLoginError, get_authenticated_browser
 
 log = get_logger(__name__)
 
@@ -417,9 +417,16 @@ def run_pipeline(args=None):
             extra = " + any tech job" if Config.ANY_TECH_JOB else ""
             log.info(f"[Scrape] 🎯 Saving your roles: {', '.join(desired_title_keywords()[:8])}…{extra}")
             log.info(f"[Scrape] ✅ Applying only to jobs that fit your answers: {Config.answers_line()}")
-        playwright, browser, _context, page = get_authenticated_browser(
-            Config.EMAIL, Config.PASSWORD, headless, profile=Config.PROFILE_NAME
-        )
+        # A run that applies checks the login FIRST (before a long scrape); a scrape-only run can go on logged out
+        try:
+            playwright, browser, _context, page = get_authenticated_browser(
+                Config.EMAIL, Config.PASSWORD, headless, profile=Config.PROFILE_NAME,
+                required=Config.AUTO_APPLY and not scrape_only,
+            )
+        except WellfoundLoginError as e:
+            log.warning(f"\n[Pipeline] ❌ {e}")
+            db.close()
+            return
         scrape_stats: dict = {}
         try:
             # The broad role check runs WHILE scraping (unless --all-roles): other roles' posts are never saved.
@@ -535,9 +542,15 @@ def run_pipeline(args=None):
             order = ", newest first" if Config.SORT == "latest" else ""
             log.info(f"[Apply] 📋 {len(pending)} jobs queued for application "
                      f"(out of {pending_new} remaining unapplied{order})")
-            playwright2, browser2, _context2, page2 = get_authenticated_browser(
-                Config.EMAIL, Config.PASSWORD, headless, profile=Config.PROFILE_NAME
-            )
+            try:
+                playwright2, browser2, _context2, page2 = get_authenticated_browser(
+                    Config.EMAIL, Config.PASSWORD, headless, profile=Config.PROFILE_NAME
+                )
+            except WellfoundLoginError as e:
+                log.warning(f"\n[Pipeline] ❌ {e}")
+                log.warning("[Pipeline] No applications were sent.")
+                db.close()
+                return
             applied_count, external_count, ineligible_count, not_avail_count, failed_count = 0, 0, 0, 0, 0
             try:
                 for i, job in enumerate(pending, 1):
