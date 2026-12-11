@@ -119,7 +119,7 @@ def _open_menu(page, el) -> list[str]:
         options: list[str] = []
         for _ in range(4):
             time.sleep(0.2)
-            options = page.evaluate(DROPDOWN_OPTIONS_JS) or []
+            options = el.evaluate(DROPDOWN_OPTIONS_JS) or []
             if options:
                 break
         return options
@@ -162,7 +162,7 @@ def _type_and_pick(page, el, values: list[str]) -> str:
             page.keyboard.type(value, delay=40)
             for _ in range(6):                   # results are fetched as you type
                 time.sleep(0.25)
-                options = page.evaluate(DROPDOWN_OPTIONS_JS) or []
+                options = el.evaluate(DROPDOWN_OPTIONS_JS) or []
                 if options:
                     break
         except PlaywrightError as e:

@@ -341,13 +341,50 @@ EXTRACT_DROPDOWNS_JS = "(m) => {\n" + HELPERS_JS + r"""
     return out;
 }"""
 
-# Script 4: the options of the dropdown menu that is open now (menus can render outside the form).
-DROPDOWN_OPTIONS_JS = r"""() => {
-    const vis = el => !!(el.offsetParent || el.getClientRects().length);
+# Script 4: the options of the open menu of dropdown `el`, tagged data-ja-ddopt. Only its own menu: another
+# dropdown's menu that is still closing (or never closes) must not be read as this one's options. Looked for in
+# order: the list `el` says it controls (aria-controls / aria-owns), then the dropdown's own block, then a menu
+# rendered elsewhere on the page (a portal) that is not inside another dropdown's block.
+DROPDOWN_OPTIONS_JS = r"""(el) => {
+    const vis = e => !!(e.offsetParent || e.getClientRects().length);
+    const OPT = '[role="option"], [id*="-option-"]';
+    const PICKER = 'input[role="combobox"], input[aria-autocomplete], [role="combobox"], [data-ja-dd]';
+    const usable = e => vis(e) && e.getAttribute('aria-disabled') !== 'true';
+    const hasOptions = box => Array.from(box.querySelectorAll(OPT)).some(usable);
+    const related = (a, b) => a === b || a.contains(b) || b.contains(a);
     for (const old of document.querySelectorAll('[data-ja-ddopt]')) old.removeAttribute('data-ja-ddopt');
+
+    const pickers = Array.from(document.querySelectorAll(PICKER)).filter(vis);
+    const others = el ? pickers.filter(x => !related(x, el)) : [];
+    // a dropdown's block: the largest wrapper (a few levels up) holding no other dropdown
+    function blockOf(x) {
+        let box = x.parentElement;
+        for (let p = box, i = 0; p && p !== document.body && i < 6; p = p.parentElement, i++) {
+            if (pickers.some(y => !related(y, x) && p.contains(y))) break;
+            box = p;
+        }
+        return box;
+    }
+    let scope = null;
+    if (el) {
+        const outer = el.closest('[role="combobox"]');
+        for (const owner of [el, outer].filter(Boolean)) {
+            for (const attr of ['aria-controls', 'aria-owns']) {
+                for (const id of (owner.getAttribute(attr) || '').split(/\s+/).filter(Boolean)) {
+                    const t = document.getElementById(id);
+                    if (!scope && t && hasOptions(t)) scope = t;
+                }
+            }
+        }
+        if (!scope) {
+            const box = blockOf(el);
+            if (box && hasOptions(box)) scope = box;
+        }
+    }
+    const elsewhere = others.map(blockOf).filter(Boolean);
     const out = [];
-    for (const e of document.querySelectorAll('[role="option"], [id*="-option-"]')) {
-        if (!vis(e) || e.getAttribute('aria-disabled') === 'true') continue;
+    for (const e of (scope || document).querySelectorAll(OPT)) {
+        if (!usable(e) || (!scope && elsewhere.some(b => b.contains(e)))) continue;
         const t = (e.innerText || e.textContent || '').replace(/\s+/g, ' ').trim();
         if (!t || out.includes(t)) continue;
         e.setAttribute('data-ja-ddopt', String(out.length));

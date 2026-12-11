@@ -348,7 +348,7 @@ window.onModal = m => {
   const pick = (control, text) => control.insertAdjacentHTML('afterbegin', '<div class="x__single-value">' + text + '</div>');
   const src = m.querySelector('#src-input'), menu = m.querySelector('#src-menu');
   src.addEventListener('keydown', e => { if (e.key === 'ArrowDown') menu.hidden = false; });
-  src.addEventListener('blur', () => setTimeout(() => { menu.hidden = true; }, 0));
+  src.addEventListener('blur', () => { menu.hidden = true; });
   for (const o of menu.querySelectorAll('[role=option]')) o.addEventListener('click', () => {
     m.querySelector('#src .select__placeholder').remove(); pick(m.querySelector('#src'), o.textContent); menu.hidden = true; });
   const loc = m.querySelector('#loc-input'), locMenu = m.querySelector('#loc-menu');
@@ -405,6 +405,32 @@ def test_a_dropdown_choice_that_does_not_stick_is_reported_missing(site, candida
     assert report.missing == ["Are you currently located in the United States?*"]
     assert any("could not pick 'No'" in line for line in report.logs)
     assert report.changed == 0
+
+
+STICKY_MENUS = """
+<div><p>Preferred team*</p>
+  <div class="select__control" id="team"><input role="combobox" aria-autocomplete="list" id="team-input"></div>
+  <div class="select__menu" hidden><div role="option">Platform</div><div role="option">Data</div></div></div>
+<div><p>How did you hear about this job?*</p>
+  <div class="select__control" id="src"><input role="combobox" aria-autocomplete="list" id="src-input"></div>
+  <div class="select__menu" hidden><div role="option">LinkedIn</div><div role="option">Wellfound (AngelList)</div></div>
+</div>""" + SEND
+STICKY_SCRIPT = """window.onModal = m => {          // menus open on ArrowDown and never close
+  for (const input of m.querySelectorAll('input[role=combobox]'))
+    input.addEventListener('keydown', e => {
+      if (e.key === 'ArrowDown') input.parentElement.nextElementSibling.hidden = false; });
+};"""
+
+
+def test_each_dropdown_reads_only_its_own_menu(site, candidate):
+    from engine.forms import filler
+
+    modal = site.opened(STICKY_MENUS, STICKY_SCRIPT)
+    read = filler._read_dropdowns(site.page, modal, candidate)
+    # the first menu is still open when the second dropdown is read: its options are not the second one's
+    assert [(d["question"], d["options"]) for d in read] == [
+        ("Preferred team*", ["Platform", "Data"]),
+        ("How did you hear about this job?*", ["LinkedIn", "Wellfound (AngelList)"])]
 
 
 # ── how each question is read ─────────────────────────────────
