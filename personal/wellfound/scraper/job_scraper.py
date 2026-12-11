@@ -10,6 +10,7 @@ Structure confirmed from debug:
 
 Apply URL: https://wellfound.com/jobs/<id>-<slug>
 Pagination: page param in URL → /role/r/<slug>?page=2 etc.
+Posting time: JobListingSearchResult.liveStartAt (Unix seconds) → posted_at (see personal/wellfound/recency.py)
 """
 
 import json
@@ -23,6 +24,7 @@ from playwright.sync_api import Page
 from engine.core.log import get_logger
 from engine.core.text import extract_emails as _extract_emails
 from engine.core.text import parse_experience as _parse_experience
+from personal.wellfound.recency import live_start
 
 log = get_logger(__name__)
 
@@ -136,6 +138,7 @@ def _parse_apollo_state(page: Page) -> list[dict]:
                     "min_exp":     int(min_exp) if min_exp else 0,
                     "max_exp":     int(max_exp) if max_exp != 99 else 99,
                     "emails":      emails,
+                    "posted_at":   live_start(val.get("liveStartAt")),
                     "source":      "wellfound_apollo",
                 })
 
@@ -155,7 +158,7 @@ def _fill_experience(job: dict) -> None:
 
 
 def _new_stats() -> dict:
-    return {"pages": 0, "listings": 0, "kept": 0, "skipped": Counter()}
+    return {"pages": 0, "listings": 0, "dated": 0, "kept": 0, "skipped": Counter()}
 
 
 def _scrape_role_pages(
@@ -210,6 +213,7 @@ def _scrape_role_pages(
                 seen_ids.update(j["job_id"] for j in new)
                 stats["pages"] += 1
                 stats["listings"] += len(new)
+                stats["dated"] += sum(1 for j in new if j.get("posted_at"))
                 kept = []
                 for j in new:
                     j["role_slug"] = slug
@@ -282,4 +286,16 @@ def scrape_wellfound_jobs(
               f"on {stats['pages']} pages across {len(role_slugs)} roles")
     else:
         log.info(f"\n[WF Scraper] Total: {len(all_jobs)} jobs across {len(role_slugs)} roles")
+    _log_posting_dates(stats)
     return all_jobs
+
+
+def _log_posting_dates(stats: dict) -> None:
+    """How many listings (before the profile filter) came with a posting date. None means the page data changed."""
+    if not stats["listings"]:
+        return
+    if stats["dated"]:
+        log.info(f"[WF Scraper] 📅 {stats['dated']}/{stats['listings']} listings have a posting date")
+    else:
+        log.warning("[WF Scraper] ⚠️  Wellfound gave no posting dates (liveStartAt) on these pages: jobs are "
+                    "ordered by when they were saved instead of when they were posted")

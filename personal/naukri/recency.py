@@ -15,20 +15,15 @@ from __future__ import annotations
 import re
 from datetime import UTC, datetime, timedelta
 
+from engine.core import recency as _core
+from engine.core.recency import DEFAULT_SORT, sort_setting
+
+__all__ = ["DEFAULT_SORT", "SORT_PARAM", "ago", "newest_first", "posted_age_hours", "posted_at", "sort_setting"]
+
 SORT_PARAM = {"latest": "f", "relevance": "r"}      # Naukri's search URL: sort=f (date), sort=r (relevance)
-DEFAULT_SORT = "latest"
-_ALIASES = {"newest": "latest", "date": "latest", "recent": "latest", "fresh": "latest", "freshness": "latest",
-            "relevant": "relevance", "best": "relevance"}
 
 _UNIT_HOURS = (("min", 1 / 60), ("mo", 720.0), ("h", 1.0), ("d", 24.0), ("w", 168.0))   # first matching prefix
 _AGO = re.compile(r"(\d+)\s*(\+)?\s*(minutes?|mins?|hours?|hrs?|h|days?|d|weeks?|wks?|w|months?|mos?)\b")
-
-
-def sort_setting(raw: str | None) -> str:
-    """NAUKRI_SORT → latest | relevance. Empty or unknown → latest."""
-    value = (raw or "").strip().lower()
-    value = _ALIASES.get(value, value)
-    return value if value in SORT_PARAM else DEFAULT_SORT
 
 
 def posted_age_hours(label: str | None) -> float | None:
@@ -53,40 +48,25 @@ def posted_age_hours(label: str | None) -> float | None:
     return int(m.group(1)) * per + (1.0 if m.group(2) else 0.0)     # "30+ days" is older than "30 days"
 
 
-def _aware(dt: datetime) -> datetime:
-    return dt if dt.tzinfo else dt.replace(tzinfo=UTC)   # MongoDB hands back naive UTC datetimes
-
-
 def posted_at(job: dict, now: datetime | None = None) -> datetime | None:
     """When the job was posted: its saved posted_at, else its label counted back from when it was read."""
     if isinstance(job.get("posted_at"), datetime):
-        return _aware(job["posted_at"])
+        return _core.aware(job["posted_at"])
     age = posted_age_hours(job.get("posted_date"))
     if age is None:
         return None
     seen = job.get("scraped_at")
     if not isinstance(seen, datetime):
         seen = now or datetime.now(UTC)
-    return _aware(seen) - timedelta(hours=age)
+    return _core.aware(seen) - timedelta(hours=age)
 
 
 def newest_first(jobs: list[dict], now: datetime | None = None) -> list[dict]:
     """Jobs ordered by posting time, newest first; jobs without a usable date keep their order at the end."""
     now = now or datetime.now(UTC)
-    dated = [(posted_at(j, now), j) for j in jobs]
-    known = sorted(((t, j) for t, j in dated if t is not None), key=lambda tj: tj[0], reverse=True)
-    return [j for _, j in known] + [j for t, j in dated if t is None]
+    return _core.newest_first(jobs, lambda j: posted_at(j, now))
 
 
 def ago(job: dict, now: datetime | None = None) -> str:
     """'posted 3 days ago' for logs ('' when unknown). Counted from now, not from the card's old label."""
-    when = posted_at(job, now)
-    if when is None:
-        return ""
-    hours = max(0.0, ((now or datetime.now(UTC)) - when).total_seconds() / 3600)
-    if hours < 1:
-        return "posted under an hour ago"
-    if hours < 24:
-        return f"posted {int(hours)} hour{'s' if int(hours) != 1 else ''} ago"
-    days = int(hours // 24)
-    return f"posted {days} day{'s' if days != 1 else ''} ago"
+    return _core.ago(posted_at(job, now), now)

@@ -10,6 +10,7 @@ import re
 
 from engine.core.config import Config as BaseConfig
 from engine.core.log import get_logger
+from engine.core.recency import DEFAULT_SORT, sort_setting
 
 log = get_logger(__name__)
 
@@ -69,6 +70,7 @@ class WellfoundConfig:
     # ── Pipeline ─────────────────────────────────────────────────
     SCRAPE_MODE: bool = True                 # false = backlog mode: apply to jobs already saved in MongoDB
     AUTO_APPLY: bool = True                  # click Apply on Wellfound itself
+    SORT: str = DEFAULT_SORT                 # latest = apply to the newest jobs first | relevance = saved order
     APPLY_NOTE_MAX_WORDS: int = 80           # intro note sent with the application
     HEADLESS: bool = True
 
@@ -160,6 +162,7 @@ class WellfoundConfig:
 
         cls.SCRAPE_MODE = _switch("WF_SCRAPE_MODE", True)
         cls.AUTO_APPLY = _switch("WF_AUTO_APPLY", True)
+        cls.SORT = sort_setting(s("WF_SORT", DEFAULT_SORT))
         cls.HEADLESS = _switch("HEADLESS", True)
         cls.APPLY_NOTE_MAX_WORDS = _int("WF_APPLY_NOTE_MAX_WORDS", 80)
         cls.MAX_APPLIES_PER_DAY = _int("WF_MAX_APPLIES_PER_DAY", 40)
@@ -227,6 +230,9 @@ class WellfoundConfig:
         log.info(f"  Your Answers     : {cls.answers_line()}")
         log.info(f"  Location         : {cls.LOCATION_SLUG}")
         log.info(f"  Auto Apply       : {'✅ Yes' if cls.AUTO_APPLY else '❌ No'}")
+        order = ("Newest first (newest posted jobs applied first)" if cls.SORT == "latest"
+                 else "Order saved, oldest first (WF_SORT=relevance)")
+        log.info(f"  Order            : {order}")
         log.info(f"  Max Applies/Run  : {max_app}")
         log.info(f"  Apply Cooldown   : {cls.APPLY_COOLDOWN_DAYS} days")
         log.info(f"  Target Max Exp   : <= {cls.MAX_TARGET_EXPERIENCE} years")

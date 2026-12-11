@@ -50,8 +50,16 @@ class WellfoundMongoHandler:
             self.jobs.insert_one(doc)
             return True
         except DuplicateKeyError:
-            if profile and job.get("job_id"):
-                self.jobs.update_one({"job_id": job["job_id"]}, {"$addToSet": {"scraped_for": profile}})
+            update: dict[str, dict] = {}
+            if profile:
+                update["$addToSet"] = {"scraped_for": profile}
+            if job.get("posted_at"):                    # jobs saved before posting dates were read get one;
+                update["$set"] = {"posted_at": job["posted_at"]}    # a reposted job moves to its new date
+            if update and job.get("job_id"):
+                try:
+                    self.jobs.update_one({"job_id": job["job_id"]}, update)
+                except Exception as e:                  # never stop a run over a tag or a date
+                    log.info(f"[WF MongoDB] save_job update error: {e}")
             return False
         except Exception as e:
             log.info(f"[WF MongoDB] save_job error: {e}")

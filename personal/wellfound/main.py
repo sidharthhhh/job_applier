@@ -47,6 +47,7 @@ from engine.mail.email_verifier import verify_email
 from engine.mail.smtp_handler import SMTPHandler
 from personal.wellfound.config import WellfoundConfig as Config
 from personal.wellfound.database.mongo_handler import WellfoundMongoHandler
+from personal.wellfound.recency import ago, newest_first
 from personal.wellfound.scraper.auto_apply import auto_apply_to_job
 from personal.wellfound.scraper.job_scraper import scrape_wellfound_jobs
 from personal.wellfound.session.session_manager import get_authenticated_browser
@@ -137,6 +138,18 @@ def is_job_relevant(job: dict) -> tuple[bool, str]:
     )
 
 
+def apply_queue(candidates: list[dict], limit: int, sort: str = "latest") -> list[dict]:
+    """The jobs to apply to in this run. WF_SORT=latest orders them newest first BEFORE the limit, so the limit
+    goes to the freshest jobs; relevance keeps the order they came in (from MongoDB: the order saved)."""
+    ordered = newest_first(candidates) if sort == "latest" else list(candidates)
+    return ordered[:max(0, limit)]
+
+
+def _age(job: dict) -> str:
+    when = ago(job)
+    return f" · {when}" if when else ""
+
+
 def print_skip_summary(skipped, top: int = 4, label: str = "Not your profile") -> None:
     """Why listings were skipped (the most common reasons)."""
     if not skipped:
@@ -167,6 +180,8 @@ def print_status_report(cooldown_days: int = 30):
     stats = db.stats()
     unapplied = db.get_jobs_not_applied(cooldown_days)
     relevant = [j for j in unapplied if is_job_relevant(j)[0]]
+    if Config.SORT == "latest":
+        relevant = newest_first(relevant)
 
     applied_breakdown = Counter(d.get("status", "unknown") for d in db.applied.find({}, {"status": 1}))
 
@@ -193,12 +208,13 @@ def print_status_report(cooldown_days: int = 30):
     log.info(f"  📤 Cold Emails Sent          : {stats['total_emails_sent']}")
 
     if relevant:
-        log.info("\n  🔍 Next 5 Relevant Unapplied Jobs Ready to Apply:")
+        order = " (newest first)" if Config.SORT == "latest" else ""
+        log.info(f"\n  🔍 Next 5 Relevant Unapplied Jobs Ready to Apply{order}:")
         for idx, j in enumerate(relevant[:5], 1):
             title = j.get("title", "Unknown")
             comp = j.get("company", "Unknown")
             url = j.get("apply_url", "")
-            log.info(f"     {idx}. {title} @ {comp}\n        Apply URL: {url}")
+            log.info(f"     {idx}. {title} @ {comp}{_age(j)}\n        Apply URL: {url}")
 
     log.info("\n  💡 Action Commands:")
     log.info("     • Apply to unapplied jobs : python main.py --wellfound --apply-only")
@@ -509,13 +525,16 @@ def run_pipeline(args=None):
     if auto_apply_enabled and relevant and not scrape_only:
         print_step(3, f"AUTO-APPLY TO WELLFOUND JOBS (limit: {max_applies})")
         if apply_only:
-            pending = [j for j in relevant if j.get("job_id") not in already_applied_ids][:max_applies]
+            candidates = [j for j in relevant if j.get("job_id") not in already_applied_ids]
         else:
             jobs_to_apply = db.get_jobs_not_applied(cooldown_days, include_failed=retry_failed)
-            pending = [j for j in jobs_to_apply if j.get("job_id") in relevant_ids][:max_applies]
+            candidates = [j for j in jobs_to_apply if j.get("job_id") in relevant_ids]
+        pending = apply_queue(candidates, max_applies, Config.SORT)
 
         if pending:
-            log.info(f"[Apply] 📋 {len(pending)} jobs queued for application (out of {pending_new} remaining unapplied)")
+            order = ", newest first" if Config.SORT == "latest" else ""
+            log.info(f"[Apply] 📋 {len(pending)} jobs queued for application "
+                     f"(out of {pending_new} remaining unapplied{order})")
             playwright2, browser2, _context2, page2 = get_authenticated_browser(
                 Config.EMAIL, Config.PASSWORD, headless, profile=Config.PROFILE_NAME
             )
@@ -525,7 +544,7 @@ def run_pipeline(args=None):
                     try:
                         title_clean   = job.get("title", "")
                         company_clean = job.get("company", "")
-                        log.info(f"\n[Apply] [{i}/{len(pending)}] {title_clean} @ {company_clean}")
+                        log.info(f"\n[Apply] [{i}/{len(pending)}] {title_clean} @ {company_clean}{_age(job)}")
                         result = auto_apply_to_job(
                             page2, job,
                             Config.YOUR_NAME, Config.YOUR_ROLE,

@@ -10,6 +10,14 @@ Scrapes fresh listings, saves to MongoDB, applies to matches, and cold-emails re
 python main.py --wellfound --profile devops
 ```
 
+## Newest jobs first (default)
+Applying goes newest first: the jobs posted most recently are applied to before older ones, so your per-run limit (`WF_MAX_APPLIES_PER_DAY` or `--limit`) goes to the freshest jobs. This also applies to saved jobs in `--apply-only` runs, and `--status` lists the next jobs in that order.
+
+- Wellfound's role pages have no "newest first" option, so the scraper reads the same pages as before: the first 3 of each role page. A new job further down a role page is not seen. Each listing's go-live time (`liveStartAt` in Wellfound's page data) is saved with the job as `posted_at`.
+- A job without a go-live time counts as posted when it was saved, since it can't be newer than that. Jobs saved before this change get their real date the next time a scrape sees them.
+- The log shows each job's age: `[Apply] [1/20] DevOps Engineer @ Acme · posted 2 days ago`. After scraping it says how many listings had a date; if none did, it warns that Wellfound changed its page data.
+- `WF_SORT=relevance` switches back to the old order: the order jobs were saved in, oldest first.
+
 ## Only your roles are scraped and applied to
 Nothing about any field is built in. Each profile answers a few questions in its `profile.env`; unanswered ones use the defaults below.
 
