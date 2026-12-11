@@ -390,6 +390,11 @@ def _route(args: argparse.Namespace) -> None:
         run_apply_links(args)
         sys.exit(0)
     setup_logging(platform, args.profile, to_file=not args.status)     # --status is read-only: no log file
+    if not args.status:
+        # Other profiles / platforms run in parallel; a second run of THIS platform + profile waits for the first
+        from engine.core.run_lock import hold_run_lock
+        if not hold_run_lock(platform, args.profile):
+            sys.exit(0)
 
     # Route to other platforms if requested
     if args.naukri:

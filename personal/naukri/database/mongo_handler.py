@@ -104,6 +104,16 @@ class NaukriMongoHandler:
     def was_applied(self, job_id: str) -> bool:
         return self.applied.find_one({"job_id": job_id}) is not None
 
+    def handled_since(self, job_id: str, since: datetime) -> bool:
+        """Did any run record this job since `since`? Another profile sharing this database may have applied to it
+        after this run built its queue: checked just before applying, so a job is never applied to twice."""
+        if not job_id:
+            return False
+        try:
+            return self.applied.find_one({"job_id": job_id, "applied_at": {"$gte": since}}, {"_id": 1}) is not None
+        except Exception:
+            return False
+
     def get_applies_last_24h(self) -> int:
         """Count successful applications submitted in the last 24 hours."""
         cutoff = datetime.now(UTC) - timedelta(hours=24)

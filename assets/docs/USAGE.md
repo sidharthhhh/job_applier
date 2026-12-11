@@ -36,6 +36,20 @@ python -m engine.research.main --help
 - `--k8s` is always opt-in. Without it, nothing Kubernetes-specific (queries, strict filter, "immediate joiner" line) is applied.
 - Output is UTF-8 on every system, so `python main.py ... > run.log` works on Windows too.
 
+## 🧵 Running several at once
+
+Open a terminal per run and start them side by side: different profiles and different platforms run in parallel, with nothing to set up.
+```shell
+python main.py --profile myname                         # terminal 1: LinkedIn
+python main.py --naukri --profile myname                # terminal 2: Naukri
+python main.py --wellfound --profile myname_fullstack   # terminal 3: Wellfound, another profile
+python main.py --remote-radar --profile friend          # terminal 4: another person
+```
+- **One run per platform and profile:** a second run of the *same* platform for the *same* profile waits for the first one to finish, then starts by itself (`⏳ ... is already running in another terminal`). It would otherwise share the same browser profile, saved login and apply queue. Ctrl+C cancels the wait. In Docker / cron (`NON_INTERACTIVE=true`) it exits instead, so scheduled runs never pile up. The lock is released when a run ends, crashes or its terminal is closed. The login scripts (`scripts/*_login.py`) wait the same way. `--status` never waits.
+- **No email twice, even at the same moment:** before sending, a run claims the address in MongoDB (`email_send_claims`) and checks the send history again. A run in another terminal that reaches the same recruiter skips it. A claim left by a crashed run expires after 15 minutes.
+- **No job applied to twice:** profiles that share a database (`myname` and `myname_fullstack`) see each other's applications. Just before each application, Naukri and Wellfound skip a job another run applied to since this run built its queue.
+- **Separate files:** log files are named by platform, profile and time. Each named profile gets its own export (`exports/remote_contract_jobs_<profile>.csv`, `apply_links_<profile>.csv`, `linkedin_queries_<profile>.csv`).
+
 ## 🔗 Apply links from your LinkedIn posts
 
 Hiring posts often give a link instead of an email: a job on the company's job board, a Google Form, a careers page. `--apply-links` turns those into a checked to-do list. It reads the posts your LinkedIn runs already saved. The LinkedIn run itself is unchanged, and no browser or LinkedIn login is used.

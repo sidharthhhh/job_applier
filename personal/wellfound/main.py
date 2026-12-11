@@ -552,12 +552,16 @@ def run_pipeline(args=None):
                 db.close()
                 return
             applied_count, external_count, ineligible_count, not_avail_count, failed_count = 0, 0, 0, 0, 0
+            queued_at = datetime.now(UTC)
             try:
                 for i, job in enumerate(pending, 1):
                     try:
                         title_clean   = job.get("title", "")
                         company_clean = job.get("company", "")
                         log.info(f"\n[Apply] [{i}/{len(pending)}] {title_clean} @ {company_clean}{_age(job)}")
+                        if db.handled_since(job.get("job_id", ""), queued_at):
+                            log.info("[Apply] ⏭️  Already handled by another run (other profile / terminal) — skipping")
+                            continue
                         result = auto_apply_to_job(
                             page2, job,
                             Config.YOUR_NAME, Config.YOUR_ROLE,

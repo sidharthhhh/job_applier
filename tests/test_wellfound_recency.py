@@ -155,6 +155,9 @@ def test_apply_only_run_applies_newest_first(monkeypatch, sort, expected):
         def get_jobs_not_applied(self, *a, **k):
             return [dict(j) for j in backlog]
 
+        def handled_since(self, *a):
+            return False
+
         def stats(self):
             return dict.fromkeys(("total_jobs_scraped", "total_applied", "total_emails_found", "total_emails_sent"), 0)
 

@@ -114,6 +114,8 @@ if __name__ == "__main__":
     args = parser.parse_args()
     if args.profile:
         Config.load(args.profile)
+    from engine.core.run_lock import hold_run_lock
+    hold_run_lock("linkedin", Config.PROFILE_NAME)     # its Chrome profile can't be open in a running LinkedIn run
 
     log.info("=" * 55)
     log.info(f"  LinkedIn Cookie Export Tool (profile: {Config.PROFILE_NAME})")

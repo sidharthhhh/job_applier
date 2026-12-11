@@ -139,4 +139,6 @@ if __name__ == "__main__":
     parser.add_argument("--profile", type=str, default=None, help="Profile name under profiles/<name>/")
     args = parser.parse_args()
     NaukriConfig.load(args.profile)
+    from engine.core.run_lock import hold_run_lock
+    hold_run_lock("naukri", NaukriConfig.PROFILE_NAME)          # not while a Naukri run uses this login
     login_interactively()

@@ -2,7 +2,7 @@
 
 # Global Remote / Contract Radar (`--remote-radar`)
 
-Pulls roles in your field from public remote-job APIs (`RR_SOURCES`: Himalayas, Remotive, Jobicy, RemoteOK, HN "Who is hiring", WeWorkRemotely, Working Nomads, Arbeitnow). It keeps worldwide-eligible roles that match your keywords and experience (contract/freelance first) and exports all links to `exports/remote_contract_jobs.csv` (`exports/remote_contract_jobs_k8s.csv` with `--k8s`). Then it cold-emails any founder/recruiter emails found, after MX verification. No login needed.
+Pulls roles in your field from public remote-job APIs (`RR_SOURCES`: Himalayas, Remotive, Jobicy, RemoteOK, HN "Who is hiring", WeWorkRemotely, Working Nomads, Arbeitnow). It keeps worldwide-eligible roles that match your keywords and experience (contract/freelance first) and exports all links to `exports/remote_contract_jobs.csv` (`exports/remote_contract_jobs_k8s.csv` with `--k8s`; a named profile adds its name, e.g. `remote_contract_jobs_myname.csv`, so profiles never overwrite each other's export). Then it cold-emails any founder/recruiter emails found, after MX verification. No login needed.
 
 ```shell
 python main.py --remote-radar --profile devops --dry-run           # fetch + CSV + preview emails

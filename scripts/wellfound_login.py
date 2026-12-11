@@ -44,6 +44,8 @@ def main(argv=None) -> int:
         log.info(f"\n{e}")
         return 1
     profile = WellfoundConfig.PROFILE_NAME
+    from engine.core.run_lock import hold_run_lock
+    hold_run_lock("wellfound", profile)                         # not while a Wellfound run uses this login
     log.info(f"\n[Wellfound Login] Profile '{profile}' → {get_target_save_file(profile)}")
     try:
         playwright, browser, _context, _page = get_authenticated_browser(

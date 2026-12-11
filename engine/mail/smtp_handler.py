@@ -292,6 +292,35 @@ class SMTPHandler:
             return False
         return True
 
+    def _claim(self, norm: str, result: dict) -> bool:
+        """
+        Reserve the address for this send (SentRegistry.claim), then check the ledger again: a run in another
+        terminal may have emailed it since this run's check. False = skip it (result says why).
+        """
+        claim = getattr(self.registry, "claim", None)
+        if not callable(claim):
+            return True
+        if not claim(norm):
+            # Same status as a duplicate: every platform treats it as done (the other run is sending it)
+            result.update(status="skipped_duplicate", busy=True,
+                          error="Another run is emailing this address right now — skipped (never sent twice)")
+            log.info(f"[Mailer] ⏭️  Skipped {norm} — another run is emailing it right now")
+            return False
+        if self.registry is not None and self.registry.already_sent(norm):
+            self._release(norm)
+            result.update(status="skipped_duplicate", error="Already emailed earlier — skipped (never sent twice)")
+            log.info(f"[Mailer] ⏭️  Skipped {norm} — another run emailed it just now")
+            return False
+        return True
+
+    def _release(self, norm: str) -> None:
+        release = getattr(self.registry, "release", None)
+        if callable(release):
+            try:
+                release(norm)
+            except Exception:
+                pass
+
     # ─────────────────────────────────────────────────────────
     # DRAFTS MODE
     # ─────────────────────────────────────────────────────────
@@ -359,6 +388,17 @@ class SMTPHandler:
                 result["error"] = f"Cc/Bcc address refused ({extra[:60]}: invalid or on your do-not-contact list)"
                 result["permanent_failure"] = True
                 return result
+        if not self._claim(norm, result):        # another run is emailing this address right now
+            return result
+        try:
+            return self._send_prepared_now(norm, rcpts, data, subject, source, result)
+        finally:
+            self._release(norm)
+
+    def _send_prepared_now(self, norm: str, rcpts: list[str], data: bytes, subject: str, source: str,
+                           result: dict) -> dict:
+        registry = self.registry
+        assert registry is not None
         try:
             server = self._connect()
             server.sendmail(self.email, rcpts, data)
@@ -406,9 +446,18 @@ class SMTPHandler:
             return result
         assert self.registry is not None         # _precheck refuses to go on without the duplicate guard
         norm = (to_email or "").strip().lower()
-        if getattr(self, "delivery", "send") == "drafts":
-            return self._save_draft(to_email, norm, subject, body, result)
+        if not self._claim(norm, result):        # another run is emailing this address right now
+            return result
+        try:
+            if getattr(self, "delivery", "send") == "drafts":
+                return self._save_draft(to_email, norm, subject, body, result)
+            return self._send_now(to_email, norm, subject, body, result)
+        finally:
+            self._release(norm)
 
+    def _send_now(self, to_email: str, norm: str, subject: str, body: str, result: dict) -> dict:
+        """Send one email over SMTP and record it in the shared ledger (the guards already passed)."""
+        assert self.registry is not None
         try:
             # Always attach static signature (strips AI-written one, adds real one)
             body_with_sig = attach_signature(body)
