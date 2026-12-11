@@ -84,6 +84,13 @@ YN = ["Yes", "No"]
     ("Will you now or in the future require visa sponsorship to work in the US?", "Yes"),
     ("Are you authorized to work in India?", "Yes"),
     ("Do you require sponsorship?", "No"),                                  # remote, no country named
+    # "authorized … WITHOUT sponsorship" asks the opposite of "do you need sponsorship"
+    ("Are you legally authorized to work in the United States without requiring sponsorship?", "No"),
+    ("Can you work in India without visa sponsorship?", "Yes"),
+    # a hint after the question never flips it: what the question asks first decides
+    ("Will you require visa sponsorship to work in the US? (Answer No if you can work without sponsorship)", "Yes"),
+    ("Can you work in the US without sponsorship? Candidates who need sponsorship cannot be considered", "No"),
+    ("Is visa sponsorship required for you to work in the United States?", "Yes"),
     ("Are you willing to relocate?", "Yes"),
     ("Do you have 5+ years of experience with Kubernetes?", "No"),          # profile says 2
     ("Do you have 2+ years of experience with Docker?", "Yes"),
@@ -311,9 +318,19 @@ FORM_HTML_2 = """<!doctype html><html><body>
 </div></body></html>"""
 
 
-def test_id_linked_radio_labels_comboboxes_and_retries_in_a_real_browser(tmp_path):
+def test_id_linked_radio_labels_comboboxes_and_retries_in_a_real_browser(tmp_path, monkeypatch):
     sync_api = pytest.importorskip("playwright.sync_api")
+    import time
+    import types
+
+    from engine.forms import filler
+    from personal.wellfound.scraper import auto_apply
     from personal.wellfound.scraper.auto_apply import EXTRACT_QUESTIONS_JS, _handle_screening_questions
+
+    no_wait = types.SimpleNamespace(**{k: getattr(time, k) for k in dir(time) if not k.startswith("_")})
+    no_wait.sleep = lambda s: None          # the location box is typed into: don't wait for results that never come
+    monkeypatch.setattr(auto_apply, "time", no_wait)
+    monkeypatch.setattr(filler, "time", no_wait)
 
     page_file = tmp_path / "form2.html"
     page_file.write_text(FORM_HTML_2, encoding="utf-8")
@@ -345,3 +362,72 @@ def test_id_linked_radio_labels_comboboxes_and_retries_in_a_real_browser(tmp_pat
     finally:
         browser.close()
         pw.stop()
+
+
+# ── a blank answer says which setting would fill it ───────────
+def test_a_fact_the_profile_lacks_is_left_blank_and_names_its_setting():
+    p = {**PROFILE, "expected_salary": "", "mobile": ""}
+    questions = [q("q1", "number", "Desired salary (USD)*", required=True), q("q2", "tel", "Phone number"),
+                 q("q3", "text", "Gender"), q("q4", "url", "Kaggle profile")]
+
+    def no_ai(*a, **k):
+        raise AssertionError("facts the profile lacks are never guessed by the AI")
+
+    answers, logs = fa.answer_questions(questions, p, JOB, generate=no_ai)
+    assert all(a == {"value": "", "source": "missing"} for a in answers.values())
+    assert logs[0].endswith("(set EXPECTED_SALARY in your profile)")
+    assert logs[1].endswith("(set YOUR_MOBILE in your profile)")
+    assert logs[2].endswith("→ —")                       # personal question: blank on purpose, no hint
+    assert logs[3].endswith("(set YOUR_KAGGLE in your profile)")
+
+
+@pytest.mark.parametrize("question, hint", [
+    ("Current CTC (LPA)", " (set CURRENT_CTC in your profile)"),            # not the expected salary
+    ("Expected CTC", " (set EXPECTED_SALARY in your profile)"),
+    ("Email address", " (set SMTP_EMAIL in your profile)"),
+    ("Your LeetCode profile", " (set YOUR_LEETCODE in your profile)"),
+    ("Earliest start date", " (set NOTICE_PERIOD in your profile)"),
+    ("Favourite programming paradigm", " (not in your profile)"),
+    ("Gender", ""),
+])
+def test_the_setting_named_for_a_blank_answer(question, hint):
+    assert fa.setting_hint(question) == hint
+
+
+def test_a_long_option_list_is_narrowed_for_the_ai_keeping_the_candidates_own():
+    countries = [f"Country {i:03d}" for i in range(200)]
+    countries[150:150] = ["India"]
+    countries[180:180] = ["Other"]
+    shown = fa.prompt_options(countries, PROFILE)
+    assert len(shown) == fa.PROMPT_OPTION_LIMIT and "India" in shown and "Other" in shown
+    assert shown == [o for o in countries if o in shown]                   # in the list's own order
+    prompt = fa.build_prompt([q("q1", "select", "Nationality", countries)], PROFILE, JOB)
+    assert f"(the {fa.PROMPT_OPTION_LIMIT} most likely of {len(countries)})" in prompt
+    assert fa.prompt_options(["Yes", "No"], PROFILE) == ["Yes", "No"]
+
+
+def test_an_ai_answer_is_reused_for_the_same_question_only():
+    memory: dict = {}
+    calls = []
+
+    def ai(prompt, **kw):
+        calls.append(prompt)
+        return json.dumps({"q1": "Evening"})
+
+    shift = [q("q1", "radio", "Which shift do you prefer?", ["Morning", "Evening"])]
+    assert fa.answer_questions(shift, PROFILE, JOB, generate=ai, memory=memory)[0]["q1"]["value"] == "Evening"
+    answers, _logs = fa.answer_questions(shift, PROFILE, JOB, generate=ai, memory=memory)
+    assert answers["q1"] == {"value": "Evening", "source": "ai, remembered"} and len(calls) == 1
+    # other options, or a question about this job: asked again
+    fa.answer_questions([q("q1", "radio", "Which shift do you prefer?", ["Morning", "Evening", "Night"])],
+                        PROFILE, JOB, generate=ai, memory=memory)
+    fa.answer_questions([q("q1", "radio", "Which shift do you prefer for this role?", ["Morning", "Evening"])],
+                        PROFILE, JOB, generate=ai, memory=memory)
+    assert len(calls) == 3
+
+
+def test_intro_note_box_detection():
+    assert fa.wants_intro_note(q("q1", "textarea", "Why do you want to join Acme?"), PROFILE)
+    assert fa.wants_intro_note(q("q1", "textarea", ""), PROFILE)                         # an unlabelled note box
+    assert not fa.wants_intro_note(q("q1", "textarea", "Describe a production incident you resolved"), PROFILE)
+    assert not fa.wants_intro_note(q("q1", "text", "Why do you want to join Acme?"), PROFILE)

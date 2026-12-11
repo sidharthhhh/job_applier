@@ -83,18 +83,31 @@ WF_CONTRACT_JOBS=yes
 ```
 
 ## How application questions are answered
-Many companies add their own questions to the apply form. Each question is read together with its options, then answered in this order:
+Many companies add their own questions to the apply form. Each question is read together with its options, then answered in this order. A question's text is the text right above its own box (or its own label), never a neighbouring question's, so a LinkedIn box gets your LinkedIn link even when the form has no proper labels.
 
 | Step | Questions | Answer |
 |---|---|---|
 | 1. **Profile facts** | phone, email, name, location, time zone, salary (current and expected), notice period / start date, years of experience (total or per skill), education, "how did you hear about us" | From your profile. Skills in `YOUR_SKILLS` get your full years; other skills get `OTHER_SKILL_YEARS`. |
 | 2. **Links** | LinkedIn, GitHub, portfolio/website, X/Twitter, GitLab, LeetCode, HackerRank, Stack Overflow, Kaggle, blog, Dribbble, Behance, YouTube, resume link, "any other links" | From your profile (`YOUR_LINKEDIN`, `YOUR_TWITTER`, …). A link you haven't set is **left blank**, never faked. A portfolio question falls back to GitHub, then LinkedIn. |
-| 3. **Yes/No facts** | work authorization, visa sponsorship, relocation, 18+, background check, consent, "worked here before", "N+ years of X" | Decided truthfully. "Authorized to work in the **US**?" → **No** unless the US is in `WORK_AUTHORIZED_COUNTRIES`; "5+ years of Kubernetes?" compares with your real years. |
+| 3. **Yes/No facts** | work authorization, visa sponsorship, relocation, 18+, background check, consent, "worked here before", "N+ years of X" | Decided truthfully. "Authorized to work in the **US**?" and "authorized in the US **without** sponsorship?" → **No** unless the US is in `WORK_AUTHORIZED_COUNTRIES`; "Will you need sponsorship?" → **Yes**. "5+ years of Kubernetes?" compares with your real years. |
 | 4. **Diversity (EEO)** | gender, race/ethnicity, veteran, disability, pronouns | "Prefer not to say" when offered, otherwise left blank |
 | 5. **Everything else** | open questions, project descriptions, tool checklists, preferences | The AI writes them in **one request per form**, using your profile and the job description. Option answers must be one of the offered options. Checklists tick **only** skills you have. Long answers are written for that company and checked by the guardrails. The intro note goes only into note / cover-letter / "why us" boxes. |
 | 6. **Fallback** | anything the AI couldn't answer safely | A sensible general answer: never a bare "Yes" in a text box. A yes/no question that can't be decided truthfully is left unanswered rather than guessed. |
 
-Searchable dropdowns (e.g. location pickers) are left to the site's default. `--dry-run` prints every question with its answer and where it came from (`[rule]`, `[ai]`, `[fallback]`, `[missing]`), so you can check real forms before anything is submitted.
+Searchable dropdowns are opened and answered like any other dropdown. A location or country picker whose list is empty or very long gets your `CURRENT_LOCATION` typed in (city, then region, then country), and the closest match is picked: "India" picks India, not "British Indian Ocean Territory". A choice that doesn't stick is logged as `[missing]`. Long lists (countries, cities) are cut to the 60 most likely options before they go to the AI. A start-date box gets today plus your notice period, a rich-text box is filled like a text box, and a resume / CV upload box gets your `RESUME_PATH` file. Any other required upload (cover letter, transcript) is left for you and named in the log. A form in steps is filled one step at a time ("Next", up to 4 steps). AI answers to option questions are remembered for the rest of the run, so the next company asking the same question costs no AI call. Questions about "this role" or "our office" are always asked fresh. `--dry-run` prints every question with its answer and where it came from (`[rule]`, `[ai]`, `[fallback]`, `[missing]`), so you can check real forms before anything is submitted. A question your profile has no answer for is left blank and the log names the setting to fill in, e.g. `Desired Salary* → — (set EXPECTED_SALARY in your profile)`. The AI intro note is only written when the form has a box for it.
+
+## When an application doesn't go through
+| What happened | What the run does |
+|---|---|
+| The job page reloads or redirects itself while it is being read ("Execution context was destroyed") | Waits for the page to settle and reads it again; if it keeps moving, the job is opened once more. If it still fails, the job is saved as `retry` and comes back in the next run, at most 3 runs, then it counts as failed. |
+| Wellfound shows a captcha (bot check): on the job page, after clicking Apply, or after sending | Applying stops; nothing is saved for that job. Solve it in a window with `python scripts/wellfound_login.py --profile NAME`, then run again. The captcha is never bypassed. A job that was sent is checked on the next run ("Applied" on the page). |
+| Wellfound logged you out during the run | Applying stops with a message; the next run checks the login at the start. |
+| Wellfound says you have reached its application limit | Applying stops instead of failing every remaining job. Run again later. |
+| The modal (or the Apply link itself) sends you to the company's own site | Saved as **External ATS** with the link when there is one. A relative link (`/jobs/…/apply`) is Wellfound's own page, not an outside site. |
+| The form has steps, and one won't move on | The step's error messages are logged and the job is saved as **failed** with them (and a copy in `logs/wellfound_debug/`). |
+| The modal is not a form the bot knows | Saved as **failed** with the start of what the modal says, and a copy of it (HTML + screenshot) goes to `logs/wellfound_debug/` on your computer (newest 30 kept), so the cause can be seen and fixed. |
+| The send button starts disabled | The form is filled first; if the button is still disabled, the job is ineligible (Wellfound blocks your location or profile), or failed if a required question has no answer. |
+| The form rejects the send | Its error messages are logged, anything still empty is answered, and it is sent once more, but only if something new went in (the same form would only be rejected again). If it still doesn't go, it is saved as failed with the form's own reason. |
 
 ## Scrape Fresh Jobs Only
 ```shell
@@ -116,7 +129,7 @@ python main.py --wellfound --profile devops --apply-only --dry-run --limit 3
 ```
 
 ## Re-attempt Failed Applications
-Failed jobs and jobs without an apply button are skipped by default:
+Failed jobs and jobs without an apply button are skipped by default. `--retry-failed` tries failed jobs again, and also jobs an older version saved as "Submit button not found in modal" (that was the bot misreading the form, not the job). Jobs whose page only failed to load come back by themselves (see above):
 ```shell
 python main.py --wellfound --profile devops --apply-only --retry-failed
 ```

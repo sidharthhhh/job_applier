@@ -169,6 +169,7 @@ class CandidateProfile:
             "expected_salary": cls.profile_setting("EXPECTED_SALARY") or cls.EXPECTED_CTC,
             "timezone": cls.profile_setting("YOUR_TIMEZONE")
                         or ("IST (UTC+5:30)" if cls.candidate_country() == "India" else ""),
+            "resume_path": cls.RESUME_PATH,        # for a form's resume / CV upload box
         }
 
     # ── Links & facts for application forms ─────────────────────

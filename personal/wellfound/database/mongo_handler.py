@@ -14,6 +14,13 @@ from engine.core.log import get_logger
 
 log = get_logger(__name__)
 
+# A job whose page kept failing to load is saved as "retry" and tried again in the next run, at most this many
+# runs in all; after that it is saved as "failed" like any other failure.
+MAX_TRIES = 3
+# Results saved by older versions that were the bot misreading the apply form, not anything about the job:
+# --retry-failed tries those jobs again too.
+MISREAD_FORM_MESSAGES = ["Submit button not found in modal"]
+
 
 class WellfoundMongoHandler:
     def __init__(self, uri: str, db_name: str,
@@ -93,19 +100,17 @@ class WellfoundMongoHandler:
         if not include_failed:
             excluded_statuses.append("failed")
 
-        applied_ids = {
-            d["job_id"] for d in self.applied.find(
-                {
-                    "status": {"$in": excluded_statuses},
-                    "$or": [
-                        {"applied_at": {"$gte": cutoff_naive}},
-                        {"applied_at": {"$gte": cutoff_aware}},
-                        {"applied_at": {"$exists": False}},
-                    ],
-                },
-                {"job_id": 1}
-            )
+        handled: dict = {
+            "status": {"$in": excluded_statuses},
+            "$or": [
+                {"applied_at": {"$gte": cutoff_naive}},
+                {"applied_at": {"$gte": cutoff_aware}},
+                {"applied_at": {"$exists": False}},
+            ],
         }
+        if include_failed:
+            handled["message"] = {"$nin": MISREAD_FORM_MESSAGES}
+        applied_ids = {d["job_id"] for d in self.applied.find(handled, {"job_id": 1})}
         query = {}
         if applied_ids:
             query["job_id"] = {"$nin": list(applied_ids)}
@@ -122,10 +127,19 @@ class WellfoundMongoHandler:
 
     # ── Applied ──────────────────────────────────────────────────
     def save_application(self, result: dict) -> bool:
-        """Record or update a job application result."""
+        """Record or update a job application result. A "retry" (the job page kept failing to load) counts the
+        runs it was tried in; after MAX_TRIES it is saved as "failed", and `result` is changed to match so the
+        run reports what was saved."""
         try:
             doc = {**result, "applied_at": datetime.utcnow()}
             job_id = result.get("job_id")
+            if result.get("status") == "retry" and job_id:
+                before = self.applied.find_one({"job_id": job_id}, {"status": 1, "tries": 1}) or {}
+                tries = (int(before.get("tries") or 0) if before.get("status") == "retry" else 0) + 1
+                doc["tries"] = tries
+                if tries >= MAX_TRIES:
+                    doc.update(status="failed", message=f"{result.get('message', '')} (gave up after {tries} runs)")
+                    result.update(status=doc["status"], message=doc["message"])
             if job_id:
                 self.applied.update_one({"job_id": job_id}, {"$set": doc}, upsert=True)
             else:
