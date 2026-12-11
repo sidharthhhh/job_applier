@@ -60,6 +60,8 @@ How the pieces fit together, where the code lives, and how runs stay reliable.
 │   ├── ai/                     # router (provider chain), providers/ (bedrock, gemini, claude, openai_api, grok,
 │   │                           # ollama, assisted + clipboard), email_writer + email_templates + spam_check,
 │   │                           # guardrails, form_answers (application questions), relevance filters
+│   ├── forms/                  # Reads and fills an application form in the browser (any site): scripts.py
+│   │                           # (page scripts: questions, dropdowns, uploads, buttons), filler.py (fill_form)
 │   ├── mail/                   # smtp_handler (MIME, signature, resume), sent_registry (global "already emailed"
 │   │                           # guard), email_verifier (syntax + DNS MX)
 │   ├── research/               # Company Intel: sources, website resolver, extractors, enrichers, outreach

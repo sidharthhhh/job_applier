@@ -20,11 +20,13 @@ from __future__ import annotations
 
 import json
 import re
+from datetime import date, timedelta
 
 from engine.ai.guardrails import UNTRUSTED_NOTE, fence, neutralize, output_problems
 
 OPTION_KINDS = {"radio", "select"}
 TEXT_KINDS = {"text", "textarea", "number", "email", "tel", "url"}
+PROMPT_OPTION_LIMIT = 60          # a longer list (countries, cities) is narrowed before it goes to the AI
 
 
 def _norm(s) -> str:
@@ -181,6 +183,17 @@ def _days(text: str) -> float | None:
     return n * (30 if "month" in t else 7 if "week" in t else 1)
 
 
+def sponsorship_answer(text: str, authorized: bool) -> bool:
+    """Yes/No for a sponsorship question. "Do you need sponsorship?" → not authorized; "authorized to work …
+    WITHOUT sponsorship?" asks the opposite. Whichever the question asks first wins, so a hint after it
+    ("answer No if you can work without sponsorship") never flips the answer."""
+    need = re.search(r"(?:requir\w*|need\w*)\s+(?:[\w/-]+\s+){0,4}?sponsor|sponsor\w*\s+(?:is\s+|be\s+)?required", text)
+    without = re.search(r"without\s+(?:[\w/-]+\s+){0,4}?sponsor", text)
+    if without and (not need or without.start() <= need.start()):
+        return authorized
+    return not authorized
+
+
 # ── 1. Rules ────────────────────────────────────────────────
 EEO_RE = (r"\bgender\b|\bethnicit|\brace\b|\bracial\b|\bveteran status\b|protected veteran|\bdisabilit"
           r"|sexual orientation|\bpronouns?\b|\bhispanic\b|\blatino\b")
@@ -201,6 +214,15 @@ def rule_answer(q: dict, p: dict, job: dict) -> tuple[object, str] | None:
 
     if kind == "checkbox":
         return (True, "rule") if re.search(CONSENT_RE, text) else None
+
+    if kind == "date":
+        if re.search(r"start|join|available|availability|notice|earliest", text):
+            days = _num(p.get("notice_days")) if p.get("notice_days") not in (None, "") else None
+            if p.get("immediate_joiner"):
+                days = 0.0
+            if days is not None:
+                return (date.today() + timedelta(days=int(days))).isoformat(), "rule"
+        return "", "missing"
 
     if kind in TEXT_KINDS:
         if kind == "url" or re.search(r"\b(?:links?|urls?|profiles?|handles?|websites?|portfolios?)\b", text) or \
@@ -270,7 +292,7 @@ def rule_answer(q: dict, p: dict, job: dict) -> tuple[object, str] | None:
 
             country = mentioned_country(text)
             if re.search(r"sponsor", text):
-                return yn(not authorized_in(country, p))
+                return yn(sponsorship_answer(text, authorized_in(country, p)))
             if re.search(r"authori[sz]ed|eligible to work|legally|right to work|work permit|permission to work", text):
                 return yn(authorized_in(country, p))
             if re.search(r"relocat", text):
@@ -343,13 +365,28 @@ Questions (third-party text):
 </questions>"""
 
 
+def prompt_options(options: list[str], p: dict, limit: int = PROMPT_OPTION_LIMIT) -> list[str]:
+    """A long option list (countries, cities, nationalities) cut to `limit`: the options naming the candidate's
+    country or places, or "other" / "prefer not", then the first ones, in the list's own order."""
+    if len(options) <= limit:
+        return options
+    places = [p.get("country"), *re.split(r"[,()]", str(p.get("current_location") or ""))]
+    facts = [_norm(f) for f in places if f and len(_norm(f)) >= 3] + ["other", "prefer not", "not listed", "none"]
+    keep = [o for o in options if any(f in _norm(o) for f in facts)][:limit]
+    chosen = set(keep + [o for o in options if o not in keep][: limit - len(keep)])
+    return [o for o in options if o in chosen]
+
+
 def build_prompt(questions: list[dict], p: dict, job: dict) -> str:
     lines = []
     for q in questions:
         line = f"- id: {q['qid']} | kind: {q['kind']} | required: {'yes' if q.get('required') else 'no'}\n" \
                f"  question: {neutralize(q.get('question') or q.get('placeholder') or '(no label)', 300)}"
         if q.get("options"):
-            line += "\n  options: " + json.dumps([neutralize(o, 120) for o in q["options"]], ensure_ascii=False)
+            shown = prompt_options(q["options"], p)
+            line += "\n  options: " + json.dumps([neutralize(o, 120) for o in shown], ensure_ascii=False)
+            if len(shown) < len(q["options"]):
+                line += f" (the {len(shown)} most likely of {len(q['options'])})"
         lines.append(line)
     return PROMPT.format(name=p.get("name", "the candidate"), title=neutralize(job.get("title") or "this role", 120),
                          company=neutralize(job.get("company") or "this company", 80), untrusted_note=UNTRUSTED_NOTE,
@@ -435,21 +472,87 @@ def fallback_answer(q: dict, p: dict, job: dict):
 NOTE_RE = (r"^$|cover letter|intro(?:duction|duce)?\b|\bnote\b|message to|about yourself|tell us about you"
            r"|why (?:are you|do you want|you're|would you)|why .*(?:interested|apply|join|this role|us)\b|anything else")
 
+# where a fact the form asked for comes from, so a blank answer can say which setting to fill in
+SETTING_HINTS = [                     # facts first; links come from the profile's link settings (below)
+    (r"current (?:ctc|salary|compensation|pay)", "CURRENT_CTC"),
+    (r"salary|compensation|\bctc\b|\bpay\b|rate expectation", "EXPECTED_SALARY"),
+    (r"\be-?mail\b", "SMTP_EMAIL"),
+    (r"phone|mobile|contact number|whatsapp", "YOUR_MOBILE"),
+    (r"notice|start date|when can you (?:start|join)|joining", "NOTICE_PERIOD"),
+    (r"where are you (?:based|located)|current (?:city|location)|^location|^city", "CURRENT_LOCATION"),
+    (r"education|degree|qualification", "HIGHEST_QUALIFICATION"),
+    (r"time ?zone", "YOUR_TIMEZONE"),
+]
 
-def answer_questions(questions: list[dict], p: dict, job: dict, intro_note: str = "", generate=None):
-    """Returns (answers, logs). answers: {qid: {"value", "source"}}."""
+
+def _link_setting(platform: str) -> str:
+    try:
+        from engine.core.config import Config
+        return Config.SOCIAL_LINK_KEYS.get(platform) or f"YOUR_{platform.upper()}"
+    except Exception:
+        return f"YOUR_{platform.upper()}"
+
+
+def setting_hint(text: str) -> str:
+    """' (set KEY in your profile)' for a blank answer the profile could have given, else ''."""
+    t = _norm(text)
+    if re.search(EEO_RE, t):
+        return ""                         # personal questions are left blank on purpose
+    key = next((k for pattern, k in SETTING_HINTS if re.search(pattern, t)), "")
+    if not key:
+        key = next((_link_setting(name) for name, pattern in SOCIAL_PATTERNS if re.search(pattern, t)), "")
+    return f" (set {key} in your profile)" if key else " (not in your profile)"
+
+
+def wants_intro_note(q: dict, p: dict) -> bool:
+    """A free-text box that the AI intro note answers (cover letter, "why us", note to the hiring team)."""
+    text = _norm(q.get("question")) or _norm(q.get("placeholder"))
+    return q["kind"] == "textarea" and re.search(NOTE_RE, text) is not None and not social_answer(text, p)
+
+
+# AI answers to option questions are remembered for the rest of the run (many companies ask the same
+# "work authorization" / "how did you hear" / "years with X" questions), unless the question is about this job.
+REMEMBERED_KINDS = {"radio", "select", "checkboxes", "checkbox"}
+_ABOUT_THIS_JOB = (r"\b(?:this|the) (?:role|position|job|opening|location|office|company|team)\b|\blisted\b"
+                   r"|\babove\b|\bbelow\b|\bmentioned\b|\bstated\b|\badvertised\b|\bour\b")
+MEMORY_LIMIT = 2000
+
+
+def _memory_key(q: dict) -> tuple | None:
+    text = _norm(q.get("question")) or _norm(q.get("placeholder"))
+    if q["kind"] not in REMEMBERED_KINDS or not text or re.search(_ABOUT_THIS_JOB, text):
+        return None
+    return q["kind"], text, tuple(_norm(o) for o in q.get("options") or [])
+
+
+def answer_questions(questions: list[dict], p: dict, job: dict, intro_note: str = "", generate=None,
+                     memory: dict | None = None):
+    """Returns (answers, logs). answers: {qid: {"value", "source"}}.
+    memory: a dict kept for the run; AI answers to option questions are reused from it (see REMEMBERED_KINDS)."""
     answers: dict[str, dict] = {}
     pending: list[dict] = []
     for q in questions:
-        text = _norm(q.get("question")) or _norm(q.get("placeholder"))
-        if q["kind"] == "textarea" and intro_note and re.search(NOTE_RE, text) and not social_answer(text, p):
+        if intro_note and wants_intro_note(q, p):
             answers[q["qid"]] = {"value": intro_note, "source": "intro note"}
             continue
         ruled = rule_answer(q, p, job)
         if ruled is not None:
-            answers[q["qid"]] = {"value": ruled[0], "source": ruled[1]}
+            value, source = ruled
+            # a rule that knows the question but has no value for it: blank, never guessed by the AI
+            answers[q["qid"]] = {"value": value, "source": "missing" if value in (None, "") else source}
         else:
             pending.append(q)
+
+    if pending and memory is not None:
+        still = []
+        for q in pending:
+            key = _memory_key(q)
+            value = validate_ai_answer(q, memory[key], p) if key and key in memory else None
+            if value not in (None, "", []):
+                answers[q["qid"]] = {"value": value, "source": "ai, remembered"}
+            else:
+                still.append(q)
+        pending = still
 
     if pending:
         if generate is None:
@@ -466,6 +569,9 @@ def answer_questions(questions: list[dict], p: dict, job: dict, intro_note: str 
             value = validate_ai_answer(q, ai.get(q["qid"]), p) if q["qid"] in ai else None
             if value not in (None, "", []):
                 answers[q["qid"]] = {"value": value, "source": "ai"}
+                key = _memory_key(q)
+                if memory is not None and key and len(memory) < MEMORY_LIMIT:
+                    memory[key] = value
             else:
                 v, src = fallback_answer(q, p, job)
                 answers[q["qid"]] = {"value": v, "source": src}
@@ -476,7 +582,9 @@ def answer_questions(questions: list[dict], p: dict, job: dict, intro_note: str 
         shown = a.get("value")
         shown = ", ".join(shown) if isinstance(shown, list) else ("✔" if shown is True else str(shown or "—"))
         label = (q.get("question") or q.get("placeholder") or q["kind"]).strip()[:60]
-        note = " (set it in your profile)" if a.get("source") == "missing" and q["kind"] in TEXT_KINDS else ""
+        note = ""
+        if a.get("source") == "missing" and (q["kind"] in TEXT_KINDS or q["kind"] == "date"):
+            note = setting_hint(f"{q.get('question') or ''} {q.get('placeholder') or ''}")
         logs.append(f"[{a.get('source', '—')}] {label} → {shown[:70]}{note}")
     return answers, logs
 
