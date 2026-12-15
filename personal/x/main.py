@@ -32,6 +32,7 @@ class RunSummary:
     new_posts: int = 0
     new_people: int = 0
     stopped: str = ""                         # why the run ended early ("" = all searches done)
+    blocked: bool = False                     # X showed a check / error page: nothing more is opened this run
     results: list[SearchResult] = field(default_factory=list)
 
 
@@ -106,6 +107,7 @@ def run_searches(page, searches: list[tuple], store, rescrape=None,
         log.info(f"{TAG}    {res.read} read, {new} new — {res.stopped or 'done'}")
         if res.error is not None:
             summary.stopped = str(res.error)
+            summary.blocked = True
             log.warning(f"{TAG} 🛑 {res.error}")
             break
 
@@ -116,8 +118,10 @@ def run_searches(page, searches: list[tuple], store, rescrape=None,
 
 
 def run(searches: list[tuple], rescrape=None, max_per_tab: dict[str, int] | None = None,
-        prepare: Callable[[list[dict], dict], list[dict]] | None = None) -> RunSummary:
-    """Open the logged-in X browser (one X run per profile at a time), run the searches, close it."""
+        prepare: Callable[[list[dict], dict], list[dict]] | None = None,
+        after: Callable[..., None] | None = None) -> RunSummary:
+    """Open the logged-in X browser (one X run per profile at a time), run the searches, then `after(page, store,
+    summary)` while the browser is still open (analysis, author profiles), close it."""
     from engine.core.run_lock import hold_run_lock
     from personal.x.database.mongo_handler import XStore
     from personal.x.scraper.session_manager import close_browser, get_authenticated_browser
@@ -130,6 +134,8 @@ def run(searches: list[tuple], rescrape=None, max_per_tab: dict[str, int] | None
         summary = run_searches(page, searches, store, rescrape=rescrape, max_per_tab=max_per_tab, prepare=prepare)
         log.info(f"{TAG} ✅ {summary.searched} searches, {summary.read} read, {summary.new_posts} new posts, "
                  f"{summary.new_people} new people" + (f" — stopped: {summary.stopped}" if summary.stopped else ""))
+        if after is not None:
+            after(page, store, summary)
         return summary
     finally:
         close_browser(playwright, context)
@@ -148,7 +154,7 @@ def status(args) -> dict:
     store = XStore()
     try:
         st, br = store.stats(), store.breakdown()
-        store_counts = {"analysis": store.analysis_counts()}
+        store_counts = {"analysis": store.analysis_counts(), "extraction": store.extraction_counts()}
     finally:
         store.close()
     log.info(f"\n[X Radar] Profile {Config.PROFILE_NAME} — database {Config.MONGO_DB}")
@@ -160,6 +166,12 @@ def status(args) -> dict:
         log.info("  AI analysis        : " + (", ".join(f"{k} {v}" for k, v in an["classes"].items()) or "none yet")
                  + f" — waiting {an['waiting']}, failed {an['unanalysed']}")
     log.info(f"  People saved       : {st['people']}")
+    ex = store_counts.get("extraction") or {}
+    if ex:
+        log.info(f"  Contacts and links : {ex['extracted']} posts looked at — with an email {ex['with_email']}, a phone "
+                 f"{ex['with_phone']}, an apply link {ex['with_apply']}, a dead link {ex['dead_links']}")
+        log.info(f"  Author profiles    : {ex['profiles_read']} read ({ex['profiles_today']}/{cfg.MAX_PROFILES_PER_DAY} "
+                 f"today) — with an email {ex['people_with_email']}, a phone {ex['people_with_phone']}")
     log.info(f"  Today              : {st['read_today']}/{cfg.MAX_POSTS_PER_DAY} posts read, "
              f"{st['searches_today']} searches")
     if br["topics"]:
@@ -218,6 +230,101 @@ def evaluate_analysis(generate=None) -> dict:
     return report
 
 
+def read_authors(page, store, reader=None) -> int:
+    """Open the profile pages of the authors worth it (openings, hiring signals, collaboration requests first),
+    inside X_PROFILES_PER_RUN and X_MAX_PROFILES_PER_DAY, skipping those opened in the last X_PROFILE_CACHE_DAYS."""
+    from engine.radar.extract import PRIORITY_CLASSES
+    from personal.x.scraper.profile_reader import read_profile, read_profiles
+
+    cfg = XConfig.load()
+    left = max(0, cfg.MAX_PROFILES_PER_DAY - int(store.usage_today().get("profiles") or 0))
+    limit = min(cfg.PROFILES_PER_RUN, left)
+    if limit <= 0:
+        if cfg.PROFILES_PER_RUN and cfg.MAX_PROFILES_PER_DAY:
+            log.info(f"{TAG} 👤 {cfg.MAX_PROFILES_PER_DAY} profiles opened today (X_MAX_PROFILES_PER_DAY): the rest "
+                     "tomorrow")
+        return 0
+    handles = store.profiles_to_read(limit, cfg.PROFILE_CACHE_DAYS, PRIORITY_CLASSES)
+    if not handles:
+        return 0
+    log.info(f"{TAG} 👤 Opening {len(handles)} author profiles (bio, website, followers)...")
+    records, stopped = read_profiles(page, handles, limit, delay=(cfg.DELAY_MIN, cfg.DELAY_MAX),
+                                     reader=reader or read_profile)
+    store.save_profiles(records)
+    store.add_usage(profiles=len(records))
+    if stopped:
+        log.warning(f"{TAG} 🛑 {stopped}")
+    return len(records)
+
+
+def _bio_hash(bio: str) -> str:
+    import hashlib
+    return hashlib.sha1(" ".join((bio or "").split()).encode()).hexdigest()[:16]
+
+
+def extract_saved(verify=None, blocked=None, client=None, check=None) -> dict:
+    """Contacts and links of the analysed posts, and contacts in the saved bios (no X browsing: the links are checked
+    on the sites they point to, politely). Returns counts."""
+    from engine.radar.extract import VERSION, LinkChecker, extract_post, person_contacts, resolve_website
+    from personal.x.database.mongo_handler import XStore
+
+    cfg = XConfig.load()
+    registry = None
+    if verify is None:
+        from engine.mail.email_verifier import verify_email
+        verify = verify_email
+    if client is None:
+        from engine.research.config import CompanyIntelConfig as CI
+        from engine.research.polite_client import PoliteClient
+        CI.load(Config.PROFILE_NAME)
+        client = PoliteClient(CI.USER_AGENT, CI.REQUEST_TIMEOUT, CI.DELAY_PER_REQUEST)
+        keywords, max_exp = CI.JOB_KEYWORDS, CI.MAX_JOB_EXPERIENCE
+    else:
+        keywords, max_exp = [], 99.0
+    store = XStore()
+    try:
+        if blocked is None:
+            from engine.mail.sent_registry import SentRegistry
+            registry = SentRegistry(Config.MONGO_URI, [Config.MONGO_DB])
+            blocked = registry.blocked
+        links = LinkChecker(client, keywords, max_exp, budget=cfg.MAX_LINK_CHECKS, check=check)
+        counts = {"posts": 0, "emails": 0, "phones": 0, "apply_links": 0, "dead_links": 0, "people": 0}
+        posts = store.posts_to_extract(cfg.MAX_EXTRACT, VERSION)
+        if posts:
+            log.info(f"[X Radar] 🔗 Contacts and links of {len(posts)} posts (up to {cfg.MAX_LINK_CHECKS} link checks)...")
+        for post in posts:
+            rec = extract_post(post, verify=verify, blocked=blocked, links=links, region=cfg.PHONE_REGION)
+            store.save_extracted(post, rec)
+            counts["posts"] += 1
+            counts["emails"] += len(rec["emails"])
+            counts["phones"] += len(rec["phones"])
+            counts["apply_links"] += len(rec["apply_urls"])
+            counts["dead_links"] += rec["dead_links"]
+        for person in store.people_to_check(cfg.MAX_EXTRACT, _bio_hash):
+            bio = person.get("bio") or ""
+            contacts = None
+            if _bio_hash(bio) != (person.get("contacts") or {}).get("bio_hash"):
+                contacts = {**person_contacts(bio, verify, blocked, cfg.PHONE_REGION), "bio_hash": _bio_hash(bio)}
+                counts["emails"] += len(contacts["emails"])
+                counts["phones"] += len(contacts["phones"])
+            site = person.get("website") or {}
+            resolved = None
+            if site.get("url") and "resolved" not in site and links.checked < links.budget:
+                links.checked += 1
+                resolved = resolve_website(client, site["url"])
+            store.save_person_contacts(person["handle_lc"], contacts, resolved)
+            counts["people"] += 1
+    finally:
+        store.close()
+        if registry is not None:
+            registry.close()
+    if counts["posts"] or counts["people"]:
+        log.info(f"[X Radar] Contacts and links: {counts['posts']} posts, {counts['people']} people — "
+                 f"{counts['emails']} emails, {counts['phones']} phones, {counts['apply_links']} apply links, "
+                 f"{counts['dead_links']} dead links")
+    return counts
+
+
 def run_x_radar(args) -> RunSummary | None:
     """The --x-radar command: preview, status, analysis only, or a run (searches, prefilter, save, analyse)."""
     from engine.radar import collect
@@ -252,13 +359,26 @@ def run_x_radar(args) -> RunSummary | None:
     def prepare(items: list[dict], tags: dict) -> list[dict]:
         return mark(items, seen_hashes, domains=domains, intent=(tags or {}).get("intent", ""))
 
+    scrape_only = getattr(args, "scrape_only", False)
+
+    def after(page, store, summary: RunSummary) -> None:
+        """While the browser is open: analyse the saved posts, then open the profiles of the authors worth it."""
+        if scrape_only:
+            return
+        analyse_saved()
+        if summary.blocked:
+            log.info("[X Radar] Author profiles are not opened this run: X showed a check / error page.")
+        else:
+            read_authors(page, store)
+
     summary = run([s.as_run_item() for s in searches], rescrape=getattr(args, "rescrape", None),
-                  max_per_tab=collect.slots(cfg, *collect.modes(args)), prepare=prepare)
+                  max_per_tab=collect.slots(cfg, *collect.modes(args)), prepare=prepare, after=after)
     kept = sum(1 for r in summary.results for p in r.items if (p.get("prefilter") or {}).get("keep"))
     log.info(f"[X Radar] Done: {summary.searched} searches, {summary.new_posts} new posts ({kept} kept by the "
              f"prefilter), {summary.new_people} new people.")
-    if getattr(args, "scrape_only", False):
-        log.info("[X Radar] --scrape-only: the AI analysis waits for the next run (or --reanalyse).")
+    if scrape_only:
+        log.info("[X Radar] --scrape-only: the AI analysis, author profiles and contact / link checks wait for the "
+                 "next run (or --reanalyse for the analysis).")
     else:
-        analyse_saved()
+        extract_saved()
     return summary

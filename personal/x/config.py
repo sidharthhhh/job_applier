@@ -47,6 +47,13 @@ class XConfig:
     # The AI analysis (engine/radar/analyse.py)
     AI_BATCH: int = 10                   # posts per AI call
     MAX_ANALYSE: int = 150               # posts analysed per run
+    # Author profiles, contacts and links
+    MAX_PROFILES_PER_DAY: int = 40       # author profile pages opened per day (per profile = per X account)
+    PROFILES_PER_RUN: int = 15           # … and per run
+    PROFILE_CACHE_DAYS: float = 30.0     # a profile opened this recently is not opened again
+    MAX_LINK_CHECKS: int = 60            # links checked per run (robots.txt-checked, paced per site)
+    MAX_EXTRACT: int = 200               # posts whose contacts / links are extracted per run
+    PHONE_REGION: str = "IN"             # numbers written without +country code are read as this country's
 
     @classmethod
     def load(cls) -> type[XConfig]:
@@ -67,4 +74,10 @@ class XConfig:
         cls.PEOPLE_SEARCHES_PER_RUN = _int("X_PEOPLE_SEARCHES_PER_RUN", 2, 0)
         cls.AI_BATCH = _int("X_RADAR_AI_BATCH", 10, 1)
         cls.MAX_ANALYSE = _int("X_RADAR_MAX_ANALYSE", 150, 0)
+        cls.MAX_PROFILES_PER_DAY = _int("X_MAX_PROFILES_PER_DAY", 40, 0)
+        cls.PROFILES_PER_RUN = _int("X_PROFILES_PER_RUN", 15, 0)
+        cls.PROFILE_CACHE_DAYS = _float("X_PROFILE_CACHE_DAYS", 30.0)
+        cls.MAX_LINK_CHECKS = _int("X_RADAR_MAX_LINK_CHECKS", 60, 0)
+        cls.MAX_EXTRACT = _int("X_RADAR_MAX_EXTRACT", 200, 0)
+        cls.PHONE_REGION = (BaseConfig.setting("X_PHONE_REGION", "IN") or "IN").strip().upper()
         return cls

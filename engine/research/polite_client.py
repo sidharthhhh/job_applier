@@ -209,6 +209,32 @@ class PoliteClient:
                 return urljoin(url, location)
         return None
 
+    def status_of(self, url: str) -> int | None:
+        """
+        The HTTP status a page answers with (redirects followed, body not read), 0 when the site does not answer
+        at all (domain not found, connection refused), None when robots.txt does not allow it or we were refused.
+        """
+        if not self.allowed(url):
+            return None
+        host = urlparse(url).netloc
+        self._throttle(host)
+        for method in ("HEAD", "GET"):          # some sites answer HEAD with 405 / 403
+            try:
+                r = self.session.request(method, url, timeout=self.timeout, allow_redirects=True, stream=True)
+                r.close()
+            except requests.exceptions.RetryError:
+                return None
+            except requests.exceptions.ConnectionError:
+                return 0
+            except (requests.RequestException, OSError):
+                return None
+            if method == "HEAD" and r.status_code in (403, 405, 501):
+                continue
+            if self._refused(host, r.status_code):
+                return None
+            return r.status_code
+        return None
+
     def post_json(self, url: str, payload: dict, headers: dict | None = None):
         """POST JSON to a public API (web-search providers). Not retried: a POST may cost a paid credit."""
         self._throttle(urlparse(url).netloc)

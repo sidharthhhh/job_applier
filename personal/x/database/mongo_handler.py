@@ -3,7 +3,9 @@ personal/x/database/mongo_handler.py
 X Radar's raw store in the profile's MongoDB database (additive: new collections only).
 
   x_posts         one per post: id, link, author, time, text, links, hashtags, mentions; which searches found it
-  x_people        one per person: handle, name, bio as shown, which searches found them, first / last seen
+  x_people        one per person (saved once, however they were found): handle, name, bio, website, followers,
+                  emails / phones written in the bio (with their status), role / company from the AI analysis,
+                  which searches found them or which of their posts were saved, first / last seen
   x_search_state  one per profile + tab + search: newest post id seen, last run, cards read
   x_usage         one per profile + day: cards read and searches opened (the daily caps)
 
@@ -13,6 +15,7 @@ Post text is the only long field; later phases delete it after X_KEEP_TEXT_DAYS.
 from __future__ import annotations
 
 import hashlib
+from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
@@ -81,7 +84,31 @@ class XStore:
                           "$set": {"last_seen": now},
                           "$addToSet": {**self._tag_sets(query, tags), "seen_by": self.profile}},
                          upsert=True) for p in posts]
-        return self.posts.bulk_write(ops, ordered=False).upserted_count
+        new = self.posts.bulk_write(ops, ordered=False).upserted_count
+        self._save_authors(posts, now)
+        return new
+
+    def _save_authors(self, posts: list[dict], now: datetime) -> None:
+        """Each post's author in x_people, once (by lower-case handle), with the ids of their saved posts."""
+        by_handle: dict[str, dict] = {}
+        for p in posts:
+            author = p.get("author") or {}
+            handle = author.get("handle") or ""
+            if not handle:
+                continue
+            rec = by_handle.setdefault(handle.lower(), {"author": author, "ids": []})
+            rec["ids"].append(p["post_id"])
+        ops = [UpdateOne({"handle_lc": key},
+                         {"$setOnInsert": {"handle": r["author"]["handle"], "first_seen": now,
+                                           "name": r["author"].get("name") or r["author"]["handle"],
+                                           "profile_url": r["author"].get("profile_url")
+                                           or f"https://x.com/{r['author']['handle']}"},
+                          "$set": {"last_seen": now},
+                          "$addToSet": {"found_by": "post author", "seen_by": self.profile,
+                                        "post_ids": {"$each": r["ids"]}}},
+                         upsert=True) for key, r in by_handle.items()]
+        if ops:
+            self.people.bulk_write(ops, ordered=False)
 
     def known_text_hashes(self) -> set[str]:
         """Text fingerprints of the posts kept so far (the prefilter drops the same text posted again)."""
@@ -110,12 +137,15 @@ class XStore:
         """Store each post's analysis (replacing an older one); returns how many were saved."""
         if not analyses:
             return 0
-        ops = [UpdateOne({"post_id": pid}, {"$set": {"analysis": a, "hiring_class": a.get("hiring_class")}})
+        # a new analysis can change the class, so the contacts / links are looked at again on the next extraction
+        ops = [UpdateOne({"post_id": pid}, {"$set": {"analysis": a, "hiring_class": a.get("hiring_class")},
+                                            "$unset": {"extracted": ""}})
                for pid, a in analyses.items()]
         return self.posts.bulk_write(ops, ordered=False).modified_count
 
     def known_handles(self) -> set[str]:
-        return {d["handle_lc"] for d in self.people.find({}, {"handle_lc": 1})}
+        """People a People search already saved (post authors alone don't count: their card still adds a bio)."""
+        return {d["handle_lc"] for d in self.people.find({"found_by": {"$regex": "^search: "}}, {"handle_lc": 1})}
 
     def save_people(self, people: list[dict], query: str, tags: dict | None = None) -> int:
         """Save people found by a People search; returns how many were new. The bio is refreshed when seen again."""
@@ -162,10 +192,108 @@ class XStore:
     def usage_today(self) -> dict:
         return self.usage.find_one({"profile": self.profile, "day": _today()}) or {}
 
-    def add_usage(self, read: int = 0, searches: int = 0) -> None:
+    def add_usage(self, read: int = 0, searches: int = 0, profiles: int = 0) -> None:
         self.usage.update_one({"profile": self.profile, "day": _today()},
-                              {"$inc": {"read": read, "searches": searches}, "$set": {"updated_at": _utcnow()}},
+                              {"$inc": {"read": read, "searches": searches, "profiles": profiles},
+                               "$set": {"updated_at": _utcnow()}},
                               upsert=True)
+
+    # ── author profiles, contacts and links ───────────────────
+    def profiles_to_read(self, limit: int, cache_days: float, classes: tuple[str, ...]) -> list[str]:
+        """
+        Handles whose profile page is worth opening: authors of analysed posts in `classes` (in that order, newest
+        post first), not opened in the last `cache_days` days.
+        """
+        if limit <= 0:
+            return []
+        rank = {c: i for i, c in enumerate(classes)}
+        best: dict[str, tuple[int, float]] = {}
+        names: dict[str, str] = {}
+        for d in self.posts.find({"analysis.status": "analysed", "analysis.hiring_class": {"$in": list(classes)}},
+                                 {"author.handle": 1, "analysis.hiring_class": 1, "created_at": 1}):
+            handle = (d.get("author") or {}).get("handle") or ""
+            if not handle:
+                continue
+            when = d.get("created_at")
+            key = (rank[d["analysis"]["hiring_class"]], -when.timestamp() if isinstance(when, datetime) else 0.0)
+            if handle.lower() not in best or key < best[handle.lower()]:
+                best[handle.lower()] = key
+                names[handle.lower()] = handle
+        since = _utcnow() - timedelta(days=cache_days)
+        fresh = {d["handle_lc"] for d in self.people.find({"handle_lc": {"$in": list(best)},
+                                                          "profile_read_at": {"$gte": since}}, {"handle_lc": 1})}
+        order = sorted((h for h in best if h not in fresh), key=lambda h: best[h])
+        return [names[h] for h in order[:limit]]
+
+    def save_profiles(self, records: list[dict]) -> int:
+        """Store what each opened profile showed (or why it couldn't be read); returns how many were read."""
+        now, read = _utcnow(), 0
+        for r in records:
+            key = {"handle_lc": r["handle"].lower()}
+            insert = {"handle": r["handle"], "first_seen": now}
+            if r.get("missing"):
+                self.people.update_one(key, {"$set": {"profile_read_at": now, "profile_missing": r["missing"]},
+                                             "$setOnInsert": insert}, upsert=True)
+                continue
+            read += 1
+            fields = {k: r[k] for k in ("name", "bio", "website", "followers") if r.get(k) not in (None, "", {})}
+            self.people.update_one(key, {"$set": {**fields, "profile_read_at": now, "last_seen": now},
+                                         "$unset": {"profile_missing": ""}, "$setOnInsert": insert}, upsert=True)
+        return read
+
+    def posts_to_extract(self, limit: int, version: int) -> list[dict]:
+        """Kept posts the AI has looked at (newest first) with no extraction yet, or one from an older version."""
+        fields = {"_id": 0, "post_id": 1, "text": 1, "author": 1, "links": 1, "analysis": 1}
+        flt = {"prefilter.keep": True, "analysis": {"$exists": True},
+               "$or": [{"extracted": {"$exists": False}}, {"extracted.version": {"$lt": version}}]}
+        return list(self.posts.find(flt, fields).sort("created_at", DESCENDING).limit(max(0, limit)))
+
+    def save_extracted(self, post: dict, extracted: dict) -> None:
+        """A post's contacts and checked links; its author's role / company from the analysis go on x_people."""
+        self.posts.update_one({"post_id": post["post_id"]}, {"$set": {"extracted": extracted}})
+        handle = (post.get("author") or {}).get("handle") or ""
+        author = (post.get("analysis") or {}).get("author") or {}
+        fields = {k: v for k, v in (("role", author.get("person_role")), ("company", author.get("company_name")),
+                                    ("company_domain", author.get("company_domain"))) if v and v != "unknown"}
+        if handle and fields:
+            self.people.update_one({"handle_lc": handle.lower()}, {"$set": fields})
+
+    def people_to_check(self, limit: int, bio_hash: Callable[[str], str]) -> list[dict]:
+        """People whose bio changed since its contacts were read, or whose website link isn't followed yet."""
+        out: list[dict] = []
+        for d in self.people.find({"$or": [{"bio": {"$nin": [None, ""]}}, {"website.url": {"$exists": True}}]},
+                                  {"_id": 0, "handle_lc": 1, "bio": 1, "website": 1, "contacts.bio_hash": 1}):
+            if len(out) >= limit:
+                break
+            changed = bio_hash(d.get("bio") or "") != (d.get("contacts") or {}).get("bio_hash")
+            site = d.get("website") or {}
+            if changed or (site.get("url") and "resolved" not in site):
+                out.append(d)
+        return out
+
+    def save_person_contacts(self, handle_lc: str, contacts: dict | None, website_resolved: str | None) -> None:
+        """Bio contacts (emails / phones with their status) and where the website link goes ('' = couldn't follow)."""
+        fields: dict = {}
+        if contacts is not None:
+            fields.update(contacts=contacts, emails=contacts.get("emails") or [], phones=contacts.get("phones") or [])
+        if website_resolved is not None:
+            fields["website.resolved"] = website_resolved
+        if fields:
+            self.people.update_one({"handle_lc": handle_lc}, {"$set": fields})
+
+    def extraction_counts(self) -> dict:
+        """For --status: posts with emails / phones / apply links / dead links, people with profiles and contacts."""
+        p, pe = self.posts, self.people
+        return {"extracted": p.count_documents({"extracted": {"$exists": True}}),
+                "with_email": p.count_documents({"extracted.emails.0": {"$exists": True}}),
+                "with_phone": p.count_documents({"extracted.phones.0": {"$exists": True}}),
+                "with_apply": p.count_documents({"extracted.apply_urls.0": {"$exists": True}}),
+                "dead_links": p.count_documents({"extracted.dead_links": {"$gt": 0}}),
+                "profiles_read": pe.count_documents({"profile_read_at": {"$exists": True},
+                                                     "profile_missing": {"$exists": False}}),
+                "people_with_email": pe.count_documents({"emails.0": {"$exists": True}}),
+                "people_with_phone": pe.count_documents({"phones.0": {"$exists": True}}),
+                "profiles_today": int(self.usage_today().get("profiles") or 0)}
 
     def stats(self) -> dict:
         today = self.usage_today()

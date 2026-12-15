@@ -197,7 +197,7 @@ def test_x_radar_command_builds_and_runs_the_searches(settings, monkeypatch):
 
     got = {}
 
-    def fake_run(searches, rescrape=None, max_per_tab=None, prepare=None):
+    def fake_run(searches, rescrape=None, max_per_tab=None, prepare=None, after=None):
         got.update(searches=searches, rescrape=rescrape, slots=max_per_tab,
                    marked=prepare([{"post_id": "1", "text": GOOD}], {"intent": "hiring"}))
         return xm.RunSummary(searched=1)
@@ -205,6 +205,7 @@ def test_x_radar_command_builds_and_runs_the_searches(settings, monkeypatch):
     monkeypatch.setattr(mh, "XStore", Store)
     monkeypatch.setattr(xm, "run", fake_run)
     monkeypatch.setattr(xm, "analyse_saved", lambda **k: {})              # Phase 4's AI step: tested on its own
+    monkeypatch.setattr(xm, "extract_saved", lambda **k: {})              # Phase 5: tested on its own
     xm.run_x_radar(SimpleNamespace(jobs=False, people=False, rescrape=True, preview_search=False, status=False))
     queries = [s[1] for s in got["searches"]]
     assert queries[:2] == ["hiring sre bengaluru", "devops contract"]

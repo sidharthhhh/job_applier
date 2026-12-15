@@ -4,7 +4,7 @@
 
 X Radar finds hiring posts, people and startups on X for your profile. Like the LinkedIn bot, it uses a logged-in browser, not the X API. It is being built in phases; this page grows with each one.
 
-**Built so far:** the X login, the search reader, the `--x-radar` command (searches built from your profile, saved posts and people) and the AI analysis of each post. Scores, contact checks and comments come in the next phases.
+**Built so far:** the X login, the search reader, the `--x-radar` command (searches built from your profile, saved posts and people), the AI analysis of each post, and contacts, links and author profiles. Company research, scores and comments come in the next phases.
 
 ## Run it
 
@@ -15,7 +15,7 @@ python main.py --profile myname --x-radar --jobs             # only hiring searc
 python main.py --profile myname --x-radar --people           # only People searches
 python main.py --profile myname --x-radar --rescrape         # search again now (ignores the 12 h cooldown), top 10 each
 python main.py --profile myname --x-radar --status           # what's saved, today's caps, why posts were dropped
-python main.py --profile myname --x-radar --scrape-only      # read and save, no AI this time
+python main.py --profile myname --x-radar --scrape-only      # read and save only: no AI, profiles or link checks
 python main.py --profile myname --x-radar --reanalyse        # AI analysis again on saved posts, no browsing
 python main.py --profile myname --x-radar --eval-analysis    # how well your AI does on 52 made-up posts
 ```
@@ -131,6 +131,24 @@ If the AI's answer for a post isn't valid JSON in the expected shape, that post 
 
 **Check your AI first:** `--x-radar --eval-analysis` runs the analysis on 52 made-up posts with known answers, which takes about 6 AI calls. It passes with at least 90% right hiring classes and no job seeker or discussion ever called `confirmed_opening`. Even an AI that calls every post an opening gets no job seeker or discussion through, because of the checks above.
 
+## Contacts, links and author profiles
+
+After the analysis, still in the same run:
+
+1. **Author profiles.** The bot opens the X profile pages of the authors worth it: first those with a `confirmed_opening`, then `hiring_signal`, then `collaboration_request`, newest posts first. It reads the name, bio, website link and follower count. Location and other posts are not read. Each profile is opened at most once every 30 days (`X_PROFILE_CACHE_DAYS`), at most 15 per run (`X_PROFILES_PER_RUN`) and 40 per day (`X_MAX_PROFILES_PER_DAY`). Profiles are not opened after a check page or rate-limit error; a check page while reading profiles stops the reading.
+2. **Contacts and links** (the browser is closed by then):
+   - **Emails.** Only addresses written in the post or the bio are saved, including "jobs [at] acme [dot] com". Each one is checked: syntax, system and throwaway addresses, whether the domain takes mail (MX), and your do-not-contact list. The status is `public_verified`, `public_unverified` (the check couldn't run), `no_mail_server`, `invalid` or `do_not_contact`.
+   - **Phones.** Only numbers written in the post or bio are saved, and only when they have a +country code, look like an Indian mobile number, or have a phone word just before them ("call", "WhatsApp", "ph:"). Numbers inside links, years, amounts and ids are skipped. They are stored as +country digits with status `valid` or `invalid` (wrong length for the country). Numbers written without a country code are read as Indian (`X_PHONE_REGION`). Nothing in this app ever calls or messages a number.
+   - **Links.** X's `t.co` links are followed to where they really go. For posts about an opening, a hiring signal or a collaboration request, each link is checked politely, with the same checker as `--apply-links` (robots.txt, a pace per site, at most 60 checks per run, `X_RADAR_MAX_LINK_CHECKS`):
+     - Job board: is the job still listed?
+     - Careers page: which job board does it use?
+     - Form or job site: listed.
+     - LinkedIn links are never opened.
+
+     A page that no longer exists (404 / 410), a site that doesn't answer, or a job that's gone from the company's board is flagged **dead**. Each post keeps its working apply links and careers page.
+
+**Nothing is guessed.** No address is built from a name and a company, no number is completed, and the emails and phones the AI lists are not used: only what the post or bio itself shows. Each person is saved **once** in `x_people`, however they were found (post author, People search, profile page). The record holds the bio, website, followers, bio emails and phones with their status, the role and company from the analysis, and the ids of their saved posts. `--status` shows the counts.
+
 ## How searches are read
 
 Each search opens X's search page on the **Latest** tab (newest first) or the **People** tab, and scrolls down in small steps with random pauses, like a person reading.
@@ -155,6 +173,10 @@ The caps are per profile, so per X account.
 | `X_RESCRAPE_MAX_POSTS` | 10 | `--rescrape` searches again, reading only the top N of each |
 | `X_PEOPLE_SEARCHES_PER_RUN` | 2 | People searches inside the 10 when a run does both |
 | `X_RADAR_AI_BATCH` / `X_RADAR_MAX_ANALYSE` | 10 / 150 | posts per AI call / posts analysed per run (0 = no AI) |
+| `X_MAX_PROFILES_PER_DAY` / `X_PROFILES_PER_RUN` | 40 / 15 | author profile pages opened per day / per run |
+| `X_PROFILE_CACHE_DAYS` | 30 | a profile opened this recently is not opened again |
+| `X_RADAR_MAX_LINK_CHECKS` / `X_RADAR_MAX_EXTRACT` | 60 / 200 | links checked per run / posts whose contacts and links are read per run |
+| `X_PHONE_REGION` | IN | the country of numbers written without a +country code |
 | `X_STOP_AFTER_KNOWN` | 3 | saved posts in a row that end a search |
 | `X_DELAY_MIN` / `X_DELAY_MAX` | 3 / 8 | seconds between actions (random in between) |
 | `X_HEADLESS` | false | a visible window, so you can deal with a check if X shows one |
