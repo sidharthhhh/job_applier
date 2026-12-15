@@ -129,6 +129,11 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
                         help="X Radar: run the AI analysis again on saved posts (no browsing)")
     parser.add_argument("--eval-analysis", dest="eval_analysis", action="store_true",
                         help="X Radar: measure the AI analysis on made-up labelled posts (a few AI calls)")
+    parser.add_argument("--list", dest="x_list", nargs="?", const="act_now", default=None, metavar="BUCKET",
+                        help="X Radar: show a bucket's discoveries, best first (act_now, worth_a_look, watch, "
+                             "archived, all; default act_now)")
+    parser.add_argument("--calibrate", action="store_true",
+                        help="X Radar: mark discoveries 👍 / 👎 and refit the scoring weights")
     parser.add_argument(
         "--title",
         type=str,
@@ -368,8 +373,10 @@ def _route(args: argparse.Namespace) -> None:
         setup_logging("do_not_contact", args.profile, to_file=False)    # list upkeep: console only
         manage_do_not_contact(args)
         sys.exit(0)
-    if (args.jobs or args.people or args.reanalyse or args.eval_analysis) and not args.x_radar:
-        log.error("[CLI ERROR] --jobs / --people / --reanalyse / --eval-analysis are for X Radar: add --x-radar")
+    if (args.jobs or args.people or args.reanalyse or args.eval_analysis or args.x_list or args.calibrate) \
+            and not args.x_radar:
+        log.error("[CLI ERROR] --jobs / --people / --reanalyse / --eval-analysis / --list / --calibrate are for X Radar: "
+                  "add --x-radar")
         sys.exit(2)
     if args.x_radar and args.preview_search:
         setup_logging("x", args.profile, to_file=False)                     # read-only: console only

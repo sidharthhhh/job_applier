@@ -59,6 +59,7 @@ class XConfig:
     MAX_COMPANIES: int = 10              # companies researched per run (the rest next run; cached ones are free)
     RESEARCH_DAYS: int = 30              # a company researched this recently (here or by --company-intel) is reused
     WHY_AI: bool = True                  # the AI writes 'why it matters' from the facts (false = written by code)
+    RESCORE_DAYS: float = 7.0            # posts first seen this recently are scored again each run (freshness)
 
     @classmethod
     def load(cls) -> type[XConfig]:
@@ -89,4 +90,5 @@ class XConfig:
         cls.MAX_COMPANIES = _int("X_RADAR_MAX_COMPANIES", 10, 0)
         cls.RESEARCH_DAYS = _int("X_RADAR_RESEARCH_DAYS", 30, 0)
         cls.WHY_AI = BaseConfig.setting("X_RADAR_WHY_AI", "true").lower() in ("true", "1", "yes")
+        cls.RESCORE_DAYS = _float("X_RADAR_RESCORE_DAYS", 7.0)
         return cls

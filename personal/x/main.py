@@ -155,7 +155,7 @@ def status(args) -> dict:
     try:
         st, br = store.stats(), store.breakdown()
         store_counts = {"analysis": store.analysis_counts(), "extraction": store.extraction_counts(),
-                        "enrichment": store.enrichment_counts()}
+                        "enrichment": store.enrichment_counts(), "buckets": store.bucket_counts()}
     finally:
         store.close()
     log.info(f"\n[X Radar] Profile {Config.PROFILE_NAME} — database {Config.MONGO_DB}")
@@ -166,6 +166,11 @@ def status(args) -> dict:
     if an:
         log.info("  AI analysis        : " + (", ".join(f"{k} {v}" for k, v in an["classes"].items()) or "none yet")
                  + f" — waiting {an['waiting']}, failed {an['unanalysed']}")
+    buckets = store_counts.get("buckets") or {}
+    if buckets:
+        from engine.radar.score import BUCKET_NAMES
+        log.info("  Buckets            : " + ", ".join(f"{b} {buckets.get(b, 0)}" for b in BUCKET_NAMES)
+                 + "  (--list BUCKET shows them)")
     log.info(f"  People saved       : {st['people']}")
     ex = store_counts.get("extraction") or {}
     if ex:
@@ -410,6 +415,113 @@ def _generate_why(prompt: str) -> tuple[str | None, str]:
     return generate_with_provider(prompt, max_tokens=1500, temperature=0.2, purpose="radar", label="X Radar why")
 
 
+def _you():
+    """Your side of the relevance score, from your profile."""
+    from engine.radar import collect
+    from engine.radar.score import You, place_words, split_terms
+    return You(skills=split_terms(getattr(Config, "YOUR_SKILLS", "") or ""),
+               roles=[r for r in Config.role_terms() if r],
+               max_years=getattr(Config, "MAX_TARGET_EXPERIENCE", None),
+               places=place_words(getattr(Config, "YOUR_LOCATION", "") or "", getattr(Config, "CURRENT_LOCATION", "") or ""),
+               domains=collect.chosen_domains(XConfig.load()))
+
+
+def score_saved(now=None) -> dict[str, int]:
+    """Score the analysed posts (new ones, and those first seen in the last X_RADAR_RESCORE_DAYS: freshness changes)
+    with your weights from --calibrate, or the defaults. Returns posts per bucket."""
+    from engine.radar.score import WEIGHTS, score_post
+    from personal.x.database.mongo_handler import XStore
+
+    cfg = XConfig.load()
+    you = _you()
+    store = XStore()
+    try:
+        weights = store.get_weights() or WEIGHTS
+        posts = store.posts_to_score(cfg.RESCORE_DAYS)
+        scored = [(p["post_id"], score_post(p, you, weights, now)) for p in posts]
+        store.save_scores(scored)
+    finally:
+        store.close()
+    counts: dict[str, int] = {}
+    for _, sc in scored:
+        counts[sc["bucket"]] = counts.get(sc["bucket"], 0) + 1
+    if scored:
+        log.info(f"[X Radar] 🎯 Scored {len(scored)}: " + ", ".join(f"{b} {n}" for b, n in sorted(counts.items())))
+    return counts
+
+
+def _show(i: int, post: dict) -> None:
+    sc = post.get("scores") or {}
+    company = (post.get("company") or {}).get("name") or (post.get("company") or {}).get("domain") or ""
+    why = (post.get("why_it_matters") or {}).get("text") or (post.get("analysis") or {}).get("why") or ""
+    log.info(f"\n{i:>2}. [{sc.get('priority', 0):>5}] {post.get('bucket', '')} — relevance {sc.get('relevance', 0)}, "
+             f"potential {sc.get('potential', 0)}" + (f" — {company}" if company else ""))
+    if why:
+        log.info(f"    {why}")
+    log.info(f"    {post.get('post_url', '')}")
+    for reason in (sc.get("reasons") or [])[:6]:
+        log.info(f"      {reason}")
+
+
+def list_bucket(bucket: str, limit: int = 20) -> list[dict]:
+    """--list BUCKET: the discoveries in a bucket (act_now by default; 'all' = every bucket), best first."""
+    from engine.radar.score import BUCKET_NAMES
+    from personal.x.database.mongo_handler import XStore
+    bucket = (bucket or "act_now").strip().lower()
+    if bucket not in (*BUCKET_NAMES, "all"):
+        log.error(f"[X Radar] --list takes one of: {', '.join(BUCKET_NAMES)}, all")
+        return []
+    store = XStore()
+    try:
+        posts = store.in_bucket(bucket, limit)
+    finally:
+        store.close()
+    log.info(f"[X Radar] {bucket}: {len(posts)} shown (best first)")
+    for i, post in enumerate(posts, 1):
+        _show(i, post)
+    return posts
+
+
+def calibrate(ask=input, count: int = 20) -> dict | None:
+    """--calibrate: mark discoveries 👍 / 👎, then refit the scoring weights from all your marks so far."""
+    from engine.radar.score import BUCKET_NAMES, MIN_LABELS, WEIGHTS, fit_weights
+    from personal.x.database.mongo_handler import XStore
+
+    if Config.is_non_interactive():
+        log.error("[X Radar] --calibrate asks you about each discovery: run it in a terminal (NON_INTERACTIVE=true).")
+        return None
+    store = XStore()
+    try:
+        posts = store.for_calibration(count, BUCKET_NAMES)
+        if posts:
+            log.info(f"[X Radar] {len(posts)} discoveries. For each: y = 👍 worth it, n = 👎 not for me, "
+                     "s = skip, q = stop.")
+        for i, post in enumerate(posts, 1):
+            _show(i, post)
+            answer = (ask("    👍 / 👎 ? [y/n/s/q] ") or "").strip().lower()
+            if answer.startswith("q"):
+                break
+            if answer[:1] in ("y", "n"):
+                store.save_feedback(post["post_id"], answer.startswith("y"))
+        rows = store.labelled_rows()
+        old = store.get_weights() or WEIGHTS
+        ups = sum(y for _, y in rows)
+        if len(rows) < MIN_LABELS or ups in (0, len(rows)):
+            log.info(f"[X Radar] {len(rows)} marked so far ({ups} 👍): the weights are refit from {MIN_LABELS} marks "
+                     "with both 👍 and 👎. Run --calibrate again later.")
+            return old
+        new = fit_weights(rows, old)
+        store.save_weights(new, len(rows))
+    finally:
+        store.close()
+    log.info(f"[X Radar] Weights refit from {len(rows)} marks ({ups} 👍):")
+    for group in new:
+        log.info(f"  {group}: " + ", ".join(f"{k} {old[group].get(k, 0)}→{v}" for k, v in new[group].items()))
+    log.info("[X Radar] The next run scores with them.")
+    score_saved()
+    return new
+
+
 def run_x_radar(args) -> RunSummary | None:
     """The --x-radar command: preview, status, analysis only, or a run (searches, prefilter, save, analyse)."""
     from engine.radar import collect
@@ -424,6 +536,12 @@ def run_x_radar(args) -> RunSummary | None:
         return None
     if getattr(args, "eval_analysis", False):
         evaluate_analysis()
+        return None
+    if getattr(args, "x_list", None):
+        list_bucket(args.x_list, getattr(args, "limit", None) or 20)
+        return None
+    if getattr(args, "calibrate", False):
+        calibrate()
         return None
     if getattr(args, "reanalyse", False):
         analyse_saved(again=True)
@@ -467,4 +585,5 @@ def run_x_radar(args) -> RunSummary | None:
     else:
         extract_saved()
         enrich_saved()
+        score_saved()
     return summary

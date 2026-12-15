@@ -65,7 +65,7 @@ How the pieces fit together, where the code lives, and how runs stay reliable.
 │   ├── mail/                   # smtp_handler (MIME, signature, resume), sent_registry (global "already emailed"
 │   │                           # guard), email_verifier (syntax + DNS MX)
 │   ├── research/               # Company Intel: sources, website resolver, extractors, enrichers, outreach
-│   ├── radar/                  # X Radar: domain packs → searches, prefilter, AI analysis, contacts / links, company + why
+│   ├── radar/                  # X Radar: searches, prefilter, AI analysis, contacts / links, company + why, scores
 │   │                           # (strict hiring class, code-side checks, labelled posts for --eval-analysis)
 │   ├── browser/                # Shared by the logged-in bots (LinkedIn, X): persistent Chrome profile,
 │   │                           # navigation that survives slow pages, human pauses, banners

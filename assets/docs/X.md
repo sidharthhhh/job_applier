@@ -4,7 +4,7 @@
 
 X Radar finds hiring posts, people and startups on X for your profile. Like the LinkedIn bot, it uses a logged-in browser, not the X API. It is being built in phases; this page grows with each one.
 
-**Built so far:** the X login, the search reader, the `--x-radar` command (searches built from your profile, saved posts and people), the AI analysis of each post, contacts, links and author profiles, and the company behind each discovery with why it matters to you. Scores and comments come in the next phases.
+**Built so far:** the X login, the search reader, the `--x-radar` command (searches built from your profile, saved posts and people), the AI analysis of each post, contacts, links and author profiles, the company behind each discovery with why it matters to you, and scores with buckets. Hand-offs to email drafts and comments come in the next phases.
 
 ## Run it
 
@@ -18,6 +18,9 @@ python main.py --profile myname --x-radar --status           # what's saved, tod
 python main.py --profile myname --x-radar --scrape-only      # read and save only: no AI, profiles, link checks or company research
 python main.py --profile myname --x-radar --reanalyse        # AI analysis again on saved posts, no browsing
 python main.py --profile myname --x-radar --eval-analysis    # how well your AI does on 52 made-up posts
+python main.py --profile myname --x-radar --list             # act_now discoveries, best first, with every reason
+python main.py --profile myname --x-radar --list watch       # another bucket (worth_a_look, watch, archived, all)
+python main.py --profile myname --x-radar --calibrate        # mark 20 discoveries 👍 / 👎; the weights follow you
 ```
 
 Check the searches with `--preview-search` first. One X run per profile at a time; a second one waits for the first.
@@ -184,6 +187,41 @@ Each company is also kept once in `x_entities`, with the posts and authors that 
 - In that case, or with `X_RADAR_WHY_AI=false`, the sentence is written by code from the same facts.
 - It costs about 1 AI call per 10 discoveries.
 
+## Scores and buckets
+
+Every analysed post gets two scores from 0 to 100. Every point comes with its reason, and `--list` shows them all:
+
+```
+ 1. [ 96.2] act_now — relevance 97, potential 95 — Acme Robotics
+    Acme Robotics, a team of 40, wants a remote Platform Engineer and you know kubernetes.
+    https://x.com/acme/status/1
+      relevance: +35 skills you have: kubernetes, terraform, aws (3 of 3 asked)
+      relevance: +20 the role matches your target "platform engineer"
+      relevance: +15 asks 2-4 years; you fit up to 3
+```
+
+| Relevance (fits you) | Points | Potential (worth acting on) | Points |
+|---|---|---|---|
+| your skills among those asked (`YOUR_SKILLS`) | 35 | confirmed opening 30, hiring signal 15, collaboration 10 | 30 |
+| the role matches your targets (`YOUR_ROLE`, `TARGET_ROLE_KEYWORDS`) | 20 | a direct way in: an apply link or a checked email (an unchecked email: half) | 20 |
+| years asked fit `MAX_TARGET_EXPERIENCE` (not stated: half) | 15 | posted in the last 24 h (3 days: 8) | 15 |
+| remote, or in your place (`YOUR_LOCATION`) | 10 | written by a founder, CEO, CTO or hiring manager (recruiter, tech lead: half) | 10 |
+| in one of your fields (`X_DOMAINS`) | 10 | early / growth startup, recent funding | 10 |
+| the company's fit from Company Intel | 10 | few replies so far | 5 |
+| | | company verified, author ↔ company verified | 10 |
+
+- **Priority** = relevance × 0.6 + potential × 0.4.
+- **Buckets:** `act_now` (75 or more), `worth_a_look` (55–74), `watch` (35–54); anything lower is `archived`.
+- A job seeker, a discussion or an unrelated post is always archived, however well it matches you, because there's nothing to act on.
+- Each run scores new posts again, and those first seen in the last 7 days (`X_RADAR_RESCORE_DAYS`), because freshness changes. `--status` shows how many posts are in each bucket.
+
+**Make the scores yours:** `--x-radar --calibrate` shows up to 20 discoveries you haven't marked, taken from every bucket.
+
+- For each one, answer `y` (👍 worth it), `n` (👎 not for me), `s` (skip) or `q` (stop).
+- From 10 marks with both 👍 and 👎, the points are refit from all your marks so far with a small logistic regression. They are blended half-and-half with the current points, so one session never swings everything.
+- The new points are saved for this profile and printed as old → new. Everything is scored again with them.
+- Run it about once a week.
+
 ## How searches are read
 
 Each search opens X's search page on the **Latest** tab (newest first) or the **People** tab, and scrolls down in small steps with random pauses, like a person reading.
@@ -214,6 +252,7 @@ The caps are per profile, so per X account.
 | `X_PHONE_REGION` | IN | the country of numbers written without a +country code |
 | `X_RADAR_MAX_ENRICH` / `X_RADAR_MAX_COMPANIES` | 50 / 10 | discoveries given a company per run / companies researched per run |
 | `X_RADAR_RESEARCH_DAYS` | 30 | a company researched this recently (here or by `--company-intel`) is reused |
+| `X_RADAR_RESCORE_DAYS` | 7 | posts first seen this recently are scored again each run |
 | `X_RADAR_WHY_AI` | true | the AI writes "why it matters" from the facts (false = written by code) |
 | `X_STOP_AFTER_KNOWN` | 3 | saved posts in a row that end a search |
 | `X_DELAY_MIN` / `X_DELAY_MAX` | 3 / 8 | seconds between actions (random in between) |

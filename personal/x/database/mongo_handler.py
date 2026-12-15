@@ -8,6 +8,7 @@ X Radar's raw store in the profile's MongoDB database (additive: new collections
                   which searches found them or which of their posts were saved, first / last seen
   x_search_state  one per profile + tab + search: newest post id seen, last run, cards read
   x_usage         one per profile + day: cards read and searches opened (the daily caps)
+  x_settings      one per profile + key: the scoring weights refit by --calibrate
   x_entities      one per company (by domain): name, the posts and authors that named it, first / last seen;
                   its research lives in Company Intel's company_profiles (shared, 30-day cache)
 
@@ -52,6 +53,7 @@ class XStore:
         self.searches = self.db["x_search_state"]
         self.usage = self.db["x_usage"]
         self.entities = self.db["x_entities"]
+        self.settings = self.db["x_settings"]
         self.profile = (Config.PROFILE_NAME or "default").lower()
         self._create_indexes()
 
@@ -64,6 +66,8 @@ class XStore:
         self.entities.create_index([("kind", ASCENDING), ("key", ASCENDING)], unique=True)
         self.posts.create_index([("company.domain", ASCENDING)])
         self.posts.create_index([("hiring_class", ASCENDING)])
+        self.posts.create_index([("bucket", ASCENDING), ("scores.priority", DESCENDING)])
+        self.settings.create_index([("profile", ASCENDING), ("key", ASCENDING)], unique=True)
 
     # ── posts and people ──────────────────────────────────────
     def known_post_ids(self, ids: list[str] | None = None) -> set[str]:
@@ -330,6 +334,60 @@ class XStore:
                 "companies": self.entities.count_documents({"kind": "company"}),
                 "why_ai": p.count_documents({"why_it_matters.by": "ai"}),
                 "why_rules": p.count_documents({"why_it_matters.by": "rules"})}
+
+    # ── scores, buckets, calibration ──────────────────────────
+    def posts_to_score(self, days: float) -> list[dict]:
+        """Analysed, kept posts never scored, or first seen in the last `days` (freshness changes their score)."""
+        since = _utcnow() - timedelta(days=days)
+        fields = {"_id": 0, "post_id": 1, "text": 1, "created_at": 1, "topics": 1, "analysis": 1, "extracted": 1,
+                  "company": 1, "metrics": 1}
+        return list(self.posts.find({"prefilter.keep": True, "analysis.status": "analysed",
+                                     "$or": [{"scores": {"$exists": False}}, {"first_seen": {"$gte": since}}]},
+                                    fields))
+
+    def save_scores(self, scored: list[tuple[str, dict]]) -> int:
+        if not scored:
+            return 0
+        ops = [UpdateOne({"post_id": pid}, {"$set": {"scores": sc, "bucket": sc["bucket"]}}) for pid, sc in scored]
+        return self.posts.bulk_write(ops, ordered=False).matched_count
+
+    def in_bucket(self, bucket: str, limit: int) -> list[dict]:
+        """A bucket's discoveries, highest priority first."""
+        flt = {"bucket": bucket} if bucket != "all" else {"bucket": {"$exists": True}}
+        return list(self.posts.find(flt, {"_id": 0}).sort("scores.priority", DESCENDING).limit(max(1, limit)))
+
+    def bucket_counts(self) -> dict[str, int]:
+        return {str(d["_id"]): d["n"] for d in self.posts.aggregate([
+            {"$match": {"bucket": {"$exists": True}}}, {"$group": {"_id": "$bucket", "n": {"$sum": 1}}}])}
+
+    def for_calibration(self, n: int, buckets: tuple[str, ...]) -> list[dict]:
+        """Up to `n` scored discoveries you haven't marked yet, taken in turn from each bucket (newest first)."""
+        pools = [list(self.posts.find({"bucket": b, "feedback": {"$exists": False}}, {"_id": 0})
+                      .sort("first_seen", DESCENDING).limit(n)) for b in buckets]
+        out: list[dict] = []
+        while len(out) < n and any(pools):
+            for pool in pools:
+                if pool and len(out) < n:
+                    out.append(pool.pop(0))
+        return out
+
+    def save_feedback(self, post_id: str, up: bool) -> None:
+        self.posts.update_one({"post_id": post_id},
+                              {"$set": {"feedback": {"label": "up" if up else "down", "at": _utcnow()}}})
+
+    def labelled_rows(self) -> list[tuple[dict, int]]:
+        """(part fractions, 1 = 👍 / 0 = 👎) for every marked, scored discovery."""
+        return [(d["scores"].get("fractions") or {}, 1 if d["feedback"]["label"] == "up" else 0)
+                for d in self.posts.find({"feedback.label": {"$in": ["up", "down"]}, "scores.fractions": {"$exists": True}},
+                                         {"scores.fractions": 1, "feedback": 1})]
+
+    def get_weights(self) -> dict | None:
+        doc = self.settings.find_one({"profile": self.profile, "key": "weights"})
+        return doc.get("value") if doc else None
+
+    def save_weights(self, weights: dict, labels: int) -> None:
+        self.settings.update_one({"profile": self.profile, "key": "weights"},
+                                 {"$set": {"value": weights, "labels": labels, "updated_at": _utcnow()}}, upsert=True)
 
     def extraction_counts(self) -> dict:
         """For --status: posts with emails / phones / apply links / dead links, people with profiles and contacts."""
