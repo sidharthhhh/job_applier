@@ -4,7 +4,7 @@
 
 X Radar finds hiring posts, people and startups on X for your profile. Like the LinkedIn bot, it uses a logged-in browser, not the X API. It is being built in phases; this page grows with each one.
 
-**Available now: the X login (Phase 1).** Searching, saving and commenting come in the next phases.
+**Built so far:** the X login (Phase 1) and the search reader (Phase 2). The `--x-radar` command that runs searches built from your profile comes in Phase 3; analysing, scoring and commenting come after.
 
 ## Use a separate X account
 
@@ -41,3 +41,29 @@ Every X run checks the login on `x.com/explore` first:
 | A captcha, "unusual activity", a locked account or a login check | The run stops reading at once. With you at the keyboard, a visible window shows the page and waits for you to deal with it; otherwise the run stops with what to do |
 
 In Docker, the X browser folder lives on the `chrome-profiles` volume (`X_CHROME_PROFILE_DIR`) and starts from your `session/<profile>/x_cookies.json`.
+
+## How searches are read
+
+Each search opens X's search page on the **Latest** tab (newest first) or the **People** tab, and scrolls down in small steps with random pauses, like a person reading.
+
+- **Post cards:** the post's link and id, the author (name, @handle, profile link), the time, the text, its links (X's `t.co` short links, with the address X shows), hashtags and mentions. Reposts and ads are skipped.
+- **Person cards (People tab):** name, @handle, profile link and the bio as shown.
+- **Only what's new:** Latest is newest first, so a search stops after 3 saved posts in a row (`X_STOP_AFTER_KNOWN`), because everything below was read before. Each search remembers the newest post it saw.
+- **Saved in MongoDB** (your profile's database): `x_posts` (each post once, with every search that found it), `x_people`, `x_search_state` (per search: newest post id, last run) and `x_usage` (per day: cards read, searches).
+- **Stops at once** when X shows a captcha or check page, or its "Something went wrong. Try reloading." error (usually too many requests). What was read before it is kept, and nothing else is opened. It is never retried in a loop.
+- **Fails loudly:** X changes its page layout often. If a page shows posts but none can be read, the run stops with `0 posts read from a page showing N` instead of silently reading nothing.
+
+### Caps and settings (`profile.env`, all optional)
+
+The caps are per profile, so per X account.
+
+| Setting | Default | What it does |
+|---|---|---|
+| `X_MAX_SEARCHES_PER_RUN` | 10 | searches opened per run |
+| `X_MAX_POSTS_PER_DAY` | 150 | post cards read per day, all runs together |
+| `X_POSTS_PER_SEARCH` / `X_PEOPLE_PER_SEARCH` | 25 / 20 | cards read per search |
+| `X_QUERY_COOLDOWN_HOURS` | 12 | a search done this recently is skipped |
+| `X_RESCRAPE_MAX_POSTS` | 10 | `--rescrape` (Phase 3) searches again, reading only the top N of each |
+| `X_STOP_AFTER_KNOWN` | 3 | saved posts in a row that end a search |
+| `X_DELAY_MIN` / `X_DELAY_MAX` | 3 / 8 | seconds between actions (random in between) |
+| `X_HEADLESS` | false | a visible window, so you can deal with a check if X shows one |

@@ -72,7 +72,8 @@ How the pieces fit together, where the code lives, and how runs stay reliable.
 │   ├── linkedin/               # Hiring-post scraper, email extractor, sessions, MongoDB, the email pipeline
 │   ├── wellfound/              # Apollo-data scraper, auto-apply, role_filter.py, sessions
 │   ├── naukri/                 # Scraper, auto-apply + screening-form solver, sessions
-│   └── x/                      # X Radar (being built): login on a separate X account, stops at any check
+│   └── x/                      # X Radar (being built): login on a separate X account, search reader
+│                               # (Latest / People tabs, caps, stops at any check), x_* collections
 ├── scripts/                    # linkedin_login.py, naukri_login.py, wellfound_login.py, x_login.py (save a login session),
 │                               # dev_setup.py (a safe sandbox for contributors)
 ├── tests/                      # hermetic tests (MongoDB-backed ones use a throwaway DB)
