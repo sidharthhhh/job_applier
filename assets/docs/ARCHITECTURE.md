@@ -65,12 +65,15 @@ How the pieces fit together, where the code lives, and how runs stay reliable.
 │   ├── mail/                   # smtp_handler (MIME, signature, resume), sent_registry (global "already emailed"
 │   │                           # guard), email_verifier (syntax + DNS MX)
 │   ├── research/               # Company Intel: sources, website resolver, extractors, enrichers, outreach
+│   ├── browser/                # Shared by the logged-in bots (LinkedIn, X): persistent Chrome profile,
+│   │                           # navigation that survives slow pages, human pauses, banners
 │   └── discovery/              # Remote Radar: public job-board feeds, filters, CSV export
 ├── personal/                   # Bots that log in with your own accounts: your use only, never packaged
 │   ├── linkedin/               # Hiring-post scraper, email extractor, sessions, MongoDB, the email pipeline
 │   ├── wellfound/              # Apollo-data scraper, auto-apply, role_filter.py, sessions
-│   └── naukri/                 # Scraper, auto-apply + screening-form solver, sessions
-├── scripts/                    # linkedin_login.py, naukri_login.py, wellfound_login.py (save a login session),
+│   ├── naukri/                 # Scraper, auto-apply + screening-form solver, sessions
+│   └── x/                      # X Radar (being built): login on a separate X account, stops at any check
+├── scripts/                    # linkedin_login.py, naukri_login.py, wellfound_login.py, x_login.py (save a login session),
 │                               # dev_setup.py (a safe sandbox for contributors)
 ├── tests/                      # hermetic tests (MongoDB-backed ones use a throwaway DB)
 ├── assets/docs/                # These guides; assets/DEVELOPER_VISION.md is the project's story

@@ -131,6 +131,7 @@ Good to know:
 | Remote Radar — Kubernetes only ☸️ | `python main.py --remote-radar --profile devops --k8s` |
 | Save LinkedIn login session | `python scripts/linkedin_login.py --profile devops` |
 | Save Wellfound login session | `python scripts/wellfound_login.py --profile devops` |
+| Save X login session (a separate X account, for [X Radar](X.md)) | `python scripts/x_login.py --profile devops` |
 | **Company Intel**: founders, socials, public emails, funding, open jobs of YC infra startups | `python main.py --company-intel --profile devops` |
 | Company Intel AI outreach: draft ➜ review ➜ send approved | `--company-intel --profile devops --outreach`, then `--outreach --review`, then `--outreach --send` |
 | Company Intel for specific companies | `python main.py --company-intel --domain posthog.com --domain supabase.com` |
@@ -146,6 +147,7 @@ python scripts/wellfound_login.py                  # Wellfound, default profile
 python scripts/wellfound_login.py --profile devops # Wellfound, named profile
 python scripts/naukri_login.py                     # Naukri, default profile
 python scripts/naukri_login.py --profile devops    # Naukri, named profile
+python scripts/x_login.py --profile devops         # X (a separate X account), named profile; --check / --switch
 ```
 
 

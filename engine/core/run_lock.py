@@ -31,7 +31,7 @@ LOCK_DIR = Path(os.environ.get("JOB_APPLIER_LOCK_DIR") or data_path("session", "
 WAIT_POLL_SECONDS = 5.0
 WAIT_NOTE_SECONDS = 60.0
 _NAMES = {"linkedin": "LinkedIn", "naukri": "Naukri", "wellfound": "Wellfound", "remote_radar": "Remote Radar",
-          "company_intel": "Company Intel"}
+          "company_intel": "Company Intel", "x": "X"}
 _held: dict[str, IO[str]] = {}
 
 

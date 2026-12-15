@@ -217,6 +217,22 @@ class Config(CandidateProfile, JobTargeting, AISettings):
         return os.path.join(cls.get_session_dir(), "chrome_profile")
 
     @classmethod
+    def get_x_chrome_profile_dir(cls) -> str:
+        """
+        Persistent browser profile for the X bot (logged in to its own, separate X account):
+        session/<profile>/x_chrome_profile. X_CHROME_PROFILE_DIR overrides the base, like LinkedIn's.
+        """
+        override = cls.setting("X_CHROME_PROFILE_DIR", os.environ.get("X_CHROME_PROFILE_DIR", "")).strip()
+        if override:
+            return os.path.join(override, cls.PROFILE_NAME or "default")
+        return os.path.join(cls.get_session_dir(), "x_chrome_profile")
+
+    @classmethod
+    def get_x_cookie_file(cls) -> str:
+        """Backup copy of the X login cookies (the browser profile above is the real session)."""
+        return os.path.join(cls.get_session_dir(), "x_cookies.json")
+
+    @classmethod
     def validate(cls, check_smtp: bool = True, check_resume: bool = True):
         """Validate required configs are set."""
         errors = cls._ai_setting_errors()

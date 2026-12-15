@@ -65,6 +65,7 @@ ENV VIRTUAL_ENV=/opt/venv \
     TZ=Asia/Kolkata \
     # Runtime state lives on mounted volumes, never in the image
     LINKEDIN_CHROME_PROFILE_DIR=/data/chrome-profiles \
+    X_CHROME_PROFILE_DIR=/data/chrome-profiles/x-radar \
     WELLFOUND_SESSION_DIR=/data/sessions/wellfound \
     NAUKRI_SESSION_DIR=/data/sessions/naukri
 

@@ -6,58 +6,24 @@ Maximum stealth — LinkedIn cannot distinguish from real user.
 
 import json
 import os
-import random
 import time
 
 from playwright.sync_api import BrowserContext, Page, sync_playwright
-from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
 
+from engine.browser.chrome import (  # noqa: F401  (re-exported: older imports use these names from here)
+    CHROME_VERSIONS,
+    STEALTH_JS,
+    VIEWPORTS,
+    get_random_user_agent,
+    get_random_viewport,
+    open_persistent_context,
+    resilient_goto,
+)
+from engine.browser.chrome import human_pause as _human_pause
 from engine.core.config import Config  # Used for HEADLESS setting
 from engine.core.log import get_logger
 
 log = get_logger(__name__)
-
-
-# ── Realistic Chrome versions to rotate (only used as fallback UA) ──────────
-CHROME_VERSIONS = [
-    "131.0.0.0", "132.0.0.0", "133.0.0.0",
-    "134.0.0.0", "135.0.0.0", "136.0.0.0",
-]
-
-# ── Realistic screen resolutions ──────────────────────────────────────────────
-VIEWPORTS = [
-    {"width": 1366, "height": 768},
-    {"width": 1440, "height": 900},
-    {"width": 1536, "height": 864},
-    {"width": 1280, "height": 800},
-    {"width": 1920, "height": 1080},
-]
-
-
-def get_random_user_agent() -> str:
-    """Return a randomized but realistic Chrome user agent string"""
-    version = random.choice(CHROME_VERSIONS)
-    return (
-        f"Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
-        f"AppleWebKit/537.36 (KHTML, like Gecko) "
-        f"Chrome/{version} Safari/537.36"
-    )
-
-
-def get_random_viewport() -> dict:
-    """Return a random realistic viewport"""
-    return random.choice(VIEWPORTS)
-
-
-# ── Minimal JS patch injected into every page ────────────────────────────────
-# Real Chrome already provides authentic plugins, WebGL, CPU/RAM, and languages.
-# Overriding WebGL/plugins with synthetic values triggers LinkedIn bot checks.
-STEALTH_JS = """
-Object.defineProperty(navigator, 'webdriver', {
-    get: () => undefined,
-    configurable: true
-});
-"""
 
 
 def ensure_session_dir():
@@ -96,35 +62,6 @@ def load_cookies(context: BrowserContext) -> bool:
         return False
 
 
-def _human_pause(min_s: float = 1.0, max_s: float = 3.0):
-    """Random pause to mimic human thinking time"""
-    time.sleep(random.uniform(min_s, max_s))
-
-
-def resilient_goto(page: Page, url: str, timeout_ms: int = 45000, retries: int = 2) -> bool:
-    """
-    Navigate safely without failing on slow SPA analytics/assets.
-    Uses wait_until='commit' to resolve server redirects quickly, then softly waits
-    for DOMContentLoaded with retries on transient timeouts.
-    """
-    for attempt in range(1, retries + 1):
-        try:
-            page.goto(url, timeout=timeout_ms, wait_until="commit")
-            try:
-                page.wait_for_load_state("domcontentloaded", timeout=20000)
-            except PlaywrightTimeoutError:
-                pass
-            return True
-        except PlaywrightTimeoutError:
-            log.warning(f"[Session] ⚠️  Navigation timeout ({timeout_ms // 1000}s) on attempt {attempt}/{retries}: {url[:60]}")
-            if attempt < retries:
-                time.sleep(2)
-        except Exception as e:
-            log.warning(f"[Session] ⚠️  Navigation error for {url[:60]}: {e}")
-            return False
-    return False
-
-
 def _build_persistent_context(playwright, headless: bool = False):
     """
     Launch a persistent Chrome profile in session/<profile>/chrome_profile.
@@ -132,48 +69,7 @@ def _build_persistent_context(playwright, headless: bool = False):
     across runs so LinkedIn does not treat each run as a new device.
     """
     ensure_session_dir()
-    profile_dir = Config.get_chrome_profile_dir()
-    os.makedirs(profile_dir, exist_ok=True)
-
-    common_args = [
-        "--disable-blink-features=AutomationControlled",
-        "--disable-infobars",
-        "--no-sandbox",
-        "--disable-dev-shm-usage",
-    ]
-    if not headless:
-        common_args.append("--start-maximized")
-
-    launch_kwargs = {
-        "user_data_dir": profile_dir,
-        "headless": headless,
-        "args": common_args,
-        "locale": "en-US",
-        "timezone_id": "Asia/Kolkata",
-        "color_scheme": "light",
-    }
-    if headless:
-        # Never expose 'HeadlessChrome' in User-Agent when running headless
-        launch_kwargs["viewport"] = {"width": 1440, "height": 900}
-        launch_kwargs["user_agent"] = get_random_user_agent()
-    else:
-        launch_kwargs["no_viewport"] = True
-
-    try:
-        context = playwright.chromium.launch_persistent_context(
-            channel="chrome",
-            **launch_kwargs,
-        )
-        log.info(f"[Session] Using persistent real Chrome profile (headless={headless})")
-    except Exception:
-        context = playwright.chromium.launch_persistent_context(**launch_kwargs)
-        log.info(f"[Session] Using persistent Chromium profile (headless={headless})")
-
-    context.set_default_navigation_timeout(45000)
-    context.set_default_timeout(30000)
-    context.add_init_script(STEALTH_JS)
-    page = context.pages[0] if context.pages else context.new_page()
-    return context, page
+    return open_persistent_context(playwright, Config.get_chrome_profile_dir(), headless=headless)
 
 
 def _build_login_context(playwright):
