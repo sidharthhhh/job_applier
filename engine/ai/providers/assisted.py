@@ -9,7 +9,8 @@ email/outreach validators afterwards.
 
 Rules:
   · the chat websites are NEVER automated (no typing into them, no reading their pages) — a person does that
-  · only drafting tasks (ASSISTED_FOR: email, outreach, summary) — never live-apply steps
+  · only drafting tasks (ASSISTED_FOR: email, outreach, summary, radar = X Radar's analysis / why / replies) —
+    never live-apply steps
   · never runs without a person at the keyboard (NON_INTERACTIVE / no terminal → unavailable)
 """
 
@@ -32,7 +33,8 @@ log = get_logger(__name__)
 SITES = {"chatgpt": "https://chatgpt.com/", "claude": "https://claude.ai/new", "gemini": "https://gemini.google.com/app"}
 SITE_NAMES = {"chatgpt": "ChatGPT", "claude": "Claude", "gemini": "Gemini"}
 EXPORT_ROOT = Path(data_path("exports", "assisted"))
-JSON_PURPOSES = {"outreach", "summary"}
+JSON_PURPOSES = {"outreach", "summary", "radar"}
+_DATA_PURPOSES = {"summary", "radar"}            # answers about third-party text may quote its links and emails
 MAX_ATTEMPTS = 5
 
 FOOTER_TEXT = ("\n\nIMPORTANT: Reply with ONLY the requested output — no introduction, no explanation, "
@@ -94,8 +96,12 @@ def check_answer(text: str, purpose: str = "general") -> list[str]:
             json.loads(text)
         except ValueError:
             return ["not valid JSON — copy the whole answer (or ask the chat to reply with only the JSON)"]
-        return output_problems(text, min_words=2, max_words=2000, allow_links=purpose == "summary",
-                               allow_emails=purpose == "summary")
+        if purpose == "radar":
+            # Nested JSON about posts (quotes, links, "}}"): X Radar checks every field of it in code afterwards
+            from engine.ai.guardrails import contains_secret
+            return ["contains a secret / credential"] if contains_secret(text) else []
+        return output_problems(text, min_words=2, max_words=2000, allow_links=purpose in _DATA_PURPOSES,
+                               allow_emails=purpose in _DATA_PURPOSES)
     return output_problems(text, min_words=2, max_words=800)
 
 

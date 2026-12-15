@@ -13,7 +13,7 @@ import time
 
 from playwright.sync_api import Page
 
-from engine.browser.chrome import resilient_goto
+from engine.browser.chrome import resilient_goto, show_status
 from engine.core.log import get_logger
 from personal.x.scraper.session_manager import XSessionError, ensure_not_blocked
 
@@ -85,6 +85,7 @@ def read_profile(page: Page, handle: str, wait_s: float = 12.0, delay: tuple[flo
         return {"handle": handle, "missing": "not an X handle"}
     if not resilient_goto(page, f"https://x.com/{handle}", timeout_ms=45000, tag=TAG):
         return {"handle": handle, "missing": "page did not load"}
+    show_status(page, f"X Radar 👤 reading @{handle}'s profile: name, bio, website (it only reads)")
     low, high = delay
     if high > 0:
         time.sleep(random.uniform(low, high))

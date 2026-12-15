@@ -225,7 +225,7 @@ def test_x_login_check(site, tmp_path, monkeypatch):
     _sm, st = site
     x_login = _x_login(monkeypatch, tmp_path)
     assert x_login.main(["--check"]) == 1                               # nothing saved yet, never waits
-    assert st.opened == ["hidden"] and not st.banners
+    assert st.opened == ["visible"] and not st.banners                 # you see it (X_HEADLESS=false)
     save_a_login(tmp_path)
     assert x_login.main(["--check"]) == 0
 
@@ -311,3 +311,32 @@ def test_the_wait_says_what_each_tab_shows(site, monkeypatch, caplog):
         sm.get_authenticated_browser(headless=False)
     text = caplog.text
     assert "X login cookie: no" in text and "not your usual browser" in text
+
+
+def test_x_login_open_shows_the_account_until_you_close_it(site, tmp_path, monkeypatch):
+    _sm, st = site
+    x_login = _x_login(monkeypatch, tmp_path)
+    monkeypatch.setattr(x_login, "OPEN_POLL_SECONDS", 0.05)
+    save_a_login(tmp_path)
+    st.user = lambda page: page.close()                                 # you look, then close the window
+    assert x_login.main(["--open"]) == 0
+    assert st.opened == ["visible"] and "the bot does nothing here" in st.banners[0]
+    assert saved_login(tmp_path)
+
+
+def test_x_login_open_when_logged_out_shows_the_login_page(site, tmp_path, monkeypatch):
+    _sm, st = site
+    x_login = _x_login(monkeypatch, tmp_path)
+    monkeypatch.setattr(x_login, "OPEN_POLL_SECONDS", 0.05)
+    seen = []
+    st.user = lambda page: (seen.append(page.url), page.close())
+    assert x_login.main(["--show"]) == 0
+    assert seen and "/i/flow/login" in seen[0] and "LOG IN HERE" in st.banners[0]
+
+
+def test_x_login_open_needs_a_person_and_one_option(monkeypatch, tmp_path):
+    x_login = _x_login(monkeypatch, tmp_path)
+    monkeypatch.setattr(Config, "is_non_interactive", classmethod(lambda cls: True))
+    assert x_login.main(["--open"]) == 1
+    with pytest.raises(SystemExit):
+        x_login.main(["--open", "--check"])

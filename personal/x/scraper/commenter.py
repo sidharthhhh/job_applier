@@ -18,7 +18,7 @@ import time
 
 from playwright.sync_api import Page
 
-from engine.browser.chrome import resilient_goto
+from engine.browser.chrome import resilient_goto, show_status
 from engine.core.log import get_logger
 from personal.x.scraper.session_manager import XBlockedError, ensure_not_blocked
 
@@ -110,6 +110,7 @@ def post_reply(page: Page, post_url: str, text: str, own_handle: str = "", delay
     """
     if not resilient_goto(page, post_url, timeout_ms=45000, tag=TAG):
         return {"status": "failed", "error": "the post did not load"}
+    show_status(page, "X Engage ✍️ replying to this post with the reply you approved")
     _pause(*delay)
     _check(page)
     post_id = post_url.rstrip("/").rsplit("/", 1)[-1]
@@ -128,12 +129,14 @@ def post_reply(page: Page, post_url: str, text: str, own_handle: str = "", delay
         return {"status": "failed", "error": "the reply box did not open"}
     box.click()
     _pause(0.6, 1.6)
+    show_status(page, "X Engage ⌨️ typing your approved reply")
     _type_like_a_person(page, text)
     _pause(1.0, 2.5)
     _check(page)
     send = page.locator(COMMENT_SELECTORS["send"]).first
     if not send.count() or send.is_disabled():
         return {"status": "failed", "error": "X did not let the reply be sent (the Reply button stayed off)"}
+    show_status(page, "X Engage 📨 sending, then checking the reply shows up")
     send.click()
 
     deadline = time.monotonic() + confirm_s

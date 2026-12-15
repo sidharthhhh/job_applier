@@ -391,3 +391,26 @@ def test_imported_drafts_are_reused_by_the_normal_send_step(tmp_path):
     import_pack(answer, res["manifest"], store, _candidate(), {}, spam_check=lambda t: {})
     assert _reusable(store.get("acme.dev"), {"email": "asha@acme.dev"}, "sidharth")
     assert not _reusable(store.get("acme.dev"), {"email": "asha@acme.dev"}, "sidharth_fullstack")
+
+
+def test_x_radar_answers_may_quote_the_posts_links_and_emails():
+    import json as _json
+
+    from engine.ai.providers import assisted as asst
+    answer = _json.dumps({"results": [{"id": "1", "job": {"apply_urls": ["https://acme.example/jobs/1"],
+                                                          "contact_emails": ["jobs@acme.example"]}}]})
+    assert asst.check_answer(asst.clean_answer("```json\n" + answer + "\n```", "radar"), "radar") == []
+    assert asst.check_answer(answer, "outreach")                       # outreach drafts still may not
+    assert asst.check_answer('{"results": [{"why": "AKIA' + "A" * 16 + '"}]}', "radar") == [
+        "contains a secret / credential"]
+    assert asst.check_answer("not json", "radar")
+
+
+def test_ai_assisted_on_an_x_command_covers_x_radar(monkeypatch):
+    from engine.core.config import Config
+    from personal.x.config import use_assisted_for_radar
+    monkeypatch.setattr(Config, "ASSISTED_FOR", {"email", "outreach"})
+    monkeypatch.setattr(Config, "AI_PROVIDERS", ["gemini"])
+    assert not use_assisted_for_radar() and "radar" not in Config.ASSISTED_FOR
+    monkeypatch.setattr(Config, "AI_PROVIDERS", ["assisted"])
+    assert use_assisted_for_radar() and {"email", "outreach", "radar"} == Config.ASSISTED_FOR

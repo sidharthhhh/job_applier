@@ -123,4 +123,11 @@ mypy
 pytest
 ```
 
+**Watch the browser tests:** `TEST_HEADED=1` opens every browser a test uses as a visible window, slowed down so you can follow each step (`TEST_SLOWMO`, milliseconds per action, default 400). The pages are still the made-up local copies; nothing goes online.
+
+```shell
+TEST_HEADED=1 pytest tests/test_x_radar_engage.py -k reply     # macOS / Linux
+$env:TEST_HEADED=1; pytest tests/test_x_scraper.py             # Windows PowerShell
+```
+
 > `playwright` in `requirements.txt` is the single source of truth for the Docker base image: CI/CD passes it as `--build-arg PLAYWRIGHT_VERSION`, so Dependabot bumps just work. For local builds keep the Dockerfile default `ARG PLAYWRIGHT_VERSION` in sync. If it lags, the build stops with a clear message.

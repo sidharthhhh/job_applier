@@ -88,7 +88,14 @@ Log the bot in with a **separate X account**, not your main one. If X ever restr
 python scripts/x_login.py --profile myname            # a window opens: log in, the script sees it by itself
 python scripts/x_login.py --profile myname --check    # is the saved login still good? (hidden window, no waiting)
 python scripts/x_login.py --profile myname --switch   # use another X account: the old login is set aside
+python scripts/x_login.py --profile myname --open     # see the bot's X account in a window; close it when done
 ```
+
+**You can watch everything the bot does on X.** Every X step runs in the bot's own Chrome window (`X_HEADLESS=false`, the default): `--check`, searches, reading profiles and posting approved replies. A bar at the bottom of the window says what it is doing right now, for example "🔎 reading the Latest search: …", "👤 reading @name's profile" or "⌨️ typing your approved reply". The bar never gets in the way of clicks.
+
+- `--eval-analysis`, `--list`, `--digest` and `--status` don't open X: they only read what's saved.
+- Use `--open` (or `--show`) to look at the account, or to use it by hand for a few days so it looks lived-in. The window stays open until you close it, and the login is saved while it is open. The bot does nothing in it.
+- `X_HEADLESS=true` hides the window (for example on a server).
 
 - The window opens on X's login page. Log in and finish any code or check X asks for. You don't need to press anything in the terminal: it notices the login by itself and waits up to 5 minutes.
 - If the profile is already logged in, the script shows which account (`@name`) and saves it again. Wrong account? Use `--switch`. The old browser folder and cookies are renamed to `….old-<date-time>`, not deleted.
@@ -141,6 +148,17 @@ After a run saves new posts, the posts kept by the prefilter are analysed with y
 If the AI's answer for a post isn't valid JSON in the expected shape, that post is asked about once more and then marked `unanalysed`. It is never guessed. The post text is treated as untrusted data in the prompt, like every other place the project uses AI. The prompt gets a short summary of your profile: role, skills, target roles and years. Your contact details are never included.
 
 **Check your AI first:** `--x-radar --eval-analysis` runs the analysis on 52 made-up posts with known answers, which takes about 6 AI calls. It passes with at least 90% right hiring classes and no job seeker or discussion ever called `confirmed_opening`. Even an AI that calls every post an opening gets no job seeker or discussion through, because of the checks above.
+
+### The AI without an API key (your chat website)
+
+X Radar's AI steps (the analysis, why it matters, replies, `--eval-analysis`) can go through your own ChatGPT, Claude or Gemini in the browser instead of an API key: add `--ai assisted` to an X command.
+
+```shell
+python main.py --profile myname --x-radar --eval-analysis --ai assisted --assisted-site chatgpt
+python main.py --profile myname --x-radar --ai assisted
+```
+
+For each step the app copies the prompt to your clipboard and opens the chat site. You paste it, send it, copy the whole answer and press Enter in the terminal. The answer is checked like an API answer. The app never types into or reads the chat site itself: that breaks those sites' terms and could get your account banned. One prompt covers 10 posts (`X_RADAR_AI_BATCH`), so a full day of 150 posts is about 15 prompts, plus a few for "why it matters". At most `ASSISTED_MAX_PER_RUN` (25) per run. See [Assisted mode](AI_PROVIDERS.md).
 
 ## Contacts, links and author profiles
 

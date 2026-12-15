@@ -22,7 +22,7 @@ from urllib.parse import quote
 
 from playwright.sync_api import Page
 
-from engine.browser.chrome import resilient_goto
+from engine.browser.chrome import resilient_goto, show_status
 from engine.core.log import get_logger
 from personal.x.scraper.session_manager import XBlockedError, XSessionError, ensure_not_blocked, login_command
 
@@ -228,6 +228,8 @@ def _read(page: Page, result: SearchResult, limit: int, known: set[str], since_i
     if not resilient_goto(page, search_url(query, tab), timeout_ms=45000, tag=TAG):
         result.stopped = "page did not load"
         return
+    show_status(page, f"X Radar 🔎 reading the {'People' if tab == 'people' else 'Latest'} search: {query[:90]}"
+                      f" (up to {limit}; it only reads)")
     _pause(delay)
     card = "post" if tab == "latest" else "person"
     if not _wait_for_results(page, card, wait_s):

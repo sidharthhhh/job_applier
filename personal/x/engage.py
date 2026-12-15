@@ -201,9 +201,10 @@ def post_approved(store, cfg, dry_run: bool = False, browser=None, sleep: Callab
 def run_x_engage(args, generate=None, judge=None, browser=None, sleep: Callable[[float], None] = time.sleep) -> dict:
     """The --x-engage command (see the module docstring)."""
     from engine.radar import engage as en
+    from personal.x.config import use_assisted_for_radar
     from personal.x.database.mongo_handler import XStore
-
     cfg = XConfig.load()
+    use_assisted_for_radar()
     dry_run = bool(getattr(args, "dry_run", False))
     store = XStore()
     try:

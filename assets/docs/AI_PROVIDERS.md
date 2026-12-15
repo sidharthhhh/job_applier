@@ -109,10 +109,10 @@ While waiting for an answer, you can press **Enter** (read the clipboard), **p**
 | Rule | Why |
 |---|---|
 | The app **never** types into, clicks on or reads the chat websites. You do that. | Automating ChatGPT, Claude or Gemini breaks their terms and could get your account banned. |
-| Used only for emails and outreach drafts (`ASSISTED_FOR`), never for Naukri screening answers or Wellfound intro notes | Those happen inside a live apply with a timeout. |
+| Used only for emails, outreach drafts and X Radar's analysis (`ASSISTED_FOR`; `--ai assisted` on an X command adds `radar`), never for Naukri screening answers or Wellfound intro notes | Those happen inside a live apply with a timeout. |
 | Needs a person at the keyboard: switched off in Docker, cron, Task Scheduler and other automated runs | Nobody is there to paste. |
 | Every answer goes through the guardrails, and outreach drafts through `validate_draft` again before sending | Text pasted from a chat is just as untrusted as API output. |
 | Batch import accepts only companies from the exported pack, never already-emailed ones, and only for the profile that exported it (packs expire after 7 days) | A pasted answer can never add or repeat a recipient. |
 | Recipient addresses and your email and phone number are never put in prompts | Privacy: prompts are saved in your chat history. |
 
-Settings (`.env` or `profile.env`): `ENABLE_ASSISTED`, `ASSISTED_SITE=chatgpt|claude|gemini`, `ASSISTED_FOR=email,outreach`, `ASSISTED_INPUT=clipboard|paste|file`, `ASSISTED_AUTO_ACCEPT`, `ASSISTED_MAX_PER_RUN`, `ASSISTED_BATCH_SIZE`, `ASSISTED_OPEN_BROWSER`. Prompt and answer files go to `exports/assisted/` (git-ignored).
+Settings (`.env` or `profile.env`): `ENABLE_ASSISTED`, `ASSISTED_SITE=chatgpt|claude|gemini`, `ASSISTED_FOR=email,outreach` (add `radar` for X Radar), `ASSISTED_INPUT=clipboard|paste|file`, `ASSISTED_AUTO_ACCEPT`, `ASSISTED_MAX_PER_RUN`, `ASSISTED_BATCH_SIZE`, `ASSISTED_OPEN_BROWSER`. Prompt and answer files go to `exports/assisted/` (git-ignored).

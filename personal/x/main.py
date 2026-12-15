@@ -664,6 +664,10 @@ def run_x_radar(args) -> RunSummary | None:
     if getattr(args, "preview_search", False):
         preview(args)
         return None
+    from personal.x.config import use_assisted_for_radar
+    if use_assisted_for_radar():
+        log.info("[X Radar] 🤝 Assisted AI: each AI step opens your chat website; you paste the prompt (it's on your "
+                 "clipboard) and copy the answer back. No API key is used.")
     if getattr(args, "status", False):
         status(args)
         return None

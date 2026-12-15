@@ -23,6 +23,17 @@ def _float(key: str, default: float, low: float = 0.0) -> float:
         return default
 
 
+def use_assisted_for_radar() -> bool:
+    """--ai assisted (or AI_PROVIDERS=assisted,...) on an X command: X Radar's AI steps (analysis, why it matters,
+    replies) go through your chat website too, without also editing ASSISTED_FOR. True when that applies."""
+    if "assisted" not in [p.strip().lower() for p in getattr(BaseConfig, "AI_PROVIDERS", []) or []]:
+        return False
+    current = set(getattr(BaseConfig, "ASSISTED_FOR", set()) or set())
+    if "radar" not in current:
+        BaseConfig.ASSISTED_FOR = current | {"radar"}
+    return True
+
+
 def _list(raw: str, sep: str) -> list[str]:
     return [x.strip() for x in (raw or "").split(sep) if x.strip()]
 

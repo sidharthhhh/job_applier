@@ -374,3 +374,12 @@ def test_store_on_real_mongodb(monkeypatch):
     finally:
         store.client.drop_database(name)
         store.close()
+
+
+def test_the_window_says_what_the_bot_is_doing(x_page):
+    page, pages = x_page
+    pages["hiring sre"] = page_html(["".join(post(n) for n in range(5, 0, -1))])
+    read(page, "hiring sre", limit=3)
+    bar = page.locator("#job-applier-status")
+    assert "reading the Latest search: hiring sre" in bar.inner_text()
+    assert bar.evaluate("e => getComputedStyle(e).pointerEvents") == "none"     # never in the bot's way

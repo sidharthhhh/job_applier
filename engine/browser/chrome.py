@@ -138,6 +138,29 @@ def open_persistent_context(playwright, profile_dir: str, headless: bool = False
     return context, page
 
 
+def show_status(page: Page, text: str) -> None:
+    """What the bot is doing right now, in a small bar at the bottom of its window, so you can watch every step.
+    Clicks pass through it (it never gets in the way), and it never breaks a run."""
+    try:
+        page.evaluate(
+            """(text) => {
+                let b = document.getElementById('job-applier-status');
+                if (!b) {
+                    b = document.createElement('div');
+                    b.id = 'job-applier-status';
+                    b.style.cssText = 'position:fixed;left:12px;bottom:12px;max-width:70%;z-index:999999;' +
+                        'pointer-events:none;background:rgba(17,24,39,.92);color:#fff;font:600 14px/1.4 ' +
+                        'system-ui,sans-serif;padding:8px 12px;border-radius:8px;box-shadow:0 2px 8px rgba(0,0,0,.4)';
+                    (document.body || document.documentElement).appendChild(b);
+                }
+                b.textContent = text;
+            }""",
+            text,
+        )
+    except Exception:
+        pass
+
+
 def show_banner(page: Page, text: str, color: str = "#cc0000") -> None:
     """A big banner at the top of the page, so you know which window the bot is waiting in."""
     try:
