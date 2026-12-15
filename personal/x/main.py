@@ -148,12 +148,17 @@ def status(args) -> dict:
     store = XStore()
     try:
         st, br = store.stats(), store.breakdown()
+        store_counts = {"analysis": store.analysis_counts()}
     finally:
         store.close()
     log.info(f"\n[X Radar] Profile {Config.PROFILE_NAME} — database {Config.MONGO_DB}")
     log.info(f"  Posts saved        : {st['posts']} (kept {br['kept']}, dropped by the prefilter {br['dropped']})")
     for reason, n in br["reasons"].items():
         log.info(f"      dropped — {reason}: {n}")
+    an = store_counts.get("analysis") or {}
+    if an:
+        log.info("  AI analysis        : " + (", ".join(f"{k} {v}" for k, v in an["classes"].items()) or "none yet")
+                 + f" — waiting {an['waiting']}, failed {an['unanalysed']}")
     log.info(f"  People saved       : {st['people']}")
     log.info(f"  Today              : {st['read_today']}/{cfg.MAX_POSTS_PER_DAY} posts read, "
              f"{st['searches_today']} searches")
@@ -161,11 +166,60 @@ def status(args) -> dict:
         log.info("  By field           : " + ", ".join(f"{k} {v}" for k, v in br["topics"].items()))
     if br["intents"]:
         log.info("  By search intent   : " + ", ".join(f"{k} {v}" for k, v in br["intents"].items()))
-    return {**st, **br}
+    return {**st, **br, **store_counts}
+
+
+def _generate(prompt: str) -> tuple[str | None, str]:
+    """One AI call for the analysis through the configured provider chain (purpose 'radar': no copy-paste mode
+    unless ASSISTED_FOR includes it)."""
+    from engine.ai.router import generate_with_provider
+    return generate_with_provider(prompt, max_tokens=4000, temperature=0.1, purpose="radar", label="X Radar analysis")
+
+
+def analyse_saved(again: bool = False, generate=None) -> dict:
+    """Analyse saved, kept posts with AI (no browsing). Returns counts per result."""
+    from engine.radar.analyse import analyse_posts, profile_summary
+    from personal.x.database.mongo_handler import XStore
+
+    cfg = XConfig.load()
+    if cfg.MAX_ANALYSE <= 0:
+        return {}
+    store = XStore()
+    try:
+        posts = store.posts_to_analyse(cfg.MAX_ANALYSE, again=again)
+        if not posts:
+            log.info("[X Radar] No saved posts wait for the AI analysis.")
+            return {}
+        log.info(f"[X Radar] 🧠 Analysing {len(posts)} posts ({cfg.AI_BATCH} per AI call)...")
+        results = analyse_posts(posts, profile_summary(Config), generate or _generate, batch=cfg.AI_BATCH)
+        store.save_analyses(results)
+    finally:
+        store.close()
+    counts: dict[str, int] = {}
+    for a in results.values():
+        key = str(a.get("hiring_class") or "none") if a.get("status") == "analysed" else "unanalysed"
+        counts[key] = counts.get(key, 0) + 1
+    log.info("[X Radar] Analysis: " + ", ".join(f"{k} {v}" for k, v in sorted(counts.items(), key=lambda x: -x[1])))
+    return counts
+
+
+def evaluate_analysis(generate=None) -> dict:
+    """--eval-analysis: the real AI against the labelled made-up posts (costs about 6 AI calls)."""
+    from engine.radar.analyse import evaluate, profile_summary
+    cfg = XConfig.load()
+    report = evaluate(generate or _generate, profile_summary(Config), batch=cfg.AI_BATCH)
+    log.info(f"[X Radar] Hiring class right: {report['right']}/{report['total']} ({report['accuracy']:.0%}); "
+             f"job seekers / discussions called confirmed_opening: {len(report['unsafe'])}")
+    for r in report["rows"]:
+        if r["label"] != r["predicted"]:
+            log.info(f"  ✗ {r['id']}: expected {r['label']}, got {r['predicted']}"
+                     + (f" ({'; '.join(r['checks'])})" if r["checks"] else ""))
+    log.info("[X Radar] " + ("✅ PASSED (≥ 90% and none unsafe)" if report["passed"] else "❌ NOT passed"))
+    return report
 
 
 def run_x_radar(args) -> RunSummary | None:
-    """The --x-radar command: preview, status, or a run (searches from the profile, prefilter, save)."""
+    """The --x-radar command: preview, status, analysis only, or a run (searches, prefilter, save, analyse)."""
     from engine.radar import collect
     from engine.radar.prefilter import mark
     from personal.x.database.mongo_handler import XStore
@@ -175,6 +229,12 @@ def run_x_radar(args) -> RunSummary | None:
         return None
     if getattr(args, "status", False):
         status(args)
+        return None
+    if getattr(args, "eval_analysis", False):
+        evaluate_analysis()
+        return None
+    if getattr(args, "reanalyse", False):
+        analyse_saved(again=True)
         return None
 
     cfg = XConfig.load()
@@ -192,12 +252,13 @@ def run_x_radar(args) -> RunSummary | None:
     def prepare(items: list[dict], tags: dict) -> list[dict]:
         return mark(items, seen_hashes, domains=domains, intent=(tags or {}).get("intent", ""))
 
-    if getattr(args, "dry_run", False) or getattr(args, "scrape_only", False):
-        log.info("[X Radar] Nothing is sent or posted at this stage anyway: posts are read and saved, then analysed "
-                 "in later phases.")
     summary = run([s.as_run_item() for s in searches], rescrape=getattr(args, "rescrape", None),
                   max_per_tab=collect.slots(cfg, *collect.modes(args)), prepare=prepare)
     kept = sum(1 for r in summary.results for p in r.items if (p.get("prefilter") or {}).get("keep"))
     log.info(f"[X Radar] Done: {summary.searched} searches, {summary.new_posts} new posts ({kept} kept by the "
              f"prefilter), {summary.new_people} new people.")
+    if getattr(args, "scrape_only", False):
+        log.info("[X Radar] --scrape-only: the AI analysis waits for the next run (or --reanalyse).")
+    else:
+        analyse_saved()
     return summary
