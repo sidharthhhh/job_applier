@@ -151,6 +151,10 @@ def run(searches: list[tuple], rescrape=None, max_per_tab: dict[str, int] | None
     playwright = context = None
     try:
         playwright, context, page = get_authenticated_browser(headless=XConfig.HEADLESS)
+        if XConfig.SKIP_MEDIA:
+            from personal.x.scraper.session_manager import skip_media
+            skip_media(context)
+            log.info(f"{TAG} 🖼️  Pictures and videos are not loaded (X_SKIP_MEDIA=false loads them)")
         from personal.x.scraper.x_scraper import warm_up
         warm_up(page, XConfig.WARMUP_SCROLLS)
         summary = run_searches(page, searches, store, rescrape=rescrape, max_per_tab=max_per_tab, prepare=prepare)

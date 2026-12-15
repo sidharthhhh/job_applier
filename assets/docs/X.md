@@ -61,7 +61,7 @@ Each search combines a field's words with an **intent**, so it finds posts that 
 | `X_INTENTS` | `hiring,looking_for` | intents to use (default: all; `--jobs` = hiring only) |
 | `X_SEARCH_QUERIES` | `hiring sre bengaluru; devops contract remote` | your own post searches, `;`-separated |
 | `X_PEOPLE_QUERIES` | `platform engineering manager; devops recruiter` | your own People searches |
-| `X_KEYWORDS` | `kubernetes, "platform engineer", terraform` | words searched on X (comma-separated, about 5 per search), run first |
+| `X_KEYWORDS` | `kubernetes, platform engineer, terraform` | words searched on X (comma-separated, about 5 per search), run first. No quotes needed: a phrase is searched as a phrase (a value that starts with `"` is cut off by the .env reader) |
 | `X_HASHTAGS` | `devopsjobs, hiring, #remotejobs` | hashtags searched on X (comma-separated, `#` optional), run first |
 
 For one run, search only some keywords or hashtags (the settings above and the built-in searches are left out):
@@ -383,5 +383,6 @@ The caps are per profile, so per X account.
 | `X_RADAR_WHY_AI` | true | the AI writes "why it matters" from the facts (false = written by code) |
 | `X_STOP_AFTER_KNOWN` | 3 | saved posts in a row that end a search |
 | `X_DELAY_MIN` / `X_DELAY_MAX` | 3 / 8 | seconds between actions (random in between) |
+| `X_SKIP_MEDIA` | true | don't load pictures and videos in the bot's run window: posts read faster, less data (captcha pages keep theirs; the `x_login.py` window loads everything) |
 | `X_WARMUP_SCROLLS` | 3 | scrolls of the home feed before the searches, like a person opening X (0 = off; reads nothing) |
 | `X_HEADLESS` | false | a visible window, so you can deal with a check if X shows one |
