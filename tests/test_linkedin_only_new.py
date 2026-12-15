@@ -282,3 +282,20 @@ def test_known_posts_on_real_mongodb(monkeypatch):
     finally:
         db.client.drop_database(name)
         db.close()
+
+
+def test_rescrape_reads_only_the_top_posts(cfg, monkeypatch):
+    for attr in ("LINKEDIN_QUERY_COOLDOWN_HOURS", "LINKEDIN_INCREMENTAL", "SCRAPE_MODE", "DRY_RUN",
+                 "MAX_POSTS_PER_SEARCH", "LINKEDIN_RESCRAPE_MAX_POSTS"):
+        monkeypatch.setattr(cfg.Config, attr, getattr(cfg.Config, attr))
+    monkeypatch.setattr(cfg, "run_pipeline", lambda scrape_only=False: None)
+    base = {"profile": None, "status": False, "test_smtp": False, "dry_run": False,
+                "kubernetes": False, "email_only": False, "scrape": False, "scrape_only": True}
+    cfg.Config.MAX_POSTS_PER_SEARCH, cfg.Config.LINKEDIN_RESCRAPE_MAX_POSTS = 50, 10
+    for value, expected in ((True, 10), (0, 10), (5, 5), (80, 50)):   # bare flag, --rescrape 5, never above max
+        cfg.Config.MAX_POSTS_PER_SEARCH = 50
+        cfg.run(SimpleNamespace(rescrape=value, **base))
+        assert expected == cfg.Config.MAX_POSTS_PER_SEARCH
+    cfg.Config.MAX_POSTS_PER_SEARCH = 50
+    cfg.run(SimpleNamespace(rescrape=None, **base))                      # no flag: untouched
+    assert cfg.Config.MAX_POSTS_PER_SEARCH == 50

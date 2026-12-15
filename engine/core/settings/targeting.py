@@ -27,6 +27,8 @@ class JobTargeting:
     LINKEDIN_QUERY_COOLDOWN_HOURS: float = 12.0
     # Only what's new since each query's last search (engine/linkedin/incremental.py). --rescrape turns it off.
     LINKEDIN_INCREMENTAL: bool = True
+    # --rescrape reads only the top (newest) posts of each query: a quick refresh, not a full re-read
+    LINKEDIN_RESCRAPE_MAX_POSTS: int = 10
     # Search tuning (engine/linkedin/query.py). All off by default = the search URL exactly as before.
     LINKEDIN_SMART_PARTS: tuple[str, ...] = ()
     LINKEDIN_SORT: str = "latest"       # newest posts first; "relevance" = LinkedIn's own ranking
@@ -64,6 +66,10 @@ class JobTargeting:
         except ValueError:
             cls.LINKEDIN_QUERY_COOLDOWN_HOURS = 12.0
         cls.LINKEDIN_INCREMENTAL = s.get("LINKEDIN_INCREMENTAL", "true").strip().lower() not in ("0", "false", "no", "off")
+        try:
+            cls.LINKEDIN_RESCRAPE_MAX_POSTS = max(1, int(s.get("LINKEDIN_RESCRAPE_MAX_POSTS", "10") or "10"))
+        except ValueError:
+            cls.LINKEDIN_RESCRAPE_MAX_POSTS = 10
         from engine.linkedin.query import smart_parts, sort_setting
         cls.LINKEDIN_SMART_PARTS = smart_parts(s.get("LINKEDIN_SMART_QUERY", ""))
         cls.LINKEDIN_SORT = sort_setting(s.get("LINKEDIN_SORT", ""))          # default: latest (newest first)

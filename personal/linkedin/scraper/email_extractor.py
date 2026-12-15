@@ -114,6 +114,11 @@ def extract_emails_from_posts(posts: list[dict]) -> list[dict]:
                     "company": post.get("company", ""),
                     "hashtags": post.get("hashtags", []),
                     "search_query": post.get("search_query", ""),
+                    "job_title": post.get("job_title", ""),
+                    "experience_required": post.get("experience_required", ""),
+                    "location": post.get("location", ""),
+                    "phones": post.get("phones", []),
+                    "job_links": post.get("job_links", []),
                 })
 
     log.info(f"[EmailExtractor] Found {len(email_records)} unique emails from {len(posts)} posts")

@@ -34,6 +34,8 @@ class MongoHandler:
         self.responses = self.db[Config.MONGO_RESPONSES_COLLECTION]
         # one record per LinkedIn search query: when it last finished (resume-after-restart / no repeat searches)
         self.queries = self.db["scrape_query_state"]
+        # structured hiring leads (job title, poster, exp, location, phones, emails, apply links)
+        self.leads = self.db["linkedin_job_leads"]
 
         self._create_indexes()
         log.info(f"[MongoDB] ✅ Connected to '{Config.MONGO_DB}'")
@@ -71,6 +73,16 @@ class MongoHandler:
             self.posts.create_index([("post_url", ASCENDING)])
 
         self.posts.create_index(
+            [("content_hash", ASCENDING)],
+            unique=True,
+            partialFilterExpression={"content_hash": {"$type": "string", "$gt": ""}},
+        )
+        self.leads.create_index(
+            [("post_url", ASCENDING)],
+            unique=True,
+            partialFilterExpression={"post_url": {"$type": "string", "$gt": ""}},
+        )
+        self.leads.create_index(
             [("content_hash", ASCENDING)],
             unique=True,
             partialFilterExpression={"content_hash": {"$type": "string", "$gt": ""}},
@@ -262,6 +274,37 @@ class MongoHandler:
             upsert=True,
         )
 
+    # ─── JOB LEADS ──────────────────────────────────────────
+    def save_job_lead(self, lead: dict) -> bool:
+        """Save or update a structured LinkedIn job lead (returns True if newly inserted)."""
+        doc = {k: v for k, v in lead.items() if k != "_id"}
+        doc["profile"] = Config.PROFILE_NAME
+        doc["updated_at"] = _utcnow()
+        post_url = (doc.get("post_url") or "").strip()
+        chash = (doc.get("content_hash") or "").strip()
+
+        filt: dict[str, Any] = {}
+        if post_url:
+            filt = {"post_url": post_url}
+        elif chash:
+            filt = {"content_hash": chash}
+
+        if not filt:
+            self.leads.insert_one(doc)
+            return True
+
+        try:
+            res = self.leads.update_one(
+                filt,
+                {"$set": doc, "$setOnInsert": {"created_at": _utcnow()}},
+                upsert=True,
+            )
+            return res.upserted_id is not None
+        except DuplicateKeyError:
+            if chash and post_url:
+                self.leads.update_one({"content_hash": chash}, {"$set": doc})
+            return False
+
     # ─── STATS ──────────────────────────────────────────────
     def get_stats(self) -> dict:
         """Return overall stats for display"""
@@ -274,6 +317,7 @@ class MongoHandler:
         return {
             "total_posts_scraped": self.posts.count_documents({}),
             "total_emails_extracted": self.emails.count_documents({}),
+            "total_job_leads": self.leads.count_documents({}),
             "total_sent": total_sent,
             "sent_today": sent_today,
             "replied": replied,

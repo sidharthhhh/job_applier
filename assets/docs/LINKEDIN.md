@@ -57,7 +57,7 @@ A full run searches every query in `LINKEDIN_SEARCH_QUERIES` (often 50–75 hash
 python main.py --profile devops --scrape-only      # stop it whenever you like…
 python main.py --profile devops --scrape-only      # …and run again: continues with the remaining queries
 python main.py --profile devops --status           # how many queries are done
-python main.py --profile devops --rescrape         # fresh search of every query
+python main.py --profile devops --rescrape         # every query again, top 10 posts of each (--rescrape 5 = top 5)
 ```
 
 ## 🎯 Sharper search (opt-in)

@@ -101,7 +101,7 @@ Good to know:
 | LinkedIn — force scraping even if `SCRAPE_MODE=false` | `python main.py --profile devops --scrape` |
 | LinkedIn — test SMTP login and exit | `python main.py --profile devops --test-smtp` |
 | LinkedIn — DB stats (queries searched, posts, pending, sent today) and exit | `python main.py --profile devops --status` |
-| LinkedIn — search every query again over the full date window (ignore "already searched" and "only new posts") | `python main.py --profile devops --rescrape` |
+| LinkedIn — search every query again, reading only the top 10 newest posts of each (`--rescrape 5` = top 5; default `LINKEDIN_RESCRAPE_MAX_POSTS`) | `python main.py --profile devops --rescrape` |
 | LinkedIn — show what each query searches, with its URL (no browser) | `python main.py --profile devops --preview-search` |
 | LinkedIn — which queries find posts that fit you and emails | `python main.py --profile devops --query-report` |
 | LinkedIn — remove repeat copies of saved posts (backup first) | `python main.py --profile devops --dedupe-posts` (`--dry-run` to count) |
