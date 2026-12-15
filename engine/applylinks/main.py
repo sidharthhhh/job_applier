@@ -108,6 +108,18 @@ def open_url(doc: dict) -> str:
     return job.get("url") or doc.get("resolved_url") or doc["url"]
 
 
+X_POSTS = "x_posts"                      # X Radar's discoveries (same database)
+
+
+def collect_x(db, store: ApplyLinkStore, profile: str, min_bucket: str = "watch") -> dict:
+    """X Radar's discoveries in `min_bucket` or better: their working apply links, already checked by X Radar."""
+    from engine.radar.handoff import buckets_from, collect_apply_links
+    posts = list(db[X_POSTS].find({"bucket": {"$in": buckets_from(min_bucket)}, "extracted.links.0": {"$exists": True}},
+                                  {"_id": 0, "post_url": 1, "text": 1, "author": 1, "analysis.author": 1,
+                                   "company": 1, "why_it_matters": 1, "extracted.links": 1}))
+    return collect_apply_links(posts, store, profile)
+
+
 def collect(posts_col, store: ApplyLinkStore, is_relevant, profile: str) -> dict:
     """Step 1: links from saved posts that match the profile. Re-running only adds what is new."""
     stats = {"posts": 0, "relevant": 0, "links": 0, "new": 0}
@@ -217,6 +229,9 @@ def run_apply_links(args) -> dict:
         stats = collect(db[Config.MONGO_POSTS_COLLECTION], store, lambda t: is_job_relevant(t)[0], Config.PROFILE_NAME)
         log.info(f"[ApplyLinks] 🔗 {stats['relevant']} of {stats['posts']} saved posts with links match your profile → "
                  f"{stats['links']} link(s), {stats['new']} new")
+        xs = collect_x(db, store, Config.PROFILE_NAME, Config.setting("X_RADAR_MIN_BUCKET_LINKS", "watch").lower())
+        if xs["links"]:
+            log.info(f"[ApplyLinks] 🐦 X Radar: {xs['discoveries']} discoveries → {xs['links']} link(s), {xs['new']} new")
 
         checked: dict[str, int] = {}
         if not args.dry_run:

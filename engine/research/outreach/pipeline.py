@@ -40,6 +40,8 @@ def plan(profiles: list[dict], store: OutreachStore, registry, cfg, limit: int, 
             return "no matching open role", None
         if store.contacted_recently(domain, cfg.OUTREACH_RECONTACT_DAYS):
             return "company already contacted", None
+        if (p.get("x_radar") or {}).get("emailed_at"):
+            return "company already emailed from X Radar", None
         doc = store.get(domain) or {}
         if doc.get("status") == "bounced":
             return "address bounced before", None

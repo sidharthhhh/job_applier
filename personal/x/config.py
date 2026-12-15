@@ -60,6 +60,23 @@ class XConfig:
     RESEARCH_DAYS: int = 30              # a company researched this recently (here or by --company-intel) is reused
     WHY_AI: bool = True                  # the AI writes 'why it matters' from the facts (false = written by code)
     RESCORE_DAYS: float = 7.0            # posts first seen this recently are scored again each run (freshness)
+    # Hand-offs
+    MIN_BUCKET_EMAIL: str = "act_now"    # lowest bucket whose confirmed openings get an email draft
+    MIN_BUCKET_LINKS: str = "watch"      # lowest bucket whose apply links go to --apply-links
+    MAX_EMAILS_PER_RUN: int = 5          # email drafts per run (only in drafts mode: --gmail-drafts)
+    # Replies (--x-engage)
+    COMMENT_MODE: str = "review"         # review = you approve each reply; auto = after a week of review (engage.py)
+    COMMENTS_PER_DAY: int = 5            # replies posted in any 24 hours (5 at most)
+    COMMENT_GAP_MIN: float = 20.0        # minutes between two replies (random between min and max; 20 at least)
+    COMMENT_GAP_MAX: float = 60.0
+    ENGAGE_MAX_AGE_HOURS: float = 48.0   # only posts this recent get a reply
+    ENGAGE_AUTHOR_DAYS: int = 30         # never two replies to one author within this many days
+    ENGAGE_MAX_POSTS: int = 40           # saved posts the AI looks at per --x-engage
+    ENGAGE_DRAFTS: int = 10              # replies waiting for your review at most
+    ENGAGE_AI_JUDGE: bool = True         # a second AI call checks each reply ("would a person post this?")
+    # Digest and keeping data
+    DIGEST_DAYS: float = 1.0             # --digest covers the posts saved in the last N days
+    KEEP_TEXT_DAYS: float = 30.0         # post text is deleted after N days (contacts, links and scores are kept)
 
     @classmethod
     def load(cls) -> type[XConfig]:
@@ -91,4 +108,19 @@ class XConfig:
         cls.RESEARCH_DAYS = _int("X_RADAR_RESEARCH_DAYS", 30, 0)
         cls.WHY_AI = BaseConfig.setting("X_RADAR_WHY_AI", "true").lower() in ("true", "1", "yes")
         cls.RESCORE_DAYS = _float("X_RADAR_RESCORE_DAYS", 7.0)
+        cls.MIN_BUCKET_EMAIL = BaseConfig.setting("X_RADAR_MIN_BUCKET_EMAIL", "act_now").strip().lower()
+        cls.MIN_BUCKET_LINKS = BaseConfig.setting("X_RADAR_MIN_BUCKET_LINKS", "watch").strip().lower()
+        cls.MAX_EMAILS_PER_RUN = _int("X_RADAR_MAX_EMAILS_PER_RUN", 5, 0)
+        mode = BaseConfig.setting("X_COMMENT_MODE", "review").strip().lower()
+        cls.COMMENT_MODE = mode if mode in ("review", "auto") else "review"
+        cls.COMMENTS_PER_DAY = min(5, _int("X_COMMENTS_PER_DAY", 5, 0))
+        cls.COMMENT_GAP_MIN = max(20.0, _float("X_COMMENT_GAP_MIN", 20.0))
+        cls.COMMENT_GAP_MAX = max(cls.COMMENT_GAP_MIN, _float("X_COMMENT_GAP_MAX", 60.0))
+        cls.ENGAGE_MAX_AGE_HOURS = min(48.0, _float("X_ENGAGE_MAX_AGE_HOURS", 48.0, 1.0))
+        cls.ENGAGE_AUTHOR_DAYS = max(30, _int("X_ENGAGE_AUTHOR_DAYS", 30, 0))
+        cls.ENGAGE_MAX_POSTS = _int("X_ENGAGE_MAX_POSTS", 40, 0)
+        cls.ENGAGE_DRAFTS = _int("X_ENGAGE_DRAFTS", 10, 1)
+        cls.ENGAGE_AI_JUDGE = BaseConfig.setting("X_ENGAGE_AI_JUDGE", "true").lower() in ("true", "1", "yes")
+        cls.DIGEST_DAYS = _float("X_DIGEST_DAYS", 1.0, 0.1)
+        cls.KEEP_TEXT_DAYS = _float("X_KEEP_TEXT_DAYS", 30.0)
         return cls

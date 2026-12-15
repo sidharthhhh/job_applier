@@ -134,6 +134,25 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
                              "archived, all; default act_now)")
     parser.add_argument("--calibrate", action="store_true",
                         help="X Radar: mark discoveries 👍 / 👎 and refit the scoring weights")
+    parser.add_argument("--digest", action="store_true",
+                        help="X Radar: today's digest (act now, collaborators, launches, funding, problems, open "
+                             "source) and the trends, as HTML + CSV under exports/")
+    parser.add_argument("--trends", action="store_true",
+                        help="X Radar: rising topics and technologies (last 7 days vs the 4 weeks before) and the "
+                             "companies seen most")
+    parser.add_argument("--entity", metavar="NAME", default=None,
+                        help="X Radar: everything about one company (domain or name) or person (@handle): "
+                             "discoveries, research, emails, replies")
+    parser.add_argument("--export", dest="x_export", action="store_true",
+                        help="X Radar: CSV files of the discoveries, people, emails, phones and links (exports/)")
+    parser.add_argument("--forget", metavar="HANDLE", default=None,
+                        help="X Radar: delete a person (@handle) and the contacts saved from their posts")
+    parser.add_argument("--x-engage", dest="x_engage", action="store_true",
+                        help="X replies: the AI picks recent saved posts where you can add something and drafts "
+                             "replies (review mode shows them; nothing is posted without --approve)")
+    parser.add_argument("--approve", nargs="?", const="all", default=None, metavar="ID[,ID]|all",
+                        help="X replies: post the drafted replies you approve (max 5 a day, 20-60 min apart)")
+    parser.add_argument("--reject", default=None, metavar="ID[,ID]|all", help="X replies: drop drafted replies")
     parser.add_argument(
         "--title",
         type=str,
@@ -362,21 +381,25 @@ def cli(argv: list[str] | None = None) -> None:
 def _route(args: argparse.Namespace) -> None:
     platforms = [n for n, on in (("--naukri", args.naukri), ("--remote-radar", args.remote_radar),
                                  ("--wellfound", args.wellfound), ("--company-intel", args.company_intel),
-                                 ("--x-radar", args.x_radar)) if on]
+                                 ("--x-radar", args.x_radar), ("--x-engage", args.x_engage)) if on]
     if len(platforms) > 1:
         log.error(f"[CLI ERROR] Pick one platform per run, got: {' '.join(platforms)}")
         sys.exit(2)
     platform = next((name for name, on in (("naukri", args.naukri), ("remote_radar", args.remote_radar),
-                                           ("company_intel", args.company_intel), ("x", args.x_radar),
+                                           ("company_intel", args.company_intel),
+                                           ("x", args.x_radar or args.x_engage),
                                            ("wellfound", args.wellfound or args.apply_only)) if on), "linkedin")
     if args.do_not_contact or args.allow_contact or args.do_not_contact_list:
         setup_logging("do_not_contact", args.profile, to_file=False)    # list upkeep: console only
         manage_do_not_contact(args)
         sys.exit(0)
-    if (args.jobs or args.people or args.reanalyse or args.eval_analysis or args.x_list or args.calibrate) \
-            and not args.x_radar:
-        log.error("[CLI ERROR] --jobs / --people / --reanalyse / --eval-analysis / --list / --calibrate are for X Radar: "
-                  "add --x-radar")
+    if (args.jobs or args.people or args.reanalyse or args.eval_analysis or args.x_list or args.calibrate
+            or args.digest or args.trends or args.entity or args.x_export or args.forget) and not args.x_radar:
+        log.error("[CLI ERROR] --jobs / --people / --reanalyse / --eval-analysis / --list / --calibrate / --digest / "
+                  "--trends / --entity / --export / --forget are for X Radar: add --x-radar")
+        sys.exit(2)
+    if (args.approve is not None or args.reject) and not args.x_engage:
+        log.error("[CLI ERROR] --approve / --reject are for X replies: add --x-engage")
         sys.exit(2)
     if args.x_radar and args.preview_search:
         setup_logging("x", args.profile, to_file=False)                     # read-only: console only
@@ -442,6 +465,11 @@ def _route(args: argparse.Namespace) -> None:
         _require_personal("X")
         from personal.x.main import run_x_radar
         run_x_radar(args)
+        sys.exit(0)
+    if args.x_engage:
+        _require_personal("X")
+        from personal.x.engage import run_x_engage
+        run_x_engage(args)
         sys.exit(0)
     if args.wellfound or args.apply_only:
         _require_personal("wellfound")

@@ -65,7 +65,9 @@ How the pieces fit together, where the code lives, and how runs stay reliable.
 │   ├── mail/                   # smtp_handler (MIME, signature, resume), sent_registry (global "already emailed"
 │   │                           # guard), email_verifier (syntax + DNS MX)
 │   ├── research/               # Company Intel: sources, website resolver, extractors, enrichers, outreach
-│   ├── radar/                  # X Radar: searches, prefilter, AI analysis, contacts / links, company + why, scores
+│   ├── radar/                  # X Radar: searches, prefilter, AI analysis, contacts / links, company + why, scores,
+│   │                           # hand-offs (email drafts, --apply-links, Company Intel), engage (replies + checks),
+│   │                           # digest (sections, trends, CSV / HTML)
 │   │                           # (strict hiring class, code-side checks, labelled posts for --eval-analysis)
 │   ├── browser/                # Shared by the logged-in bots (LinkedIn, X): persistent Chrome profile,
 │   │                           # navigation that survives slow pages, human pauses, banners
@@ -74,8 +76,9 @@ How the pieces fit together, where the code lives, and how runs stay reliable.
 │   ├── linkedin/               # Hiring-post scraper, email extractor, sessions, MongoDB, the email pipeline
 │   ├── wellfound/              # Apollo-data scraper, auto-apply, role_filter.py, sessions
 │   ├── naukri/                 # Scraper, auto-apply + screening-form solver, sessions
-│   └── x/                      # X Radar (being built): login on a separate X account, search and profile readers
-│                               # (Latest / People tabs, caps, stops at any check), x_* collections
+│   └── x/                      # X Radar: login on a separate X account, search and profile readers (Latest /
+│                               # People tabs, caps, stops at any check), commenter (posts approved replies),
+│                               # engage.py (--x-engage), views.py (digest, entity, export, forget), x_* collections
 ├── scripts/                    # linkedin_login.py, naukri_login.py, wellfound_login.py, x_login.py (save a login session),
 │                               # dev_setup.py (a safe sandbox for contributors)
 ├── tests/                      # hermetic tests (MongoDB-backed ones use a throwaway DB)

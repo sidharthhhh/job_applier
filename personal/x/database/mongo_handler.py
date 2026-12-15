@@ -11,8 +11,11 @@ X Radar's raw store in the profile's MongoDB database (additive: new collections
   x_settings      one per profile + key: the scoring weights refit by --calibrate
   x_entities      one per company (by domain): name, the posts and authors that named it, first / last seen;
                   its research lives in Company Intel's company_profiles (shared, 30-day cache)
+  x_forgotten     one per person you asked X Radar to forget (--forget): never saved again
+  x_engagement    one per post replied to (or considered): the reply, its angle and checks, status (drafted /
+                  approved / posted / failed / rejected / skipped / expired), when it was posted and its link
 
-Post text is the only long field; later phases delete it after X_KEEP_TEXT_DAYS.
+Post text is the only long field: it is deleted after X_KEEP_TEXT_DAYS (contacts, links and scores are kept).
 """
 
 from __future__ import annotations
@@ -28,6 +31,11 @@ from engine.core.config import Config
 from engine.core.log import get_logger
 
 log = get_logger(__name__)
+
+
+def _re_escape(text: str) -> str:
+    import re
+    return re.escape(text or "")
 
 
 def _utcnow() -> datetime:
@@ -54,6 +62,9 @@ class XStore:
         self.usage = self.db["x_usage"]
         self.entities = self.db["x_entities"]
         self.settings = self.db["x_settings"]
+        self.engagement = self.db["x_engagement"]
+        self.forgotten = self.db["x_forgotten"]
+        self._forgotten_cache: set[str] | None = None
         self.profile = (Config.PROFILE_NAME or "default").lower()
         self._create_indexes()
 
@@ -68,6 +79,9 @@ class XStore:
         self.posts.create_index([("hiring_class", ASCENDING)])
         self.posts.create_index([("bucket", ASCENDING), ("scores.priority", DESCENDING)])
         self.settings.create_index([("profile", ASCENDING), ("key", ASCENDING)], unique=True)
+        self.engagement.create_index([("profile", ASCENDING), ("post_id", ASCENDING)], unique=True)
+        self.engagement.create_index([("profile", ASCENDING), ("status", ASCENDING)])
+        self.engagement.create_index([("posted_at", DESCENDING)])
 
     # ── posts and people ──────────────────────────────────────
     def known_post_ids(self, ids: list[str] | None = None) -> set[str]:
@@ -84,8 +98,15 @@ class XStore:
                 add[field] = tags[key]                          # type: ignore[index]
         return add
 
+    def forgotten_handles(self) -> set[str]:
+        if self._forgotten_cache is None:
+            self._forgotten_cache = set(self.forgotten.distinct("handle_lc"))
+        return self._forgotten_cache
+
     def save_posts(self, posts: list[dict], query: str, tags: dict | None = None) -> int:
         """Save posts found by `query`; returns how many were new. A post seen again only gains the search."""
+        gone = self.forgotten_handles()
+        posts = [p for p in posts if ((p.get("author") or {}).get("handle") or "").lower() not in gone]
         if not posts:
             return 0
         now = _utcnow()
@@ -159,6 +180,8 @@ class XStore:
 
     def save_people(self, people: list[dict], query: str, tags: dict | None = None) -> int:
         """Save people found by a People search; returns how many were new. The bio is refreshed when seen again."""
+        gone = self.forgotten_handles()
+        people = [p for p in people if p["handle"].lower() not in gone]
         if not people:
             return 0
         now = _utcnow()
@@ -305,7 +328,8 @@ class XStore:
         """handle_lc → the person's bio and website (for the company and the author's link to it)."""
         keys = list({h.lower() for h in handles if h})
         return {d["handle_lc"]: d for d in self.people.find({"handle_lc": {"$in": keys}},
-                                                            {"_id": 0, "handle_lc": 1, "bio": 1, "website": 1})}
+                                                            {"_id": 0, "handle_lc": 1, "bio": 1, "website": 1,
+                                                             "emails": 1})}
 
     def save_enrichment(self, post: dict, company: dict, why: dict, version: int) -> None:
         now = _utcnow()
@@ -389,6 +413,19 @@ class XStore:
         self.settings.update_one({"profile": self.profile, "key": "weights"},
                                  {"$set": {"value": weights, "labels": labels, "updated_at": _utcnow()}}, upsert=True)
 
+    # ── hand-offs (email drafts, apply links, Company Intel) ───
+    def posts_for_handoff(self, buckets: list[str]) -> list[dict]:
+        """Scored discoveries in `buckets` (best first)."""
+        return list(self.posts.find({"bucket": {"$in": buckets}}, {"_id": 0}).sort("scores.priority", DESCENDING))
+
+    def save_handoff(self, post_id: str, kind: str, data: dict) -> None:
+        self.posts.update_one({"post_id": post_id}, {"$set": {f"handoff.{kind}": {**data, "at": _utcnow()}}})
+
+    def handoff_counts(self) -> dict:
+        p = self.posts
+        return {"drafted": p.count_documents({"handoff.email.status": {"$in": ["drafted", "sent"]}}),
+                "skipped": p.count_documents({"handoff.email.status": "skipped_duplicate"})}
+
     def extraction_counts(self) -> dict:
         """For --status: posts with emails / phones / apply links / dead links, people with profiles and contacts."""
         p, pe = self.posts, self.people
@@ -433,6 +470,132 @@ class XStore:
             "intents": count([{"$unwind": "$intents"}, {"$group": {"_id": "$intents", "n": {"$sum": 1}}},
                               {"$sort": {"n": -1}}]),
         }
+
+    # ── replies (--x-engage) ──────────────────────────────────
+    def get_setting(self, key: str) -> dict | None:
+        return self.settings.find_one({"profile": self.profile, "key": key}, {"_id": 0})
+
+    def set_setting(self, key: str, value, **extra) -> None:
+        self.settings.update_one({"profile": self.profile, "key": key},
+                                 {"$set": {"value": value, **extra, "updated_at": _utcnow()}}, upsert=True)
+
+    def posts_to_engage(self, hours: float, limit: int) -> list[dict]:
+        """Analysed posts first seen in the last `hours` that have no reply record yet (newest first)."""
+        since = _utcnow() - timedelta(hours=hours)
+        done = self.engagement.distinct("post_id", {"profile": self.profile})
+        fields = {"_id": 0, "post_id": 1, "post_url": 1, "text": 1, "author": 1, "created_at": 1, "first_seen": 1,
+                  "analysis": 1, "bucket": 1, "scores.priority": 1}
+        return list(self.posts.find({"first_seen": {"$gte": since}, "analysis.status": "analysed",
+                                     "post_id": {"$nin": done}}, fields).sort("first_seen", DESCENDING).limit(limit))
+
+    def engaged_authors(self, days: int) -> set[str]:
+        """Authors with a reply posted in the last `days`, or one waiting (drafted / approved)."""
+        since = _utcnow() - timedelta(days=days)
+        return set(self.engagement.distinct("author_lc", {"profile": self.profile, "$or": [
+            {"status": {"$in": ["drafted", "approved"]}}, {"posted_at": {"$gte": since}}]}))
+
+    def posted_authors(self, days: int) -> set[str]:
+        since = _utcnow() - timedelta(days=days)
+        return set(self.engagement.distinct("author_lc", {"profile": self.profile, "status": "posted",
+                                                          "posted_at": {"$gte": since}}))
+
+    def recent_replies(self, n: int = 50) -> list[str]:
+        cur = self.engagement.find({"profile": self.profile, "status": {"$in": ["posted", "approved", "drafted"]}},
+                                   {"_id": 0, "text": 1}).sort("updated_at", DESCENDING).limit(n)
+        return [d["text"] for d in cur if d.get("text")]
+
+    def save_replies(self, records: list[dict]) -> int:
+        now = _utcnow()
+        ops = [UpdateOne({"profile": self.profile, "post_id": r["post_id"]},
+                         {"$setOnInsert": {**r, "profile": self.profile, "created_at": now, "updated_at": now}},
+                         upsert=True) for r in records]
+        return self.engagement.bulk_write(ops, ordered=False).upserted_count if ops else 0
+
+    def replies(self, statuses: list[str], ids: list[str] | None = None) -> list[dict]:
+        flt: dict = {"profile": self.profile, "status": {"$in": statuses}}
+        if ids is not None:
+            flt["post_id"] = {"$in": ids}
+        return list(self.engagement.find(flt, {"_id": 0}).sort([("quality", DESCENDING), ("created_at", ASCENDING)]))
+
+    def set_reply(self, post_id: str, **fields) -> None:
+        self.engagement.update_one({"profile": self.profile, "post_id": post_id},
+                                   {"$set": {**fields, "updated_at": _utcnow()}})
+
+    def replies_posted_since(self, hours: float = 24.0) -> int:
+        since = _utcnow() - timedelta(hours=hours)
+        return self.engagement.count_documents({"profile": self.profile, "status": "posted",
+                                                "posted_at": {"$gte": since}})
+
+    def reply_times(self) -> tuple[datetime | None, datetime | None]:
+        """(first, last) time a reply was posted."""
+        flt = {"profile": self.profile, "status": "posted", "posted_at": {"$ne": None}}
+        first = self.engagement.find_one(flt, {"posted_at": 1}, sort=[("posted_at", ASCENDING)])
+        last = self.engagement.find_one(flt, {"posted_at": 1}, sort=[("posted_at", DESCENDING)])
+        return (first or {}).get("posted_at"), (last or {}).get("posted_at")
+
+    def reply_counts(self) -> dict:
+        pipe: list[dict[str, Any]] = [{"$match": {"profile": self.profile}},
+                                      {"$group": {"_id": "$status", "n": {"$sum": 1}}}]
+        return {d["_id"]: d["n"] for d in self.engagement.aggregate(pipe)}
+
+    # ── digest, trends, entities, export, forget ──────────────
+    def posts_since(self, days: float) -> list[dict]:
+        """Analysed posts first seen in the last `days` (the digest, the trends, the export)."""
+        since = _utcnow() - timedelta(days=days)
+        return list(self.posts.find({"first_seen": {"$gte": since}, "analysis.status": "analysed"}, {"_id": 0}))
+
+    def people_all(self) -> list[dict]:
+        return list(self.people.find({}, {"_id": 0}))
+
+    def posts_by_author(self, handle: str) -> list[dict]:
+        return list(self.posts.find({"author.handle": {"$regex": f"^{_re_escape(handle)}$", "$options": "i"}},
+                                    {"_id": 0}).sort("first_seen", DESCENDING))
+
+    def posts_by_company(self, key: str) -> list[dict]:
+        """Discoveries naming a company, by domain or (case-insensitive) name."""
+        rx = {"$regex": f"^{_re_escape(key)}$", "$options": "i"}
+        return list(self.posts.find({"$or": [{"company.domain": key.lower()}, {"company.name": rx}]},
+                                    {"_id": 0}).sort("first_seen", DESCENDING))
+
+    def person(self, handle: str) -> dict | None:
+        return self.people.find_one({"handle_lc": handle.lower()}, {"_id": 0})
+
+    def company_entity(self, key: str) -> dict | None:
+        rx = {"$regex": f"^{_re_escape(key)}$", "$options": "i"}
+        return self.entities.find_one({"kind": "company", "$or": [{"key": key.lower()}, {"name": rx}]}, {"_id": 0})
+
+    def replies_to(self, handle: str) -> list[dict]:
+        return list(self.engagement.find({"author_lc": handle.lower()}, {"_id": 0}).sort("created_at", DESCENDING))
+
+    def forget(self, handle: str, reason: str = "") -> dict:
+        """Delete a person, their posts and their reply records (your posted reply keeps only its own link), and
+        never save them again. Emails already sent stay in the shared send ledger, so they are never emailed again."""
+        key = handle.lstrip("@").lower()
+        rx = {"$regex": f"^{_re_escape(key)}$", "$options": "i"}
+        ids = [d["post_id"] for d in self.posts.find({"author.handle": rx}, {"post_id": 1})]
+        out = {"people": self.people.delete_many({"handle_lc": key}).deleted_count,
+               "posts": self.posts.delete_many({"author.handle": rx}).deleted_count,
+               "replies": self.engagement.delete_many({"author_lc": key, "status": {"$ne": "posted"}}).deleted_count}
+        self.engagement.update_many({"author_lc": key, "status": "posted"},
+                                    {"$unset": {"post_text": "", "author.name": ""}})
+        if ids:
+            self.entities.update_many({"post_ids": {"$in": ids}}, {"$pull": {"post_ids": {"$in": ids}}})
+        self.entities.update_many({"handles": key}, {"$pull": {"handles": key}})
+        self.forgotten.update_one({"handle_lc": key}, {"$set": {"handle_lc": key, "reason": reason, "at": _utcnow()}},
+                                  upsert=True)
+        self._forgotten_cache = None
+        return out
+
+    def drop_old_text(self, days: float) -> int:
+        """Delete the text of posts first seen more than `days` ago (X_KEEP_TEXT_DAYS); contacts, links, scores stay."""
+        if days <= 0:
+            return 0
+        before = _utcnow() - timedelta(days=days)
+        n = self.posts.update_many({"first_seen": {"$lt": before}, "text": {"$exists": True}},
+                                   {"$unset": {"text": ""}, "$set": {"text_dropped_at": _utcnow()}}).modified_count
+        self.engagement.update_many({"created_at": {"$lt": before}, "post_text": {"$exists": True}},
+                                    {"$unset": {"post_text": ""}})
+        return n
 
     def close(self) -> None:
         self.client.close()

@@ -188,6 +188,13 @@ def test_plan_one_per_company_and_never_repeats():
                        "address failed MX/syntax check": 1}
 
 
+def test_plan_skips_a_company_x_radar_emailed():
+    a = dict(prof(["careers@acme.dev"]), x_radar={"emailed_at": "2026-12-14T10:00:00+00:00", "discoveries": 1})
+    b = dict(prof(["hello@beta.io"]), name="Beta", domain="beta.io", x_radar={"discoveries": 2})   # seen, not emailed
+    pairs, skipped = pipeline.plan([a, b], FakeStore({}), FakeRegistry([]), CFG, limit=10, verify=lambda e: (True, ""))
+    assert [p["domain"] for p, _ in pairs] == ["beta.io"] and skipped == {"company already emailed from X Radar": 1}
+
+
 def test_delay_is_always_at_least_30s():
     cfg = SimpleNamespace(OUTREACH_DELAY_MIN=10.0, OUTREACH_DELAY_MAX=12.0)   # misconfigured → still ≥ 30 s
     assert all(storage.human_delay(cfg) >= 30 for _ in range(50))

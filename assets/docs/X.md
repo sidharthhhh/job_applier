@@ -1,10 +1,10 @@
 [⬅ Back to README](../../README.md) · [All guides](README.md)
 
-# 🐦 X Radar (being built)
+# 🐦 X Radar
 
-X Radar finds hiring posts, people and startups on X for your profile. Like the LinkedIn bot, it uses a logged-in browser, not the X API. It is being built in phases; this page grows with each one.
+X Radar finds hiring posts, people and startups on X for your profile. Like the LinkedIn bot, it uses a logged-in browser on a separate X account, not the X API.
 
-**Built so far:** the X login, the search reader, the `--x-radar` command (searches built from your profile, saved posts and people), the AI analysis of each post, contacts, links and author profiles, the company behind each discovery with why it matters to you, and scores with buckets. Hand-offs to email drafts and comments come in the next phases.
+**What a run does:** it searches X with queries built from your profile, drops the noise, and has the AI read each post. It then saves contacts, links and author profiles, finds the company behind each discovery and why it matters to you, and scores it into a bucket. The best ones go to email drafts, `--apply-links` and Company Intel. Apart from runs, `--x-engage` drafts useful replies for you to approve, and `--digest` writes a daily digest with the trends.
 
 ## Run it
 
@@ -21,6 +21,14 @@ python main.py --profile myname --x-radar --eval-analysis    # how well your AI 
 python main.py --profile myname --x-radar --list             # act_now discoveries, best first, with every reason
 python main.py --profile myname --x-radar --list watch       # another bucket (worth_a_look, watch, archived, all)
 python main.py --profile myname --x-radar --calibrate        # mark 20 discoveries 👍 / 👎; the weights follow you
+python main.py --profile myname --x-radar --digest           # today's digest + trends: HTML and CSV in exports/
+python main.py --profile myname --x-radar --trends           # rising topics and technologies, companies seen most
+python main.py --profile myname --x-radar --entity acme.dev  # everything about a company (or @handle for a person)
+python main.py --profile myname --x-radar --export           # CSV: discoveries, people, emails, phones, links
+python main.py --profile myname --x-radar --forget @someone  # delete a person and their posts, never save them again
+python main.py --profile myname --x-engage                   # the AI drafts replies where you can add something
+python main.py --profile myname --x-engage --approve all     # post the replies you approve (or --approve ID,ID)
+python main.py --profile myname --x-engage --reject ID       # drop a drafted reply (or --reject all)
 ```
 
 Check the searches with `--preview-search` first. One X run per profile at a time; a second one waits for the first.
@@ -222,6 +230,84 @@ Every analysed post gets two scores from 0 to 100. Every point comes with its re
 - The new points are saved for this profile and printed as old → new. Everything is scored again with them.
 - Run it about once a week.
 
+## Hand-offs: email drafts, apply links, Company Intel
+
+After scoring, each run hands the discoveries to the tools you already use. `--scrape-only` skips this.
+
+**Email drafts (only with `--gmail-drafts`).** X Radar never sends an email itself. With `--gmail-drafts` (or `EMAIL_DELIVERY=drafts`), it saves an email to your mailbox's Drafts for the best confirmed openings. You read them in Gmail, then send them with `--send-drafts`.
+
+- Only confirmed openings in `act_now` (`X_RADAR_MIN_BUCKET_EMAIL`), at most 5 per run (`X_RADAR_MAX_EMAILS_PER_RUN`).
+- Only a checked public email (it has a mail server): first one written in the post, else one in the author's bio. Nothing is guessed.
+- The email is written by the same writer as the LinkedIn emails, with the post, the role, the company and the post link.
+- **One address is never emailed twice**, by any platform or profile. Every email goes through the shared mailer, which skips an address already emailed (LinkedIn, Naukri, Company Intel, X), already waiting in your Drafts, or on your do-not-contact list.
+- **One email per company.** A company Company Intel's outreach already contacted or drafted is skipped. A company X Radar emailed is skipped by `--company-intel` outreach.
+- Without `--gmail-drafts`, or with `--dry-run`, the run only says how many openings have a checked email.
+
+**Apply links.** The working apply links of every discovery in `watch` or better (`X_RADAR_MIN_BUCKET_LINKS`) go to `--apply-links` (source `x`), with what X Radar's link check already found. `--apply-links` also picks them up on its own runs, and checks the ones not checked yet. Each link is saved once, with every post that had it.
+
+**Company Intel.** Each company already in Company Intel that a discovery named gets the source `x_radar`, how many discoveries named it, the best bucket and up to 5 post links.
+
+`--status` shows how many email drafts were saved and skipped.
+
+## Replies that add something (`--x-engage`)
+
+`--x-engage` looks at the posts your runs saved in the last 48 hours and drafts a reply where **you** can add something real. It never browses for this; the browser opens only to post replies you approved.
+
+1. **What it never replies to:** your own posts, an author you replied to in the last 30 days, posts older than 48 hours, job seekers, self-promotion, giveaways, politics and tragedy.
+2. **The AI chooses**, using your profile only (`YOUR_ROLE`, `YOUR_SKILLS`, `YOUR_EXPERIENCE`, `YOUR_PROJECTS`, target roles). It rates each post: "can you add something real" and "is the author worth knowing", 0–10 each. It picks an angle: answer the problem, a sharp question, add an experience, a useful pointer, or interest in a role (only for a confirmed opening that matches your skills).
+3. **It writes** 1–3 sentences about something specific in the post. It uses no hashtags, links, @mentions or flattery openers, and never "DM me".
+4. **The checks** (code first, then an AI judge, `X_ENGAGE_AI_JUDGE`). A reply is rejected if it:
+   - is generic ("Great post!", "Congrats!") or opens with praise
+   - shares fewer than 2 meaningful words with the post
+   - names a technology or a number that is in neither the post nor your profile (an invented claim)
+   - is too close to one of your last 50 replies
+   - sells something, or asks to be contacted
+   - fails any usual AI-output check: links, emails, phones, secrets, placeholders, AI self-talk
+
+   A rejected reply gets one rewrite. If that fails too, nothing is posted, and the reasons are kept.
+5. **You review:** `--x-engage` lists the waiting replies with their ids, best first. `--approve all` (or `--approve ID,ID`) posts them; `--reject` drops them. At most 10 wait at a time (`X_ENGAGE_DRAFTS`).
+6. **Posting:**
+   - at most 5 replies in any 24 hours (`X_COMMENTS_PER_DAY`, never more than 5), 20–60 minutes apart, at random
+   - typed like a person
+   - each reply is looked for on the page afterwards, and its link is saved
+   - if it can't be seen, it is marked failed with "check it on X" and never posted again on its own
+   - the run waits between replies and says when the next one goes. Ctrl+C stops; approved replies wait for the next run.
+7. **Stops at once** on a captcha, check page or "replies limited" notice. Replies then go back to review mode for a week.
+8. **Auto mode** (`X_COMMENT_MODE=auto`) posts the replies that pass every check without asking. It starts only after a week of replies you approved yourself.
+
+> ⚠️ X's automation rules restrict automated replies. Review mode, where you approve every reply, is the safe way to use this. Auto mode is at your own risk for the account.
+
+Every reply is saved in `x_engagement`, with its post, angle, checks, status and the link of the posted reply, so you can see or delete it on X. `--status` counts them.
+
+## Digest, trends and entities
+
+**`--x-radar --digest`** writes `exports/x_radar_<profile>_digest_<date>.html` and a CSV of the same rows. It covers the posts saved in the last day (`X_DIGEST_DAYS`). Each post appears once, in the first section it fits, best first:
+
+| Section | What goes in it |
+|---|---|
+| Act now | confirmed openings in `act_now` or `worth_a_look` |
+| Co-founders and collaborators | founders and builders looking for people to build with |
+| Open source | projects looking for contributors, and new releases |
+| Launches | new startups and products |
+| Funding and team growth | money raised, teams that are growing, hiring signals |
+| Problems people are stuck on | where a useful reply could start a conversation (`--x-engage`) |
+
+Each item shows the role, company, author, why it matters, the post, a checked email and apply links if there are any, and the link to the post. The page has no scripts and loads nothing from outside.
+
+**Trends** (in the digest, or `--x-radar --trends`) count hashtags, the skills the analysis found and the technologies named in posts. They compare the last 7 days with the weekly average of the 4 weeks before. You also see your fields and the companies seen most this week. It costs nothing: it reads the saved posts.
+
+**`--x-radar --entity NAME`** shows everything about one company (its domain or name) or person (`@handle`):
+- its discoveries, with bucket, class, role and email status
+- Company Intel's research (description, team size, stage, fit, matching roles) and outreach status
+- for a person: the bio, website, contacts and your replies to them
+
+## Your data: export, forget, 30-day text
+
+- **`--x-radar --export`** writes CSV files of the discoveries, people, emails, phones and links to `exports/`. They hold other people's contact details: keep them private and never commit them (`exports/` is gitignored).
+- **`--x-radar --forget @handle`** deletes the person, their posts and your reply drafts to them, and never saves them again (`x_forgotten`). A reply you already posted keeps only its own link. An email already sent stays in the shared send ledger, so they are never emailed again either.
+- **Post text is deleted after 30 days** (`X_KEEP_TEXT_DAYS`). Contacts, links, scores and the post link are kept.
+- Everything stays in your local MongoDB; nothing is uploaded anywhere.
+
 ## How searches are read
 
 Each search opens X's search page on the **Latest** tab (newest first) or the **People** tab, and scrolls down in small steps with random pauses, like a person reading.
@@ -253,6 +339,17 @@ The caps are per profile, so per X account.
 | `X_RADAR_MAX_ENRICH` / `X_RADAR_MAX_COMPANIES` | 50 / 10 | discoveries given a company per run / companies researched per run |
 | `X_RADAR_RESEARCH_DAYS` | 30 | a company researched this recently (here or by `--company-intel`) is reused |
 | `X_RADAR_RESCORE_DAYS` | 7 | posts first seen this recently are scored again each run |
+| `X_RADAR_MIN_BUCKET_EMAIL` | act_now | lowest bucket whose confirmed openings get an email draft (with `--gmail-drafts`) |
+| `X_RADAR_MAX_EMAILS_PER_RUN` | 5 | email drafts per run |
+| `X_RADAR_MIN_BUCKET_LINKS` | watch | lowest bucket whose apply links go to `--apply-links` |
+| `X_COMMENT_MODE` | review | `review`: you approve every reply; `auto`: after a week of review |
+| `X_COMMENTS_PER_DAY` | 5 | replies posted in any 24 hours (5 at most) |
+| `X_COMMENT_GAP_MIN` / `X_COMMENT_GAP_MAX` | 20 / 60 | minutes between two replies (20 at least) |
+| `X_ENGAGE_MAX_AGE_HOURS` / `X_ENGAGE_AUTHOR_DAYS` | 48 / 30 | only posts this recent get a reply / one reply per author in this many days |
+| `X_ENGAGE_MAX_POSTS` / `X_ENGAGE_DRAFTS` | 40 / 10 | posts the AI looks at per `--x-engage` / replies waiting for you at most |
+| `X_ENGAGE_AI_JUDGE` | true | a second AI call checks each reply |
+| `X_DIGEST_DAYS` | 1 | `--digest` covers the posts saved in the last N days |
+| `X_KEEP_TEXT_DAYS` | 30 | post text is deleted after N days (contacts, links and scores are kept) |
 | `X_RADAR_WHY_AI` | true | the AI writes "why it matters" from the facts (false = written by code) |
 | `X_STOP_AFTER_KNOWN` | 3 | saved posts in a row that end a search |
 | `X_DELAY_MIN` / `X_DELAY_MAX` | 3 / 8 | seconds between actions (random in between) |

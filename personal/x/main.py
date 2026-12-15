@@ -155,7 +155,8 @@ def status(args) -> dict:
     try:
         st, br = store.stats(), store.breakdown()
         store_counts = {"analysis": store.analysis_counts(), "extraction": store.extraction_counts(),
-                        "enrichment": store.enrichment_counts(), "buckets": store.bucket_counts()}
+                        "enrichment": store.enrichment_counts(), "buckets": store.bucket_counts(),
+                        "handoff": store.handoff_counts(), "replies": store.reply_counts()}
     finally:
         store.close()
     log.info(f"\n[X Radar] Profile {Config.PROFILE_NAME} — database {Config.MONGO_DB}")
@@ -171,6 +172,15 @@ def status(args) -> dict:
         from engine.radar.score import BUCKET_NAMES
         log.info("  Buckets            : " + ", ".join(f"{b} {buckets.get(b, 0)}" for b in BUCKET_NAMES)
                  + "  (--list BUCKET shows them)")
+    ho = store_counts.get("handoff") or {}
+    if ho.get("drafted") or ho.get("skipped"):
+        log.info(f"  Email drafts       : {ho['drafted']} saved, {ho['skipped']} skipped (already emailed / drafted / "
+                 "do-not-contact)")
+    rc = store_counts.get("replies") or {}
+    if rc:
+        log.info("  Replies (--x-engage): " + ", ".join(f"{k} {rc[k]}" for k in ("drafted", "approved", "posted",
+                                                                                "failed", "rejected", "skipped",
+                                                                                "expired") if rc.get(k)))
     log.info(f"  People saved       : {st['people']}")
     ex = store_counts.get("extraction") or {}
     if ex:
@@ -522,6 +532,129 @@ def calibrate(ask=input, count: int = 20) -> dict | None:
     return new
 
 
+def _write_email(post: dict) -> tuple[str, str]:
+    """(subject, body) with the same writer as the LinkedIn emails (your profile's tracks, spam and safety checks)."""
+    from engine.ai.email_writer import generate_email_content
+    from engine.radar.handoff import email_post_text
+    company = (post.get("company") or {}).get("name") or ((post.get("analysis") or {}).get("author") or {}).get(
+        "company_name") or ""
+    return generate_email_content(email_post_text(post), company, source="X")
+
+
+def _tag_companies(cdb, posts: list[dict]) -> int:
+    """Company Intel's profiles of the companies X Radar found get source 'x_radar' and the discoveries that named
+    them (so --company-intel shows and exports them)."""
+    from engine.radar.handoff import company_tags
+    n = 0
+    for domain, tag in company_tags(posts).items():
+        doc = cdb.col.find_one({"domain": domain}, {"_id": 0, "sources": 1, "x_radar": 1})
+        if not doc:
+            continue
+        sources = [s for s in doc.get("sources") or [] if s]
+        if "x_radar" not in sources:
+            sources.append("x_radar")
+        cdb.col.update_one({"domain": domain}, {"$set": {"sources": sources,
+                                                         "x_radar": {**(doc.get("x_radar") or {}), **tag}}})
+        n += 1
+    return n
+
+
+def handoff_saved(dry_run: bool = False, mailer=None, write=None, cdb=None, outreach=None, drafts=None) -> dict:
+    """
+    Hand the discoveries to your other tools: apply links → --apply-links, companies → Company Intel, and (in drafts
+    mode only: --gmail-drafts / EMAIL_DELIVERY=drafts) email drafts for the best confirmed openings. X Radar never
+    sends an email itself; --send-drafts does, after you've looked at them.
+    """
+    from datetime import UTC, datetime
+
+    from engine.applylinks.main import ApplyLinkStore
+    from engine.mail.draft_queue import drafts_mode
+    from engine.radar import handoff as ho
+    from engine.research.outreach.storage import OutreachStore
+    from personal.x.database.mongo_handler import XStore
+
+    cfg = XConfig.load()
+    store = XStore()
+    own_cdb = cdb is None
+    out: dict = {}
+    try:
+        posts = store.posts_for_handoff(ho.buckets_from("watch"))
+        if not posts:
+            return {}
+        links = [p for p in posts if ho.bucket_at_least(p.get("bucket"), cfg.MIN_BUCKET_LINKS)]
+        out["links"] = ho.collect_apply_links(links, ApplyLinkStore(store.db), Config.PROFILE_NAME)
+        if out["links"]["links"]:
+            log.info(f"[X Radar] 🔗 --apply-links: {out['links']['links']} links from {out['links']['discoveries']} "
+                     f"discoveries ({out['links']['new']} new)")
+        try:
+            cdb = cdb if cdb is not None else _company_db()
+            out["companies"] = _tag_companies(cdb, posts)
+        except Exception as err:                       # Company Intel's store unreachable: the rest still runs
+            log.warning(f"[X Radar] ⚠️  Company Intel not updated: {err}")
+
+        if outreach is None and cdb is not None:
+            from engine.research.config import CompanyIntelConfig as CI
+            outreach = OutreachStore(cdb.client[CI.MONGO_DB])     # the same store --company-intel's outreach uses
+
+        def busy(domain: str) -> str:
+            if cdb is None or outreach is None:          # can't see Company Intel's outreach: don't risk a repeat
+                return "Company Intel's store is unavailable"
+            doc = outreach.get(domain) or {}
+            if doc.get("status") in ho.OUTREACH_BUSY:
+                return "Company Intel outreach already has this company"
+            prof = cdb.col.find_one({"domain": domain}, {"_id": 0, "x_radar": 1})
+            if ((prof or {}).get("x_radar") or {}).get("emailed_at"):
+                return "this company was already emailed from X Radar"
+            return ""
+
+        people = store.people_for([(p.get("author") or {}).get("handle", "") for p in posts])
+        chosen, skipped = ho.email_candidates(posts, people, cfg.MIN_BUCKET_EMAIL, cfg.MAX_EMAILS_PER_RUN, busy)
+        out["emails"] = {"ready": len(chosen), "skipped": skipped}
+        if not chosen:
+            return out
+        if not (drafts if drafts is not None else drafts_mode()):
+            log.info(f"[X Radar] ✉️  {len(chosen)} confirmed openings have a checked email. X Radar only saves emails "
+                     "as drafts: add --gmail-drafts (or EMAIL_DELIVERY=drafts) to get them in your Drafts.")
+            return out
+        if dry_run:
+            for c in chosen:
+                log.info(f"[X Radar] [dry run] would draft an email to {c['email']} for {c['post'].get('post_url')}")
+            return out
+        if mailer is None:
+            from engine.mail.smtp_handler import SMTPHandler
+            mailer = SMTPHandler(source="x_radar", delivery="drafts")
+        if getattr(mailer, "registry", None) is None:
+            log.warning("[X Radar] ❌ The duplicate guard is unavailable (MongoDB): no emails, to never repeat one.")
+            return out
+        items = []
+        for c in chosen:
+            subject, body = (write or _write_email)(c["post"])
+            items.append({"email": c["email"], "subject": subject, "body": body, "post_url": c["post"].get("post_url"),
+                          "company": c["domain"], "_choice": c})
+
+        def saved(item: dict, result: dict) -> None:
+            c = item["_choice"]
+            store.save_handoff(c["post"]["post_id"], "email", {"email": c["email"], "source": c["source"],
+                                                               "status": result.get("status"),
+                                                               "error": result.get("error") or ""})
+            if result.get("status") in ("drafted", "sent") and cdb is not None:
+                doc = cdb.col.find_one({"domain": c["domain"]}, {"_id": 0, "x_radar": 1})
+                if doc is not None:
+                    cdb.col.update_one({"domain": c["domain"]}, {"$set": {"x_radar": {
+                        **(doc.get("x_radar") or {}), "emailed_at": datetime.now(UTC), "emailed": c["email"]}}})
+
+        results = mailer.send_batch(items, on_result=saved)
+        out["emails"]["drafted"] = sum(1 for r in results if r.get("status") in ("drafted", "sent"))
+        out["emails"]["already"] = sum(1 for r in results if r.get("status") == "skipped_duplicate")
+        log.info(f"[X Radar] ✉️  {out['emails']['drafted']} email drafts saved, {out['emails']['already']} skipped "
+                 "(already emailed / drafted / do-not-contact). Look at them in Gmail, then --send-drafts.")
+        return out
+    finally:
+        store.close()
+        if own_cdb and cdb is not None:
+            cdb.close()
+
+
 def run_x_radar(args) -> RunSummary | None:
     """The --x-radar command: preview, status, analysis only, or a run (searches, prefilter, save, analyse)."""
     from engine.radar import collect
@@ -545,6 +678,22 @@ def run_x_radar(args) -> RunSummary | None:
         return None
     if getattr(args, "reanalyse", False):
         analyse_saved(again=True)
+        return None
+    from personal.x import views
+    if getattr(args, "digest", False):
+        views.digest_command()
+        return None
+    if getattr(args, "trends", False):
+        views.trends_command()
+        return None
+    if getattr(args, "entity", None):
+        views.entity_command(args.entity)
+        return None
+    if getattr(args, "x_export", False):
+        views.export_command()
+        return None
+    if getattr(args, "forget", None):
+        views.forget_command(args.forget)
         return None
 
     cfg = XConfig.load()
@@ -586,4 +735,20 @@ def run_x_radar(args) -> RunSummary | None:
         extract_saved()
         enrich_saved()
         score_saved()
+        handoff_saved(dry_run=bool(getattr(args, "dry_run", False)) or bool(getattr(Config, "DRY_RUN", False)))
+    drop_old_text()
     return summary
+
+
+def drop_old_text() -> int:
+    """Post text older than X_KEEP_TEXT_DAYS is deleted (contacts, links and scores are kept)."""
+    from personal.x.database.mongo_handler import XStore
+    cfg = XConfig.load()
+    store = XStore()
+    try:
+        n = store.drop_old_text(cfg.KEEP_TEXT_DAYS)
+    finally:
+        store.close()
+    if n:
+        log.info(f"[X Radar] 🧹 Text of {n} posts older than {cfg.KEEP_TEXT_DAYS:g} days deleted (X_KEEP_TEXT_DAYS).")
+    return n
