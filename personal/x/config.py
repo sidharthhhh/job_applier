@@ -54,6 +54,11 @@ class XConfig:
     MAX_LINK_CHECKS: int = 60            # links checked per run (robots.txt-checked, paced per site)
     MAX_EXTRACT: int = 200               # posts whose contacts / links are extracted per run
     PHONE_REGION: str = "IN"             # numbers written without +country code are read as this country's
+    # Company research and why it matters
+    MAX_ENRICH: int = 50                 # discoveries given a company and a 'why it matters' per run
+    MAX_COMPANIES: int = 10              # companies researched per run (the rest next run; cached ones are free)
+    RESEARCH_DAYS: int = 30              # a company researched this recently (here or by --company-intel) is reused
+    WHY_AI: bool = True                  # the AI writes 'why it matters' from the facts (false = written by code)
 
     @classmethod
     def load(cls) -> type[XConfig]:
@@ -80,4 +85,8 @@ class XConfig:
         cls.MAX_LINK_CHECKS = _int("X_RADAR_MAX_LINK_CHECKS", 60, 0)
         cls.MAX_EXTRACT = _int("X_RADAR_MAX_EXTRACT", 200, 0)
         cls.PHONE_REGION = (BaseConfig.setting("X_PHONE_REGION", "IN") or "IN").strip().upper()
+        cls.MAX_ENRICH = _int("X_RADAR_MAX_ENRICH", 50, 0)
+        cls.MAX_COMPANIES = _int("X_RADAR_MAX_COMPANIES", 10, 0)
+        cls.RESEARCH_DAYS = _int("X_RADAR_RESEARCH_DAYS", 30, 0)
+        cls.WHY_AI = BaseConfig.setting("X_RADAR_WHY_AI", "true").lower() in ("true", "1", "yes")
         return cls

@@ -4,7 +4,7 @@
 
 X Radar finds hiring posts, people and startups on X for your profile. Like the LinkedIn bot, it uses a logged-in browser, not the X API. It is being built in phases; this page grows with each one.
 
-**Built so far:** the X login, the search reader, the `--x-radar` command (searches built from your profile, saved posts and people), the AI analysis of each post, and contacts, links and author profiles. Company research, scores and comments come in the next phases.
+**Built so far:** the X login, the search reader, the `--x-radar` command (searches built from your profile, saved posts and people), the AI analysis of each post, contacts, links and author profiles, and the company behind each discovery with why it matters to you. Scores and comments come in the next phases.
 
 ## Run it
 
@@ -15,7 +15,7 @@ python main.py --profile myname --x-radar --jobs             # only hiring searc
 python main.py --profile myname --x-radar --people           # only People searches
 python main.py --profile myname --x-radar --rescrape         # search again now (ignores the 12 h cooldown), top 10 each
 python main.py --profile myname --x-radar --status           # what's saved, today's caps, why posts were dropped
-python main.py --profile myname --x-radar --scrape-only      # read and save only: no AI, profiles or link checks
+python main.py --profile myname --x-radar --scrape-only      # read and save only: no AI, profiles, link checks or company research
 python main.py --profile myname --x-radar --reanalyse        # AI analysis again on saved posts, no browsing
 python main.py --profile myname --x-radar --eval-analysis    # how well your AI does on 52 made-up posts
 ```
@@ -149,6 +149,41 @@ After the analysis, still in the same run:
 
 **Nothing is guessed.** No address is built from a name and a company, no number is completed, and the emails and phones the AI lists are not used: only what the post or bio itself shows. Each person is saved **once** in `x_people`, however they were found (post author, People search, profile page). The record holds the bio, website, followers, bio emails and phones with their status, the role and company from the analysis, and the ids of their saved posts. `--status` shows the counts.
 
+## The company behind each discovery, and why it matters
+
+Last in a run, every opening, hiring signal and collaboration request gets two things:
+
+**1. The company.** It comes only from what was shown, in this order:
+
+- the company website the analysis kept (code checked that the post shows it);
+- a careers link in the post;
+- a company link whose domain matches the company name;
+- the author's website, when it matches the company name or the bio names it.
+
+Job boards, link-in-bio pages, site builders, blogs and news or launch sites are never taken as the company. When nothing shows one, the discovery says `unknown`.
+
+The company is then researched with **Company Intel**, the same research as `--company-intel`: its website, its job board and the roles there that fit you, team size, founding year, funding it mentions, and its fit with your profile. The research is shared with Company Intel's own store (`company_profiles`):
+
+- A company researched in the last 30 days (`X_RADAR_RESEARCH_DAYS`), by X Radar or Company Intel, is not researched again.
+- In one run, a company is researched once, however many posts name it.
+- At most 10 new companies are researched per run (`X_RADAR_MAX_COMPANIES`). Discoveries naming the others wait for the next run.
+
+Company Intel's own settings apply (pages per site, the AI company summary `CI_AI_SUMMARY`, the pace per site).
+
+Each discovery keeps a short company summary and two checks:
+
+- **company:** `verified` when its website answers and names the company, else `claimed`;
+- **author ↔ company:** `verified` when the author's bio names the company or the company's site links the author's X account; `claimed` when only the post says so; `unknown` otherwise.
+
+Each company is also kept once in `x_entities`, with the posts and authors that named it.
+
+**2. Why it matters to you.** One or two sentences, such as "Acme Robotics, a team of 40, wants a remote Platform Engineer and you know kubernetes."
+
+- The AI writes them from a short list of facts only: the role, its skills and the ones you have, remote / location, the company summary, and the fit reasons. It gets no contact details.
+- If its sentence has a number that isn't in the facts, a link, an email or a phone number, it is not used.
+- In that case, or with `X_RADAR_WHY_AI=false`, the sentence is written by code from the same facts.
+- It costs about 1 AI call per 10 discoveries.
+
 ## How searches are read
 
 Each search opens X's search page on the **Latest** tab (newest first) or the **People** tab, and scrolls down in small steps with random pauses, like a person reading.
@@ -177,6 +212,9 @@ The caps are per profile, so per X account.
 | `X_PROFILE_CACHE_DAYS` | 30 | a profile opened this recently is not opened again |
 | `X_RADAR_MAX_LINK_CHECKS` / `X_RADAR_MAX_EXTRACT` | 60 / 200 | links checked per run / posts whose contacts and links are read per run |
 | `X_PHONE_REGION` | IN | the country of numbers written without a +country code |
+| `X_RADAR_MAX_ENRICH` / `X_RADAR_MAX_COMPANIES` | 50 / 10 | discoveries given a company per run / companies researched per run |
+| `X_RADAR_RESEARCH_DAYS` | 30 | a company researched this recently (here or by `--company-intel`) is reused |
+| `X_RADAR_WHY_AI` | true | the AI writes "why it matters" from the facts (false = written by code) |
 | `X_STOP_AFTER_KNOWN` | 3 | saved posts in a row that end a search |
 | `X_DELAY_MIN` / `X_DELAY_MAX` | 3 / 8 | seconds between actions (random in between) |
 | `X_HEADLESS` | false | a visible window, so you can deal with a check if X shows one |

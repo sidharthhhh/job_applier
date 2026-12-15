@@ -437,14 +437,15 @@ def test_the_run_reads_profiles_only_after_a_clean_search(monkeypatch):
     monkeypatch.setattr(xm, "analyse_saved", lambda **k: calls.append("analyse"))
     monkeypatch.setattr(xm, "read_authors", lambda page, store: calls.append(f"profiles:{page}"))
     monkeypatch.setattr(xm, "extract_saved", lambda **k: calls.append("extract"))
+    monkeypatch.setattr(xm, "enrich_saved", lambda **k: calls.append("enrich"))
     args = {"jobs": False, "people": False, "rescrape": None, "preview_search": False, "status": False}
     blocked = False
     xm.run_x_radar(SimpleNamespace(**args, scrape_only=False))
-    assert calls == ["analyse", "profiles:page", "extract"]
+    assert calls == ["analyse", "profiles:page", "extract", "enrich"]
     calls.clear()
     blocked = True                                          # X showed a check page during the searches
     xm.run_x_radar(SimpleNamespace(**args, scrape_only=False))
-    assert calls == ["analyse", "extract"]
+    assert calls == ["analyse", "extract", "enrich"]
     calls.clear()
     blocked = False
     xm.run_x_radar(SimpleNamespace(**args, scrape_only=True))

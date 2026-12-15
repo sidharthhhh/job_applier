@@ -154,7 +154,8 @@ def status(args) -> dict:
     store = XStore()
     try:
         st, br = store.stats(), store.breakdown()
-        store_counts = {"analysis": store.analysis_counts(), "extraction": store.extraction_counts()}
+        store_counts = {"analysis": store.analysis_counts(), "extraction": store.extraction_counts(),
+                        "enrichment": store.enrichment_counts()}
     finally:
         store.close()
     log.info(f"\n[X Radar] Profile {Config.PROFILE_NAME} — database {Config.MONGO_DB}")
@@ -170,6 +171,10 @@ def status(args) -> dict:
     if ex:
         log.info(f"  Contacts and links : {ex['extracted']} posts looked at — with an email {ex['with_email']}, a phone "
                  f"{ex['with_phone']}, an apply link {ex['with_apply']}, a dead link {ex['dead_links']}")
+        en = store_counts.get("enrichment") or {}
+        if en:
+            log.info(f"  Companies          : {en['companies']} — {en['with_company']} discoveries with a company "
+                     f"({en['verified']} verified); why it matters by AI {en['why_ai']}, by rules {en['why_rules']}")
         log.info(f"  Author profiles    : {ex['profiles_read']} read ({ex['profiles_today']}/{cfg.MAX_PROFILES_PER_DAY} "
                  f"today) — with an email {ex['people_with_email']}, a phone {ex['people_with_phone']}")
     log.info(f"  Today              : {st['read_today']}/{cfg.MAX_POSTS_PER_DAY} posts read, "
@@ -325,6 +330,86 @@ def extract_saved(verify=None, blocked=None, client=None, check=None) -> dict:
     return counts
 
 
+def _research_function():
+    """Company Intel's research of one company, with its fit to your profile (the same as --company-intel)."""
+    from engine.research.config import CompanyIntelConfig as CI
+    from engine.research.fit import assess
+    from engine.research.polite_client import PoliteClient
+    from engine.research.research import research_company
+
+    CI.load(Config.PROFILE_NAME)
+    client = PoliteClient(CI.USER_AGENT, CI.REQUEST_TIMEOUT, CI.DELAY_PER_REQUEST)
+
+    def research(company: dict) -> dict:
+        profile = research_company(company, client, CI)
+        profile["fit"] = assess(profile, CI)
+        return profile
+    return research
+
+
+def _company_db():
+    from engine.research.config import CompanyIntelConfig as CI
+    from engine.research.database import CompanyIntelDB
+    CI.load(Config.PROFILE_NAME)
+    return CompanyIntelDB(CI.MONGO_URI, CI.MONGO_DB, CI.COLLECTION, CI.STORAGE)
+
+
+def enrich_saved(research=None, generate=None, db=None) -> dict:
+    """The company behind each discovery (openings, hiring signals, collaboration requests), researched once per
+    X_RADAR_RESEARCH_DAYS through Company Intel, and why each one matters to you. Returns counts."""
+    from engine.radar import enrich as en
+    from engine.radar.analyse import profile_summary
+    from personal.x.database.mongo_handler import XStore
+
+    cfg = XConfig.load()
+    if cfg.MAX_ENRICH <= 0:
+        return {}
+    store = XStore()
+    own_db = db is None
+    try:
+        posts = store.posts_to_enrich(cfg.MAX_ENRICH, en.VERSION, en.PRIORITY_CLASSES)
+        if not posts:
+            return {}
+        people = store.people_for([(p.get("author") or {}).get("handle", "") for p in posts])
+        db = db if db is not None else _company_db()
+        companies = en.CompanyResearch(db, research or _research_function(), days=cfg.RESEARCH_DAYS,
+                                       budget=cfg.MAX_COMPANIES)
+        log.info(f"[X Radar] 🏢 Companies behind {len(posts)} discoveries (up to {cfg.MAX_COMPANIES} new researches)...")
+        records, facts = {}, []
+        for post in posts:
+            person = people.get(((post.get("author") or {}).get("handle") or "").lower())
+            cand = en.company_candidate(post, person)
+            profile = companies.get(cand["domain"], cand.get("name") or "") if cand else None
+            status = en.company_status(cand, profile, post, person) if cand else None
+            how = companies.how.get(cand["domain"], "") if cand else ""
+            if cand and how == "later":
+                continue                                   # over this run's research budget: next run
+            records[post["post_id"]] = (post, en.enriched_record(cand, profile, how, status))
+            summary = records[post["post_id"]][1].get("profile")
+            facts.append((post["post_id"], en.facts_for(post, summary, getattr(Config, "YOUR_SKILLS", "") or "")))
+        ai = (generate or _generate_why) if cfg.WHY_AI else None
+        whys = en.write_why(facts, profile_summary(Config), ai, batch=cfg.AI_BATCH) if facts else {}
+        for pid, (post, company) in records.items():
+            store.save_enrichment(post, company, whys.get(pid, {}), en.VERSION)
+    finally:
+        store.close()
+        if own_db and db is not None:
+            db.close()
+    counts = {"discoveries": len(records), "with_company": sum(1 for _, c in records.values() if c.get("domain")),
+              "researched": sum(1 for h in companies.how.values() if h == "researched"),
+              "cached": sum(1 for h in companies.how.values() if h == "cached"),
+              "why_ai": sum(1 for w in whys.values() if w.get("by") == "ai")}
+    log.info(f"[X Radar] Companies: {counts['with_company']} of {counts['discoveries']} discoveries name one — "
+             f"{counts['researched']} researched now, {counts['cached']} from the cache; "
+             f"why it matters written by AI for {counts['why_ai']}")
+    return counts
+
+
+def _generate_why(prompt: str) -> tuple[str | None, str]:
+    from engine.ai.router import generate_with_provider
+    return generate_with_provider(prompt, max_tokens=1500, temperature=0.2, purpose="radar", label="X Radar why")
+
+
 def run_x_radar(args) -> RunSummary | None:
     """The --x-radar command: preview, status, analysis only, or a run (searches, prefilter, save, analyse)."""
     from engine.radar import collect
@@ -377,8 +462,9 @@ def run_x_radar(args) -> RunSummary | None:
     log.info(f"[X Radar] Done: {summary.searched} searches, {summary.new_posts} new posts ({kept} kept by the "
              f"prefilter), {summary.new_people} new people.")
     if scrape_only:
-        log.info("[X Radar] --scrape-only: the AI analysis, author profiles and contact / link checks wait for the "
-                 "next run (or --reanalyse for the analysis).")
+        log.info("[X Radar] --scrape-only: the AI analysis, author profiles, contact / link checks and company "
+                 "research wait for the next run (or --reanalyse for the analysis).")
     else:
         extract_saved()
+        enrich_saved()
     return summary

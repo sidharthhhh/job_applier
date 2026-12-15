@@ -8,6 +8,8 @@ X Radar's raw store in the profile's MongoDB database (additive: new collections
                   which searches found them or which of their posts were saved, first / last seen
   x_search_state  one per profile + tab + search: newest post id seen, last run, cards read
   x_usage         one per profile + day: cards read and searches opened (the daily caps)
+  x_entities      one per company (by domain): name, the posts and authors that named it, first / last seen;
+                  its research lives in Company Intel's company_profiles (shared, 30-day cache)
 
 Post text is the only long field; later phases delete it after X_KEEP_TEXT_DAYS.
 """
@@ -49,6 +51,7 @@ class XStore:
         self.people = self.db["x_people"]
         self.searches = self.db["x_search_state"]
         self.usage = self.db["x_usage"]
+        self.entities = self.db["x_entities"]
         self.profile = (Config.PROFILE_NAME or "default").lower()
         self._create_indexes()
 
@@ -58,6 +61,9 @@ class XStore:
         self.people.create_index([("handle_lc", ASCENDING)], unique=True)
         self.searches.create_index([("profile", ASCENDING), ("key", ASCENDING)], unique=True)
         self.usage.create_index([("profile", ASCENDING), ("day", ASCENDING)], unique=True)
+        self.entities.create_index([("kind", ASCENDING), ("key", ASCENDING)], unique=True)
+        self.posts.create_index([("company.domain", ASCENDING)])
+        self.posts.create_index([("hiring_class", ASCENDING)])
 
     # ── posts and people ──────────────────────────────────────
     def known_post_ids(self, ids: list[str] | None = None) -> set[str]:
@@ -139,7 +145,7 @@ class XStore:
             return 0
         # a new analysis can change the class, so the contacts / links are looked at again on the next extraction
         ops = [UpdateOne({"post_id": pid}, {"$set": {"analysis": a, "hiring_class": a.get("hiring_class")},
-                                            "$unset": {"extracted": ""}})
+                                            "$unset": {"extracted": "", "enriched": ""}})
                for pid, a in analyses.items()]
         return self.posts.bulk_write(ops, ordered=False).modified_count
 
@@ -250,7 +256,8 @@ class XStore:
 
     def save_extracted(self, post: dict, extracted: dict) -> None:
         """A post's contacts and checked links; its author's role / company from the analysis go on x_people."""
-        self.posts.update_one({"post_id": post["post_id"]}, {"$set": {"extracted": extracted}})
+        self.posts.update_one({"post_id": post["post_id"]}, {"$set": {"extracted": extracted},
+                                                            "$unset": {"enriched": ""}})
         handle = (post.get("author") or {}).get("handle") or ""
         author = (post.get("analysis") or {}).get("author") or {}
         fields = {k: v for k, v in (("role", author.get("person_role")), ("company", author.get("company_name")),
@@ -280,6 +287,49 @@ class XStore:
             fields["website.resolved"] = website_resolved
         if fields:
             self.people.update_one({"handle_lc": handle_lc}, {"$set": fields})
+
+    # ── company research and why it matters ───────────────────
+    def posts_to_enrich(self, limit: int, version: int, classes: tuple[str, ...]) -> list[dict]:
+        """Analysed, extracted posts in `classes` (newest first) not enriched yet, or by an older version."""
+        fields = {"_id": 0, "post_id": 1, "text": 1, "author": 1, "analysis": 1, "extracted": 1, "created_at": 1}
+        flt = {"prefilter.keep": True, "analysis.status": "analysed", "analysis.hiring_class": {"$in": list(classes)},
+               "extracted": {"$exists": True},
+               "$or": [{"enriched": {"$exists": False}}, {"enriched.version": {"$lt": version}}]}
+        return list(self.posts.find(flt, fields).sort("created_at", DESCENDING).limit(max(0, limit)))
+
+    def people_for(self, handles: list[str]) -> dict[str, dict]:
+        """handle_lc → the person's bio and website (for the company and the author's link to it)."""
+        keys = list({h.lower() for h in handles if h})
+        return {d["handle_lc"]: d for d in self.people.find({"handle_lc": {"$in": keys}},
+                                                            {"_id": 0, "handle_lc": 1, "bio": 1, "website": 1})}
+
+    def save_enrichment(self, post: dict, company: dict, why: dict, version: int) -> None:
+        now = _utcnow()
+        self.posts.update_one({"post_id": post["post_id"]},
+                              {"$set": {"company": company, "why_it_matters": why,
+                                        "enriched": {"version": version, "at": now}}})
+        domain = company.get("domain")
+        if not domain:
+            return
+        handle = (post.get("author") or {}).get("handle") or ""
+        add: dict = {"post_ids": post["post_id"]}
+        if handle:
+            add["handles"] = handle.lower()
+        self.entities.update_one({"kind": "company", "key": domain},
+                                 {"$setOnInsert": {"first_seen": now},
+                                  "$set": {"last_seen": now, "status": company.get("status"),
+                                           **({"name": company["name"]} if company.get("name") else {})},
+                                  "$addToSet": add}, upsert=True)
+
+    def enrichment_counts(self) -> dict:
+        """For --status: discoveries with a company, verified ones, companies, and who wrote the 'why'."""
+        p = self.posts
+        return {"enriched": p.count_documents({"enriched": {"$exists": True}}),
+                "with_company": p.count_documents({"company.domain": {"$exists": True}}),
+                "verified": p.count_documents({"company.status": "verified"}),
+                "companies": self.entities.count_documents({"kind": "company"}),
+                "why_ai": p.count_documents({"why_it_matters.by": "ai"}),
+                "why_rules": p.count_documents({"why_it_matters.by": "rules"})}
 
     def extraction_counts(self) -> dict:
         """For --status: posts with emails / phones / apply links / dead links, people with profiles and contacts."""
