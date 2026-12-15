@@ -62,7 +62,16 @@ class XStore:
         flt = {"post_id": {"$in": list(ids)}} if ids is not None else {}
         return {d["post_id"] for d in self.posts.find(flt, {"post_id": 1})}
 
-    def save_posts(self, posts: list[dict], query: str) -> int:
+    @staticmethod
+    def _tag_sets(query: str, tags: dict | None) -> dict:
+        """$addToSet for the search that found a record: its query, and its field / intent when it has them."""
+        add: dict = {"found_by": query}
+        for field, key in (("domains", "domain"), ("intents", "intent")):
+            if (tags or {}).get(key):
+                add[field] = tags[key]                          # type: ignore[index]
+        return add
+
+    def save_posts(self, posts: list[dict], query: str, tags: dict | None = None) -> int:
         """Save posts found by `query`; returns how many were new. A post seen again only gains the search."""
         if not posts:
             return 0
@@ -70,14 +79,18 @@ class XStore:
         ops = [UpdateOne({"post_id": p["post_id"]},
                          {"$setOnInsert": {**p, "first_seen": now, "source": "x"},
                           "$set": {"last_seen": now},
-                          "$addToSet": {"found_by": query, "seen_by": self.profile}},
+                          "$addToSet": {**self._tag_sets(query, tags), "seen_by": self.profile}},
                          upsert=True) for p in posts]
         return self.posts.bulk_write(ops, ordered=False).upserted_count
+
+    def known_text_hashes(self) -> set[str]:
+        """Text fingerprints of the posts kept so far (the prefilter drops the same text posted again)."""
+        return {h for h in self.posts.distinct("text_hash", {"prefilter.keep": True}) if h}
 
     def known_handles(self) -> set[str]:
         return {d["handle_lc"] for d in self.people.find({}, {"handle_lc": 1})}
 
-    def save_people(self, people: list[dict], query: str) -> int:
+    def save_people(self, people: list[dict], query: str, tags: dict | None = None) -> int:
         """Save people found by a People search; returns how many were new. The bio is refreshed when seen again."""
         if not people:
             return 0
@@ -88,7 +101,8 @@ class XStore:
             ops.append(UpdateOne({"handle_lc": p["handle"].lower()},
                                  {"$setOnInsert": {"handle": p["handle"], "first_seen": now},
                                   "$set": {**fresh, "last_seen": now},
-                                  "$addToSet": {"found_by": f"search: {query}", "seen_by": self.profile}},
+                                  "$addToSet": {**self._tag_sets(f"search: {query}", tags),
+                                                "seen_by": self.profile}},
                                  upsert=True))
         return self.people.bulk_write(ops, ordered=False).upserted_count
 
@@ -102,6 +116,11 @@ class XStore:
             return set()
         since = _utcnow() - timedelta(hours=hours)
         return {d["key"] for d in self.searches.find({"profile": self.profile, "last_run": {"$gte": since}}, {"key": 1})}
+
+    def last_runs(self) -> dict[str, datetime]:
+        """search key → when this profile last ran it (orders searches: longest ago first)."""
+        return {d["key"]: d["last_run"] for d in self.searches.find({"profile": self.profile}, {"key": 1, "last_run": 1})
+                if d.get("last_run")}
 
     def mark_search(self, tab: str, query: str, newest_id: int, read: int, new: int) -> None:
         state = self.search_state(tab, query)
@@ -126,6 +145,22 @@ class XStore:
         return {"posts": self.posts.count_documents({}), "people": self.people.count_documents({}),
                 "searches": self.searches.count_documents({"profile": self.profile}),
                 "read_today": int(today.get("read") or 0), "searches_today": int(today.get("searches") or 0)}
+
+    def breakdown(self) -> dict:
+        """For --status: kept vs dropped posts with the top drop reasons, posts per field and per intent."""
+        def count(pipeline: list[dict]) -> dict[str, int]:
+            return {str(d["_id"]): d["n"] for d in self.posts.aggregate(pipeline) if d["_id"] not in (None, "")}
+        return {
+            "kept": self.posts.count_documents({"prefilter.keep": True}),
+            "dropped": self.posts.count_documents({"prefilter.keep": False}),
+            "reasons": count([{"$match": {"prefilter.keep": False}},
+                              {"$group": {"_id": "$prefilter.reason", "n": {"$sum": 1}}},
+                              {"$sort": {"n": -1}}, {"$limit": 5}]),
+            "topics": count([{"$unwind": "$topics"}, {"$group": {"_id": "$topics", "n": {"$sum": 1}}},
+                             {"$sort": {"n": -1}}]),
+            "intents": count([{"$unwind": "$intents"}, {"$group": {"_id": "$intents", "n": {"$sum": 1}}},
+                              {"$sort": {"n": -1}}]),
+        }
 
     def close(self) -> None:
         self.client.close()

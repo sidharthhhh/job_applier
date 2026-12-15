@@ -1,0 +1,122 @@
+{
+  "_about": "X Radar domain packs. terms = search words for the field, roles = jobs it hires for (hiring searches), keywords = words that tag a post as this field, people = People-tab searches. Intents say what kind of post a search goes after; weight = its share of the run's searches.",
+  "filters": "lang:en -filter:replies -filter:retweets",
+  "intents": {
+    "hiring": {
+      "weight": 50,
+      "words": ["hiring", "\"we're hiring\"", "\"we are hiring\"", "\"join our team\"", "\"open role\"", "\"now hiring\""],
+      "template": "({words}) ({roles})"
+    },
+    "looking_for": {
+      "weight": 20,
+      "words": ["\"looking for\"", "seeking", "\"need a\""],
+      "asks": ["cofounder", "\"technical cofounder\"", "contributors", "\"beta users\"", "freelancer", "contractor"],
+      "template": "({words}) ({asks}) ({terms})"
+    },
+    "launch": {
+      "weight": 10,
+      "words": ["\"just launched\"", "\"launching today\"", "\"we launched\"", "\"now live\"", "\"show hn\""],
+      "template": "({words}) ({terms})"
+    },
+    "funding": {
+      "weight": 10,
+      "words": ["raised", "\"seed round\"", "\"pre-seed\"", "\"series a\""],
+      "template": "({words}) ({terms})"
+    },
+    "problem": {
+      "weight": 10,
+      "words": ["\"struggling with\"", "\"how do you\"", "\"anyone using\"", "\"looking for a tool\""],
+      "template": "({words}) ({terms})"
+    }
+  },
+  "packs": {
+    "cloud_devops_infra": {
+      "label": "Cloud, DevOps & infrastructure",
+      "terms": ["kubernetes", "devops", "terraform", "\"platform engineering\"", "sre", "\"cloud infrastructure\""],
+      "roles": ["devops", "sre", "\"platform engineer\"", "\"cloud engineer\"", "\"infrastructure engineer\"", "\"site reliability\""],
+      "keywords": ["kubernetes", "k8s", "docker", "terraform", "aws", "gcp", "azure", "devops", "sre", "ci/cd", "helm",
+                   "argocd", "observability", "platform engineering", "platform engineer", "infrastructure", "cloud engineer",
+                   "site reliability", "ansible", "prometheus", "grafana", "gitops"],
+      "people": ["devops founder", "platform engineering lead", "head of infrastructure", "kubernetes startup founder"]
+    },
+    "ai_ml": {
+      "label": "AI & machine learning",
+      "terms": ["\"machine learning\"", "mlops", "\"ai startup\"", "\"computer vision\"", "\"ml platform\"", "\"model training\""],
+      "roles": ["\"ml engineer\"", "\"machine learning engineer\"", "\"mlops engineer\"", "\"ai engineer\"", "\"data scientist\""],
+      "keywords": ["machine learning", "ml engineer", "mlops", "deep learning", "computer vision", "pytorch", "tensorflow",
+                   "model training", "inference", "gpu", "ai startup", "data scientist", "nlp", "fine-tuning", "fine tuning"],
+      "people": ["ai startup founder", "mlops founder", "ml platform lead"]
+    },
+    "ai_agents_llm": {
+      "label": "AI agents & LLMs",
+      "terms": ["\"ai agents\"", "llm", "rag", "agentic", "\"llm infra\"", "\"ai infrastructure\""],
+      "roles": ["\"ai engineer\"", "\"llm engineer\"", "\"applied ai engineer\"", "\"founding engineer\"", "\"backend engineer\""],
+      "keywords": ["ai agent", "ai agents", "agentic", "llm", "llms", "rag", "vector database", "langchain", "llamaindex",
+                   "prompt", "openai", "anthropic", "claude", "gpt", "mcp", "ai infrastructure", "evals"],
+      "people": ["ai agents founder", "llm startup cto", "ai infrastructure founder"]
+    },
+    "saas": {
+      "label": "SaaS",
+      "terms": ["saas", "\"b2b saas\"", "\"micro saas\"", "\"indie hacker\""],
+      "roles": ["\"full stack engineer\"", "\"backend engineer\"", "\"founding engineer\"", "\"software engineer\""],
+      "keywords": ["saas", "b2b", "mrr", "arr", "indie hacker", "micro saas", "subscription"],
+      "people": ["saas founder", "b2b saas cto"]
+    },
+    "devtools": {
+      "label": "Developer tools",
+      "terms": ["devtools", "\"developer tools\"", "\"developer experience\"", "\"open source tool\"", "sdk", "cli"],
+      "roles": ["\"founding engineer\"", "devrel", "\"developer advocate\"", "\"backend engineer\""],
+      "keywords": ["devtools", "developer tools", "developer experience", "dx", "sdk", "cli", "api", "ide", "open source"],
+      "people": ["devtools founder", "developer tools startup"]
+    },
+    "cybersecurity": {
+      "label": "Cybersecurity",
+      "terms": ["cybersecurity", "appsec", "\"cloud security\"", "devsecops", "\"security startup\""],
+      "roles": ["\"security engineer\"", "devsecops", "\"appsec engineer\"", "\"cloud security engineer\""],
+      "keywords": ["cybersecurity", "security", "appsec", "devsecops", "vulnerability", "pentest", "soc", "zero trust"],
+      "people": ["security startup founder", "ciso startup"]
+    },
+    "spacetech_aerospace": {
+      "label": "SpaceTech & aerospace",
+      "terms": ["spacetech", "satellite", "aerospace", "\"space startup\""],
+      "roles": ["\"software engineer\"", "\"embedded engineer\"", "\"flight software\""],
+      "keywords": ["spacetech", "space tech", "satellite", "aerospace", "launch vehicle", "orbit", "rocket"],
+      "people": ["spacetech founder"]
+    },
+    "robotics_autonomy": {
+      "label": "Robotics & autonomy",
+      "terms": ["robotics", "autonomous", "ros", "drones"],
+      "roles": ["\"robotics engineer\"", "\"perception engineer\"", "\"software engineer\""],
+      "keywords": ["robotics", "robot", "autonomous", "ros", "drone", "drones", "perception", "slam"],
+      "people": ["robotics founder"]
+    },
+    "fintech": {
+      "label": "FinTech",
+      "terms": ["fintech", "payments", "neobank", "upi"],
+      "roles": ["\"backend engineer\"", "\"software engineer\"", "\"platform engineer\""],
+      "keywords": ["fintech", "payments", "neobank", "upi", "banking", "lending", "card issuing"],
+      "people": ["fintech founder", "fintech cto"]
+    },
+    "web3": {
+      "label": "Web3",
+      "terms": ["web3", "blockchain", "solidity", "defi"],
+      "roles": ["\"smart contract engineer\"", "\"blockchain engineer\"", "\"backend engineer\""],
+      "keywords": ["web3", "blockchain", "solidity", "defi", "ethereum", "smart contract", "rust"],
+      "people": ["web3 founder"]
+    },
+    "open_source": {
+      "label": "Open source",
+      "terms": ["\"open source\"", "oss", "\"good first issue\"", "maintainer"],
+      "roles": ["\"open source engineer\"", "\"founding engineer\""],
+      "keywords": ["open source", "oss", "github", "maintainer", "contributors", "good first issue"],
+      "people": ["open source maintainer", "oss founder"]
+    },
+    "emerging": {
+      "label": "Emerging tech (catch-all)",
+      "terms": ["\"deep tech\"", "\"climate tech\"", "\"hard tech\""],
+      "roles": ["\"founding engineer\"", "\"software engineer\""],
+      "keywords": ["deep tech", "climate tech", "hard tech", "biotech", "quantum"],
+      "people": ["deep tech founder"]
+    }
+  }
+}

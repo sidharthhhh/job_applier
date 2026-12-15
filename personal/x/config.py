@@ -23,6 +23,10 @@ def _float(key: str, default: float, low: float = 0.0) -> float:
         return default
 
 
+def _list(raw: str, sep: str) -> list[str]:
+    return [x.strip() for x in (raw or "").split(sep) if x.strip()]
+
+
 class XConfig:
     MAX_SEARCHES_PER_RUN: int = 10       # searches opened per run
     MAX_POSTS_PER_DAY: int = 150         # post cards read per day, all searches together (per profile = per account)
@@ -34,6 +38,12 @@ class XConfig:
     DELAY_MIN: float = 3.0               # seconds between actions (random in between)
     DELAY_MAX: float = 8.0
     HEADLESS: bool = False               # visible window by default: you may need to deal with a check
+    # What to search (per person: from the profile only)
+    DOMAINS: list[str] = []              # domain packs; empty = cloud_devops_infra, ai_ml, ai_agents_llm
+    INTENTS: list[str] = []              # empty = all (hiring, looking_for, launch, funding, problem)
+    SEARCH_QUERIES: list[str] = []       # your own post searches (;-separated), run first
+    PEOPLE_QUERIES: list[str] = []       # your own People searches (;-separated), run first
+    PEOPLE_SEARCHES_PER_RUN: int = 2     # People slots inside X_MAX_SEARCHES_PER_RUN when a run does both
 
     @classmethod
     def load(cls) -> type[XConfig]:
@@ -47,4 +57,9 @@ class XConfig:
         cls.DELAY_MIN = _float("X_DELAY_MIN", 3.0)
         cls.DELAY_MAX = max(cls.DELAY_MIN, _float("X_DELAY_MAX", 8.0))
         cls.HEADLESS = BaseConfig.setting("X_HEADLESS", "false").lower() in ("true", "1", "yes")
+        cls.DOMAINS = _list(BaseConfig.profile_setting("X_DOMAINS", ""), ",")
+        cls.INTENTS = _list(BaseConfig.profile_setting("X_INTENTS", ""), ",")
+        cls.SEARCH_QUERIES = _list(BaseConfig.profile_setting("X_SEARCH_QUERIES", ""), ";")
+        cls.PEOPLE_QUERIES = _list(BaseConfig.profile_setting("X_PEOPLE_QUERIES", ""), ";")
+        cls.PEOPLE_SEARCHES_PER_RUN = _int("X_PEOPLE_SEARCHES_PER_RUN", 2, 0)
         return cls

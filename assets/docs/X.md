@@ -4,7 +4,61 @@
 
 X Radar finds hiring posts, people and startups on X for your profile. Like the LinkedIn bot, it uses a logged-in browser, not the X API. It is being built in phases; this page grows with each one.
 
-**Built so far:** the X login (Phase 1) and the search reader (Phase 2). The `--x-radar` command that runs searches built from your profile comes in Phase 3; analysing, scoring and commenting come after.
+**Built so far:** the X login, the search reader and the `--x-radar` command, which reads searches built from your profile and saves the posts and people it finds. Analysing posts with AI, scoring them and commenting come in the next phases.
+
+## Run it
+
+```shell
+python main.py --profile myname --x-radar --preview-search   # every search and its URL; opens nothing
+python main.py --profile myname --x-radar                    # post searches + People searches, within the caps
+python main.py --profile myname --x-radar --jobs             # only hiring searches
+python main.py --profile myname --x-radar --people           # only People searches
+python main.py --profile myname --x-radar --rescrape         # search again now (ignores the 12 h cooldown), top 10 each
+python main.py --profile myname --x-radar --status           # what's saved, today's caps, why posts were dropped
+```
+
+Check the searches with `--preview-search` first. One X run per profile at a time; a second one waits for the first.
+
+## What it searches
+
+Searches are built from **domain packs**, one per field, in `engine/radar/data/domains.json`:
+
+- `cloud_devops_infra`, `ai_ml` and `ai_agents_llm` by default
+- also `saas`, `devtools`, `cybersecurity`, `spacetech_aerospace`, `robotics_autonomy`, `fintech`, `web3`, `open_source`, `emerging`
+
+Each search combines a field's words with an **intent**, so it finds posts that are useful, not just posts that mention Kubernetes:
+
+| Intent | Goes after | Share of a run's searches |
+|---|---|---|
+| `hiring` | "we're hiring", "join our team", "open role" + the field's roles | 50% |
+| `looking_for` | "looking for" a cofounder, contributors, beta users, freelancers | 20% |
+| `launch` | "just launched", "launching today", "show hn" | 10% |
+| `funding` | "raised", "seed round", "series a" | 10% |
+| `problem` | "struggling with", "how do you", "anyone using" | 10% |
+
+- Every search adds `lang:en -filter:replies -filter:retweets` and stays under X's ~500-character limit.
+- **People** searches come from each pack, for example "devops founder", "llm startup cto" or "head of infrastructure". When a run does both kinds, 2 of its 10 searches are People searches (`X_PEOPLE_SEARCHES_PER_RUN`).
+- Your own searches always run first.
+- Inside each intent, the search that ran longest ago goes first, so every search gets its turn over the days.
+
+| Setting (`profile.env`) | Example | What it does |
+|---|---|---|
+| `X_DOMAINS` | `cloud_devops_infra,ai_agents_llm` | fields to search (a typo is reported, never searched) |
+| `X_INTENTS` | `hiring,looking_for` | intents to use (default: all; `--jobs` = hiring only) |
+| `X_SEARCH_QUERIES` | `hiring sre bengaluru; devops contract remote` | your own post searches, `;`-separated |
+| `X_PEOPLE_QUERIES` | `platform engineering manager; devops recruiter` | your own People searches |
+
+## The prefilter (no AI)
+
+Before any AI is used, cheap rules mark each post as kept or dropped. Nothing is deleted: every post is saved with `prefilter.keep` and the reason, so a rule that is too strict can be checked with `--status`. Dropped:
+
+- spam and giveaway words (giveaway, airdrop, "follow & RT", "earn $500 daily", …)
+- hashtag stuffing (8 or more) or mass mentions (8 or more)
+- posts with almost no text besides links, mentions and hashtags
+- the same text posted again by another account (copy-paste bots, one job cross-posted many times)
+- posts with none of your fields' words. Posts from your own searches don't need them
+
+Each kept post is tagged with the fields it belongs to (`topics`). It also records which searches found it, with their field and intent.
 
 ## Use a separate X account
 
@@ -63,7 +117,8 @@ The caps are per profile, so per X account.
 | `X_MAX_POSTS_PER_DAY` | 150 | post cards read per day, all runs together |
 | `X_POSTS_PER_SEARCH` / `X_PEOPLE_PER_SEARCH` | 25 / 20 | cards read per search |
 | `X_QUERY_COOLDOWN_HOURS` | 12 | a search done this recently is skipped |
-| `X_RESCRAPE_MAX_POSTS` | 10 | `--rescrape` (Phase 3) searches again, reading only the top N of each |
+| `X_RESCRAPE_MAX_POSTS` | 10 | `--rescrape` searches again, reading only the top N of each |
+| `X_PEOPLE_SEARCHES_PER_RUN` | 2 | People searches inside the 10 when a run does both |
 | `X_STOP_AFTER_KNOWN` | 3 | saved posts in a row that end a search |
 | `X_DELAY_MIN` / `X_DELAY_MAX` | 3 / 8 | seconds between actions (random in between) |
 | `X_HEADLESS` | false | a visible window, so you can deal with a check if X shows one |

@@ -226,12 +226,12 @@ class FakeStore:
     def search_state(self, tab, query):
         return {"newest_id": self.newest.get(query, 0)}
 
-    def save_posts(self, posts, query):
+    def save_posts(self, posts, query, tags=None):
         new = [p for p in posts if p["post_id"] not in self.posts]
         self.posts.update({p["post_id"]: p for p in posts})
         return len(new)
 
-    def save_people(self, people, query):
+    def save_people(self, people, query, tags=None):
         new = [p for p in people if p["handle"].lower() not in self.people]
         self.people.update({p["handle"].lower(): p for p in people})
         return len(new)

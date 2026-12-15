@@ -129,6 +129,8 @@ Good to know:
 | **Remote Radar** — fetch worldwide remote/contract ➜ CSV ➜ cold email | `python main.py --remote-radar --profile devops` |
 | Remote Radar — preview | `python main.py --remote-radar --profile devops --dry-run` |
 | Remote Radar — Kubernetes only ☸️ | `python main.py --remote-radar --profile devops --k8s` |
+| **X Radar** — hiring posts + people from X search (separate X account) | `python main.py --x-radar --profile devops` |
+| X Radar — check the searches first (opens nothing) | `python main.py --x-radar --profile devops --preview-search` |
 | Save LinkedIn login session | `python scripts/linkedin_login.py --profile devops` |
 | Save Wellfound login session | `python scripts/wellfound_login.py --profile devops` |
 | Save X login session (a separate X account, for [X Radar](X.md)) | `python scripts/x_login.py --profile devops` |

@@ -81,7 +81,8 @@ def _require_personal(platform: str) -> None:
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     """Parse optional CLI overrides for profile, dry-run, and scrape mode."""
-    parser = argparse.ArgumentParser(description="Job Applier: LinkedIn (default), Naukri, Wellfound, Remote Radar, Company Intel")
+    parser = argparse.ArgumentParser(description="Job Applier: LinkedIn (default), Naukri, Wellfound, Remote Radar, "
+                                                 "Company Intel, X Radar")
     parser.add_argument(
         "--profile",
         type=str,
@@ -119,6 +120,11 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         action="store_true",
         help="Remote Radar: open every matched job link in your browser",
     )
+    # ── X Radar ────────────────────────────────────────────
+    parser.add_argument("--x-radar", dest="x_radar", action="store_true",
+                        help="X Radar: read X searches (hiring posts, people) with the X bot on its separate account")
+    parser.add_argument("--jobs", action="store_true", help="X Radar: only hiring searches (Latest tab)")
+    parser.add_argument("--people", action="store_true", help="X Radar: only People searches")
     parser.add_argument(
         "--title",
         type=str,
@@ -196,7 +202,8 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--query-report", action="store_true",
                         help="LinkedIn: which of your search queries find posts that fit you and emails (read-only, CSV)")
     parser.add_argument("--preview-search", action="store_true",
-                        help="LinkedIn: print the exact search and URL each query runs with your settings, and exit")
+                        help="LinkedIn / X Radar: print the exact search and URL each query runs with your settings, "
+                             "and exit")
     parser.add_argument("--dedupe-posts", action="store_true",
                         help="LinkedIn: remove repeat copies of the same post from the database (backup first; "
                              "--dry-run only counts)")
@@ -345,16 +352,26 @@ def cli(argv: list[str] | None = None) -> None:
 
 def _route(args: argparse.Namespace) -> None:
     platforms = [n for n, on in (("--naukri", args.naukri), ("--remote-radar", args.remote_radar),
-                                 ("--wellfound", args.wellfound), ("--company-intel", args.company_intel)) if on]
+                                 ("--wellfound", args.wellfound), ("--company-intel", args.company_intel),
+                                 ("--x-radar", args.x_radar)) if on]
     if len(platforms) > 1:
         log.error(f"[CLI ERROR] Pick one platform per run, got: {' '.join(platforms)}")
         sys.exit(2)
     platform = next((name for name, on in (("naukri", args.naukri), ("remote_radar", args.remote_radar),
-                                           ("company_intel", args.company_intel),
+                                           ("company_intel", args.company_intel), ("x", args.x_radar),
                                            ("wellfound", args.wellfound or args.apply_only)) if on), "linkedin")
     if args.do_not_contact or args.allow_contact or args.do_not_contact_list:
         setup_logging("do_not_contact", args.profile, to_file=False)    # list upkeep: console only
         manage_do_not_contact(args)
+        sys.exit(0)
+    if (args.jobs or args.people) and not args.x_radar:
+        log.error("[CLI ERROR] --jobs / --people are for X Radar: add --x-radar")
+        sys.exit(2)
+    if args.x_radar and args.preview_search:
+        setup_logging("x", args.profile, to_file=False)                     # read-only: console only
+        _require_personal("X")
+        from personal.x.main import preview as preview_x
+        preview_x(args)
         sys.exit(0)
     if args.query_report or args.preview_search or args.dedupe_posts:
         if platforms:
@@ -409,6 +426,11 @@ def _route(args: argparse.Namespace) -> None:
     if args.company_intel:
         from engine.research.main import run_pipeline as run_company_intel_pipeline
         run_company_intel_pipeline(args)
+        sys.exit(0)
+    if args.x_radar:
+        _require_personal("X")
+        from personal.x.main import run_x_radar
+        run_x_radar(args)
         sys.exit(0)
     if args.wellfound or args.apply_only:
         _require_personal("wellfound")

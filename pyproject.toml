@@ -36,6 +36,8 @@ include = ["engine*"]
 [tool.setuptools.package-data]
 # Company Intel --city: the built-in metro list (Bengaluru, Delhi NCR, …)
 "engine.research" = ["data/*.json"]
+# X Radar: the domain packs (fields, intents, People searches)
+"engine.radar" = ["data/*.json"]
 
 [tool.setuptools.dynamic]
 dependencies = { file = ["requirements.txt"] }
