@@ -118,6 +118,9 @@ def _x_browser() -> Iterator[tuple[Callable[[str, str], dict], str]]:
     playwright = context = None
     try:
         playwright, context, page = get_authenticated_browser(headless=XConfig.HEADLESS)
+        if XConfig.SKIP_MEDIA:
+            from personal.x.scraper.session_manager import skip_media
+            skip_media(context)
         own = current_handle(page)
         yield (lambda url, text: post_reply(page, url, text, own, (XConfig.DELAY_MIN, XConfig.DELAY_MAX))), own
     finally:

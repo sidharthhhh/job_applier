@@ -234,6 +234,31 @@ def load_cookies(context: BrowserContext) -> bool:
         return False
 
 
+# Never blocked: a captcha / check page must show its pictures so you can deal with it
+_MEDIA_ALLOWED_HOSTS = re.compile(r"(?:^|\.)(?:arkoselabs\.com|funcaptcha\.com|hcaptcha\.com|recaptcha\.net|"
+                                  r"google\.com|gstatic\.com)$", re.IGNORECASE)
+_MEDIA_TYPES = ("image", "media")
+
+
+def skip_media(context: BrowserContext) -> None:
+    """Don't load pictures and videos in the bot's window (posts read faster, less data). Captcha pages keep
+    theirs. Other requests go on as usual (route.fallback, so other routes still see them)."""
+    def handle(route) -> None:
+        try:
+            req = route.request
+            host = re.sub(r"^https?://([^/:]+).*$", r"\1", req.url or "")
+            if req.resource_type in _MEDIA_TYPES and not _MEDIA_ALLOWED_HOSTS.search(host):
+                route.abort()
+                return
+        except Exception:
+            pass
+        route.fallback()
+    try:
+        context.route("**/*", handle)
+    except Exception as e:                       # never a reason to stop the run
+        log.warning(f"{TAG} ⚠️  Pictures and videos will load this run ({e})")
+
+
 def set_aside(path: str) -> str:
     """Rename a login folder / file to '<name>.old-<time>' (kept, never deleted). Returns the new path or ''."""
     if not os.path.exists(path):
