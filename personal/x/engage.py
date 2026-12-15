@@ -203,6 +203,8 @@ def run_x_engage(args, generate=None, judge=None, browser=None, sleep: Callable[
     from engine.radar import engage as en
     from personal.x.config import use_assisted_for_radar
     from personal.x.database.mongo_handler import XStore
+    if getattr(args, "profile", None) and args.profile != Config.PROFILE_NAME:
+        Config.load(args.profile)                 # this profile's login folder, database and settings
     cfg = XConfig.load()
     use_assisted_for_radar()
     dry_run = bool(getattr(args, "dry_run", False))

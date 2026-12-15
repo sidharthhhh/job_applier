@@ -38,16 +38,21 @@ TAG = "[X]"
 
 TABS = {"latest": "live", "people": "user"}
 
+# Each entry covers X's new page code (Dec 2026: a post is div[role=article] with data-href, its parts named in
+# aria-labelledby: -author, -time, -text, -social, -promoted, -attachments) and the older one (data-testid).
 CARD_SELECTORS = {
-    "post": 'article[data-testid="tweet"]',
-    "post_text": '[data-testid="tweetText"]',
+    "post": 'article[data-testid="tweet"], [role="article"][data-href*="/status/"]',
+    "post_text": '[data-testid="tweetText"], div[dir="auto"][lang]',
     "user_name": '[data-testid="User-Name"]',
     "social_context": '[data-testid="socialContext"]',
-    "card_link": '[data-testid="card.wrapper"] a[href]',
-    "person": '[data-testid="UserCell"]',
+    "card_link": '[data-testid="card.wrapper"] a[href], a[href^="https://t.co/"]',
+    "person": '[data-testid="UserCell"], main li [role="link"][data-href]',
     "empty": '[data-testid="emptyState"]',
-    "column": '[data-testid="primaryColumn"]',
+    "column": '[data-testid="primaryColumn"], main',
 }
+# X's "No results for "…"" (the new page code has no marker for it, only the words)
+_NO_RESULTS_TEXT = re.compile(r'no results for\s+["\u201c]', re.IGNORECASE)
+_SHOW_MORE = re.compile(r"\s*\bShow more\s*$")
 # X's timeline error ("Something went wrong. Try reloading." + Retry): usually a rate limit. Never retried in a loop.
 _ERROR_TEXT = re.compile(r"something went wrong\.?\s*try reloading|rate limit exceeded", re.IGNORECASE)
 _STATUS = re.compile(r"^/([A-Za-z0-9_]{1,15})/status/(\d{5,25})")
@@ -58,20 +63,34 @@ _PERSON_NOISE = {"follow", "following", "follows you", "click to follow", "unfol
 
 # One evaluate() per batch: the raw text of every card. Python turns it into posts (normalize_post), so the parsing
 # is testable without a browser.
-_READ_POSTS_JS = """(sel) => Array.from(document.querySelectorAll(sel.post)).map((a) => {
+_READ_POSTS_JS = """(sel) => Array.from(document.querySelectorAll(sel.post))
+ .filter((a) => !(a.parentElement && a.parentElement.closest(sel.post)))      // a quoted post is part of its card
+ .map((a) => {
+  const ids = (a.getAttribute('aria-labelledby') || '').split(/\\s+/).filter(Boolean);
+  const part = (suffix) => { const id = ids.find((i) => i.endsWith(suffix));
+                             const e = id ? document.getElementById(id) : null; return e && a.contains(e) ? e : null; };
   const t = a.querySelector('time');
   const link = t ? t.closest('a') : null;
-  const user = a.querySelector(sel.user_name);
-  const text = a.querySelector(sel.post_text);
-  const social = a.querySelector(sel.social_context);
+  const statusHref = link ? link.getAttribute('href') : (a.getAttribute('data-href') || '');
+  const handle = (statusHref.match(/^\\/([A-Za-z0-9_]{1,15})\\/status\\//) || [])[1] || '';
+  const user = a.querySelector(sel.user_name) || part('-author');
+  const text = part('-text') || a.querySelector(sel.post_text);
+  const social = a.querySelector(sel.social_context) || part('-social');
+  const promoted = part('-promoted');
   const links = text ? Array.from(text.querySelectorAll('a[href]')).map((x) => ({href: x.href, text: x.innerText}))
                      : [];
-  const cards = Array.from(a.querySelectorAll(sel.card_link)).map((x) => ({href: x.href, text: x.innerText}));
-  const names = user ? Array.from(user.querySelectorAll('a[href]')).map((x) => x.innerText) : [];
-  return {names: names, status_href: link ? link.getAttribute('href') : '', datetime: t ? t.getAttribute('datetime') : '',
+  const cards = Array.from(a.querySelectorAll(sel.card_link)).filter((x) => !(text && text.contains(x)))
+                     .map((x) => ({href: x.href, text: x.innerText}));
+  let names = user ? Array.from(user.querySelectorAll('a[href]')).map((x) => x.innerText) : [];
+  if (!names.length && handle) {
+    names = Array.from(a.querySelectorAll('a[href]')).filter((x) => x.getAttribute('href') === '/' + handle)
+                 .map((x) => x.innerText);
+  }
+  return {names: names, status_href: statusHref, datetime: t ? t.getAttribute('datetime') : '',
           user_text: user ? user.innerText : '', text: text ? text.innerText : '',
           social: social ? social.innerText : '', links: links, cards: cards,
-          ad: !t && /(^|\\n)\\s*(Ad|Promoted)\\s*(\\n|$)/.test(a.innerText)};
+          ad: Boolean(promoted && promoted.innerText.trim()) ||
+              (!t && !a.getAttribute('data-href') && /(^|\\n)\\s*(Ad|Promoted)\\s*(\\n|$)/.test(a.innerText))};
 })"""
 
 _READ_PEOPLE_JS = """(sel) => Array.from(document.querySelectorAll(sel.person)).map((c) => {
@@ -107,6 +126,15 @@ def _iso(value: str) -> str:
     try:
         return datetime.fromisoformat((value or "").replace("Z", "+00:00")).astimezone(UTC).isoformat()
     except ValueError:
+        return ""
+
+
+def id_time(post_id: str) -> str:
+    """When a post was made, from its id (X ids carry the time: ms since X's epoch in the high bits)."""
+    try:
+        ms = (int(post_id) >> 22) + 1288834974657
+        return datetime.fromtimestamp(ms / 1000, UTC).isoformat() if ms > 1288834974657 else ""
+    except (ValueError, OverflowError, OSError):
         return ""
 
 
@@ -152,8 +180,8 @@ def normalize_post(raw: dict) -> dict | None:
         "post_url": f"https://x.com/{handle}/status/{post_id}",
         "author": {"handle": handle, "name": _author(raw.get("names") or [], raw.get("user_text", ""), handle),
                    "profile_url": f"https://x.com/{handle}"},
-        "created_at": _iso(raw.get("datetime", "")),
-        "text": (raw.get("text") or "").strip(),
+        "created_at": _iso(raw.get("datetime", "")) or id_time(post_id),
+        "text": _SHOW_MORE.sub("", (raw.get("text") or "").strip()),
         "links": list(unique.values()),
         "hashtags": sorted(set(hashtags)),
         "mentions": sorted(set(mentions), key=str.lower),
@@ -213,13 +241,25 @@ def _no_results(page: Page, result: SearchResult, wait_s: float) -> None:
     if path and not path.startswith("/search"):
         raise XSessionError(f"X showed {path} instead of the search page. Look at the window with "
                             f"{login_command()} --open, then run again.")
-    if page.locator(CARD_SELECTORS["empty"]).count():
+    if _says_no_results(page):
         result.stopped = "no results (X says no post matches)"
         return
     result.blank = True
     shot = _screenshot(page, "x_search_blank")
     result.stopped = (f"nothing loaded in {wait_s:g}s: no posts and no \"No results\" from X"
                       + (f" (what the window showed: {shot})" if shot else ""))
+
+
+def _says_no_results(page: Page) -> bool:
+    """X shows its "No results for …" (a marker in the old page code, only the words in the new one)."""
+    if page.locator(CARD_SELECTORS["empty"]).count():
+        return True
+    try:
+        column = page.locator(CARD_SELECTORS["column"])
+        text = column.first.inner_text(timeout=500) if column.count() else ""
+    except Exception:
+        return False
+    return bool(_NO_RESULTS_TEXT.search(text or ""))
 
 
 def _wait_for_results(page: Page, card: str, wait_s: float) -> bool:
@@ -229,9 +269,9 @@ def _wait_for_results(page: Page, card: str, wait_s: float) -> bool:
         if page.locator(CARD_SELECTORS[card]).count():
             return True
         _check_page(page)
-        if page.locator(CARD_SELECTORS["empty"]).count():
+        if _says_no_results(page):
             return False
-        time.sleep(0.3)
+        time.sleep(0.4)
     return False
 
 

@@ -683,6 +683,8 @@ def run_x_radar(args) -> RunSummary | None:
     from engine.radar.prefilter import mark
     from personal.x.database.mongo_handler import XStore
 
+    if getattr(args, "profile", None) and args.profile != Config.PROFILE_NAME:
+        Config.load(args.profile)                 # this profile's login folder, database and settings
     if getattr(args, "preview_search", False):
         preview(args)
         return None

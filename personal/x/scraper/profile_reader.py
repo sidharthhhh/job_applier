@@ -20,21 +20,35 @@ from personal.x.scraper.session_manager import XSessionError, ensure_not_blocked
 log = get_logger(__name__)
 TAG = "[X]"
 
+# The old page code (data-testid) first; X's new one (Dec 2026) is read by position in _READ_PROFILE_JS
 PROFILE_SELECTORS = {
     "name": '[data-testid="UserName"]',
     "bio": '[data-testid="UserDescription"]',
     "website": '[data-testid="UserUrl"]',
     "empty": '[data-testid="emptyState"]',
-    "column": '[data-testid="primaryColumn"]',
+    "column": '[data-testid="primaryColumn"], main',
+    "new_name": 'main h1[dir="auto"]',
 }
 _GONE = re.compile(r"this account doesn.t exist|account suspended|these posts are protected|try searching for another",
                    re.IGNORECASE)
 _HANDLE = re.compile(r"^[A-Za-z0-9_]{1,15}$")
 
 _READ_PROFILE_JS = """([sel, handle]) => {
-  const name = document.querySelector(sel.name);
-  const bio = document.querySelector(sel.bio);
-  const site = document.querySelector(sel.website);
+  let name = document.querySelector(sel.name);
+  let bio = document.querySelector(sel.bio);
+  let site = document.querySelector(sel.website);
+  const h1 = name ? null : document.querySelector(sel.new_name);
+  if (h1) {                                    // X's new page code: the name in an h1, the bio right after its block
+    name = h1;
+    let e = h1;
+    for (let i = 0; i < 5 && e && !bio; i++, e = e.parentElement) {
+      const next = e.nextElementSibling;
+      if (next && next.matches('div[dir="auto"]')) bio = next;
+    }
+    const block = bio ? bio.parentElement : null;
+    site = block ? Array.from(block.querySelectorAll('a[href^="https://t.co/"]'))
+                     .find((x) => !x.closest('section') && !(bio && bio.contains(x))) || null : null;
+  }
   const a = site ? (site.matches('a') ? site : site.querySelector('a[href]')) : null;
   const h = handle.toLowerCase();
   const followers = Array.from(document.querySelectorAll('a[href]')).find((x) => {

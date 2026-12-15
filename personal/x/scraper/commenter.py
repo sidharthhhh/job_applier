@@ -25,13 +25,16 @@ from personal.x.scraper.session_manager import XBlockedError, ensure_not_blocked
 log = get_logger(__name__)
 TAG = "[X]"
 
+# The old page code (data-testid) and X's new one (Dec 2026: the post page shows the reply box inline)
 COMMENT_SELECTORS = {
-    "post": 'article[data-testid="tweet"]',
+    "post": 'article[data-testid="tweet"], [role="article"][data-href*="/status/"]',
     "reply_button": '[data-testid="reply"]',
-    "textbox": '[data-testid="tweetTextarea_0"]',
+    "textbox": '[data-testid="tweetTextarea_0"], textarea[placeholder="Post your reply"], '
+               'textarea[aria-label="Post your reply"]',
     "send": '[data-testid="tweetButton"], [data-testid="tweetButtonInline"]',
+    "send_label": "Reply",                       # the new page code: the button named exactly "Reply"
     "toast": '[data-testid="toast"]',
-    "text": '[data-testid="tweetText"]',
+    "text": '[data-testid="tweetText"], div[dir="auto"][lang]',
     "user_name": '[data-testid="User-Name"]',
 }
 # Notices that mean "stop replying now" (read from the reply box, a toast or the page, never from a post's text)
@@ -87,8 +90,10 @@ def _find_reply(page: Page, own_handle: str, text: str) -> str:
     try:
         cards = page.evaluate("""(sel) => Array.from(document.querySelectorAll(sel.post)).map((a) => {
             const t = a.querySelector('time'); const l = t ? t.closest('a') : null;
-            const x = a.querySelector(sel.text);
-            return {href: l ? l.getAttribute('href') : '', text: x ? x.innerText : ''};
+            const ids = (a.getAttribute('aria-labelledby') || '').split(/\\s+/);
+            const tid = ids.find((i) => i.endsWith('-text'));
+            const x = (tid && document.getElementById(tid)) || a.querySelector(sel.text);
+            return {href: l ? l.getAttribute('href') : (a.getAttribute('data-href') || ''), text: x ? x.innerText : ''};
         })""", COMMENT_SELECTORS)
     except Exception:
         return ""
@@ -114,14 +119,20 @@ def post_reply(page: Page, post_url: str, text: str, own_handle: str = "", delay
     _pause(*delay)
     _check(page)
     post_id = post_url.rstrip("/").rsplit("/", 1)[-1]
-    article = page.locator(f'{COMMENT_SELECTORS["post"]}:has(a[href$="/status/{post_id}"])').first
+    article = page.locator(f'article[data-testid="tweet"]:has(a[href$="/status/{post_id}"]), '
+                           f'[role="article"][data-href$="/status/{post_id}"]').first
+    for _ in range(20):                              # the new page code builds the post a moment after loading
+        if article.count():
+            break
+        time.sleep(0.5)
     if not article.count():
         return {"status": "failed", "error": "the post is not on its page (deleted, hidden or protected)"}
-    button = article.locator(COMMENT_SELECTORS["reply_button"]).first
-    if not button.count() or button.is_disabled():
-        return {"status": "failed", "error": "this post doesn't take replies from you"}
-    button.click()
     box = page.locator(COMMENT_SELECTORS["textbox"]).first
+    if not box.count():                              # the old page code: the box opens from the post's Reply button
+        button = article.locator(COMMENT_SELECTORS["reply_button"]).first
+        if not button.count() or button.is_disabled():
+            return {"status": "failed", "error": "this post doesn't take replies from you"}
+        button.click()
     try:
         box.wait_for(state="visible", timeout=10000)
     except Exception:
@@ -134,6 +145,8 @@ def post_reply(page: Page, post_url: str, text: str, own_handle: str = "", delay
     _pause(1.0, 2.5)
     _check(page)
     send = page.locator(COMMENT_SELECTORS["send"]).first
+    if not send.count():
+        send = page.get_by_role("button", name=COMMENT_SELECTORS["send_label"], exact=True).last
     if not send.count() or send.is_disabled():
         return {"status": "failed", "error": "X did not let the reply be sent (the Reply button stayed off)"}
     show_status(page, "X Engage 📨 sending, then checking the reply shows up")
@@ -152,8 +165,14 @@ def post_reply(page: Page, post_url: str, text: str, own_handle: str = "", delay
                 break
         except Exception:
             pass
-        if not page.locator(COMMENT_SELECTORS["textbox"]).count():
+        boxes = page.locator(COMMENT_SELECTORS["textbox"])
+        if not boxes.count():
             break                                   # the reply box closed: sent
+        try:
+            if boxes.first.evaluate("(e) => e.tagName === 'TEXTAREA' && !e.value"):
+                break                               # the inline box emptied itself: sent
+        except Exception:
+            pass
     if not url:
         _pause(1.5, 3.0)
         url = _find_reply(page, own_handle, text)          # X usually shows the new reply under the post at once
