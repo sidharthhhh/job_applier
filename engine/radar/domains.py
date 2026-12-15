@@ -95,6 +95,45 @@ def post_searches(domains: list[str], intents: list[str], custom: list[str] | No
     return out
 
 
+KEYWORDS_PER_SEARCH = 5
+
+
+def split_list(value) -> list[str]:
+    """'devops, "site reliability",kubernetes' or a list → clean items, each once (case kept, order kept)."""
+    items = value if isinstance(value, list) else str(value or "").split(",")
+    out: dict[str, str] = {}
+    for item in items:
+        word = " ".join(str(item).strip().strip('"').split())
+        if word:
+            out.setdefault(word.lower(), word)
+    return list(out.values())
+
+
+def _hashtag(word: str) -> str:
+    """'#DevOpsJobs' / 'devopsjobs' → '#DevOpsJobs'; '' for something that can't be a hashtag."""
+    tag = re.sub(r"[^\w]", "", word.lstrip("#"))
+    return f"#{tag}" if tag else ""
+
+
+def keyword_searches(keywords: list[str] | None = None, hashtags: list[str] | None = None,
+                     per_search: int = KEYWORDS_PER_SEARCH) -> list[Search]:
+    """
+    Latest-tab searches for your keywords and hashtags, about `per_search` of them OR-ed in each search, with the
+    usual filters (English, no replies, no reposts). They count as your own searches (intent 'custom'): run
+    first, and the prefilter doesn't ask them for a field word.
+    """
+    filters = load_packs().get("filters", "")
+    words = [f'"{w}"' if " " in w else w for w in split_list(keywords or [])]
+    tags = [t for t in (_hashtag(w) for w in split_list(hashtags or [])) if t]
+    out = []
+    for group in (words, tags):
+        for i in range(0, len(group), max(1, per_search)):
+            chunk = group[i:i + max(1, per_search)]
+            body = chunk[0] if len(chunk) == 1 else f"({_or(chunk)})"
+            out.append(Search("latest", _fit(f"{body} {filters}".strip()), "", "custom"))
+    return out
+
+
 def people_searches(domains: list[str], custom: list[str] | None = None) -> list[Search]:
     """Your own People searches first, then each pack's, taking one from each pack in turn."""
     data = load_packs()

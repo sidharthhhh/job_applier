@@ -125,6 +125,8 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
                         help="X Radar: read X searches (hiring posts, people) with the X bot on its separate account")
     parser.add_argument("--jobs", action="store_true", help="X Radar: only hiring searches (Latest tab)")
     parser.add_argument("--people", action="store_true", help="X Radar: only People searches")
+    parser.add_argument("--hashtags", type=str, default=None,
+                        help="X Radar: search only these hashtags this run, e.g. devopsjobs,hiring (# optional)")
     parser.add_argument("--reanalyse", action="store_true",
                         help="X Radar: run the AI analysis again on saved posts (no browsing)")
     parser.add_argument("--eval-analysis", dest="eval_analysis", action="store_true",
@@ -191,7 +193,9 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
                              "hq = based there, jobs = your roles open there")
     parser.add_argument("--include-remote", action="store_true",
                         help="Company Intel with --city: remote roles open to your country count as in the city")
-    parser.add_argument("--keywords", type=str, default=None, help="Company Intel: YC tag keywords, e.g. devops,infrastructure")
+    parser.add_argument("--keywords", type=str, default=None,
+                        help="Company Intel: YC tag keywords, e.g. devops,infrastructure. "
+                             "X Radar: search only these words this run, e.g. kubernetes,\"platform engineer\"")
     parser.add_argument("--all-companies", action="store_true", help="Company Intel: include YC companies not hiring")
     parser.add_argument("--refresh", action="store_true", help="Company Intel: re-research recently researched companies")
     parser.add_argument("--export-only", action="store_true", help="Company Intel: export all stored companies and exit")
@@ -394,9 +398,10 @@ def _route(args: argparse.Namespace) -> None:
         manage_do_not_contact(args)
         sys.exit(0)
     if (args.jobs or args.people or args.reanalyse or args.eval_analysis or args.x_list or args.calibrate
-            or args.digest or args.trends or args.entity or args.x_export or args.forget) and not args.x_radar:
-        log.error("[CLI ERROR] --jobs / --people / --reanalyse / --eval-analysis / --list / --calibrate / --digest / "
-                  "--trends / --entity / --export / --forget are for X Radar: add --x-radar")
+            or args.digest or args.trends or args.entity or args.x_export or args.forget or args.hashtags) \
+            and not args.x_radar:
+        log.error("[CLI ERROR] --jobs / --people / --hashtags / --reanalyse / --eval-analysis / --list / --calibrate / "
+                  "--digest / --trends / --entity / --export / --forget are for X Radar: add --x-radar")
         sys.exit(2)
     if (args.approve is not None or args.reject) and not args.x_engage:
         log.error("[CLI ERROR] --approve / --reject are for X replies: add --x-engage")

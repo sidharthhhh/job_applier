@@ -226,6 +226,9 @@ def run_x_engage(args, generate=None, judge=None, browser=None, sleep: Callable[
                 log.info(f"{TAG} No waiting replies with those ids (see them with --x-engage).")
             return post_approved(store, cfg, dry_run, browser, sleep)
 
+        if generate is None:                     # posts saved but not analysed yet (a run that ended early)
+            from personal.x.main import analyse_saved
+            analyse_saved()
         new = draft(store, cfg, generate, judge)
         first, _last = store.reply_times()
         forced = store.get_setting("forced_review") or {}

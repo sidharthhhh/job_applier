@@ -61,6 +61,18 @@ Each search combines a field's words with an **intent**, so it finds posts that 
 | `X_INTENTS` | `hiring,looking_for` | intents to use (default: all; `--jobs` = hiring only) |
 | `X_SEARCH_QUERIES` | `hiring sre bengaluru; devops contract remote` | your own post searches, `;`-separated |
 | `X_PEOPLE_QUERIES` | `platform engineering manager; devops recruiter` | your own People searches |
+| `X_KEYWORDS` | `kubernetes, "platform engineer", terraform` | words searched on X (comma-separated, about 5 per search), run first |
+| `X_HASHTAGS` | `devopsjobs, hiring, #remotejobs` | hashtags searched on X (comma-separated, `#` optional), run first |
+
+For one run, search only some keywords or hashtags (the settings above and the built-in searches are left out):
+
+```bash
+python main.py --profile NAME --x-radar --keywords "kubernetes,platform engineer"
+python main.py --profile NAME --x-radar --hashtags "devopsjobs,hiring"
+python main.py --profile NAME --x-radar --keywords terraform --hashtags devopsjobs --preview-search   # see them first
+```
+
+`--x-engage` analyses saved posts that are still waiting for the AI (a run that ended early) before it drafts replies.
 
 ## The prefilter (no AI)
 

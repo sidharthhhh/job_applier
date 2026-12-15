@@ -37,7 +37,8 @@ def plan_searches(cfg, jobs: bool, people: bool) -> tuple[list[dm.Search], list[
     if jobs and not people:                      # --jobs: hiring searches only (and your own)
         intents = ["hiring"]
     intents = intents or dm.intent_names()
-    posts = dm.post_searches(domains, intents, cfg.SEARCH_QUERIES) if jobs else []
+    mine = dm.keyword_searches(getattr(cfg, "KEYWORDS", []), getattr(cfg, "HASHTAGS", []))
+    posts = (dm.post_searches(domains, intents, cfg.SEARCH_QUERIES) + mine) if jobs else []
     persons = dm.people_searches(domains, cfg.PEOPLE_QUERIES) if people else []
     return posts, persons, warnings
 
@@ -63,9 +64,18 @@ def slots(cfg, jobs: bool, people: bool) -> dict[str, int]:
 
 def ordered(cfg, args, last_run: dict | None = None, key=None) -> tuple[list[dm.Search], list[str]]:
     """Every search for this run in run order (posts first, then People), and the settings warnings."""
+    once = one_off(args)
+    if once:                                  # --keywords / --hashtags: only those, this run
+        return once, []
     jobs, people = modes(args)
     posts, persons, warnings = plan_searches(cfg, jobs, people)
     return dm.order_searches(posts, last_run, key) + dm.order_searches(persons, last_run, key), warnings
+
+
+def one_off(args) -> list[dm.Search]:
+    """The searches of --keywords / --hashtags on the command line (comma-separated), or [] without them."""
+    return dm.keyword_searches(dm.split_list(getattr(args, "keywords", None) or ""),
+                               dm.split_list(getattr(args, "hashtags", None) or ""))
 
 
 def preview(cfg, args) -> list[dm.Search]:
@@ -80,7 +90,7 @@ def preview(cfg, args) -> list[dm.Search]:
              f"{Config.PROFILE_NAME}. A run opens up to {cfg.MAX_SEARCHES_PER_RUN} (posts {sl['latest']}, People "
              f"{sl['people']}), oldest-run first; at most {cfg.MAX_POSTS_PER_DAY} posts a day.")
     for i, s in enumerate(searches, 1):
-        label = s.intent if s.intent != "custom" else "your search"
+        label = s.intent if s.intent != "custom" else "your search / keywords / hashtags"
         log.info(f"\n{i:>3}. [{s.tab} · {label}{' · ' + s.domain if s.domain else ''}] ({len(s.query)} chars)\n"
                  f"     {s.query}\n     {s.url}")
     return searches

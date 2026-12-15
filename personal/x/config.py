@@ -55,6 +55,8 @@ class XConfig:
     INTENTS: list[str] = []              # empty = all (hiring, looking_for, launch, funding, problem)
     SEARCH_QUERIES: list[str] = []       # your own post searches (;-separated), run first
     PEOPLE_QUERIES: list[str] = []       # your own People searches (;-separated), run first
+    KEYWORDS: list[str] = []             # X_KEYWORDS: words searched on X (comma-separated), run first
+    HASHTAGS: list[str] = []             # X_HASHTAGS: hashtags searched on X (comma-separated, # optional)
     PEOPLE_SEARCHES_PER_RUN: int = 2     # People slots inside X_MAX_SEARCHES_PER_RUN when a run does both
     # The AI analysis (engine/radar/analyse.py)
     AI_BATCH: int = 10                   # posts per AI call
@@ -107,6 +109,8 @@ class XConfig:
         cls.INTENTS = _list(BaseConfig.profile_setting("X_INTENTS", ""), ",")
         cls.SEARCH_QUERIES = _list(BaseConfig.profile_setting("X_SEARCH_QUERIES", ""), ";")
         cls.PEOPLE_QUERIES = _list(BaseConfig.profile_setting("X_PEOPLE_QUERIES", ""), ";")
+        cls.KEYWORDS = _list(BaseConfig.profile_setting("X_KEYWORDS", ""), ",")
+        cls.HASHTAGS = _list(BaseConfig.profile_setting("X_HASHTAGS", ""), ",")
         cls.PEOPLE_SEARCHES_PER_RUN = _int("X_PEOPLE_SEARCHES_PER_RUN", 2, 0)
         cls.AI_BATCH = _int("X_RADAR_AI_BATCH", 10, 1)
         cls.MAX_ANALYSE = _int("X_RADAR_MAX_ANALYSE", 150, 0)
