@@ -96,6 +96,38 @@ Every X run checks the login on `x.com/explore` first:
 
 In Docker, the X browser folder lives on the `chrome-profiles` volume (`X_CHROME_PROFILE_DIR`) and starts from your `session/<profile>/x_cookies.json`.
 
+## The AI analysis
+
+After a run saves new posts, the posts kept by the prefilter are analysed with your AI providers (the same `--ai` chain as everything else). The default is 10 posts per AI call (`X_RADAR_AI_BATCH`) and at most 150 posts per run (`X_RADAR_MAX_ANALYSE`), which is about 15 calls a day at full caps. For each post the AI returns:
+
+- **Post type:** hiring, launch, funding, team growth, building update, technical problem or insight, open source release, looking for, event, opinion, job seeker's self-promo, spam.
+- **Author:** their role (founder, CTO, recruiter, hiring manager, engineer, …), the kind of organisation (early or growth startup, established company, agency, open source project, solo), and the company name and website.
+- **What they want:** an employee, a cofounder, collaborators, contributors, early users, customers, investors, partners or technical help. Each comes with the exact words from the post.
+- **Hiring class:** strict, see below.
+- **Job details:** title, seniority, skills, years, full-time / contract / intern / freelance, location and remote as the job states them, salary if stated, apply links, careers page, contact emails and phones, deadline.
+- **Why it matters to you:** one sentence.
+
+| Hiring class | When |
+|---|---|
+| `confirmed_opening` | names a role **and** gives a way to apply (link, email, DM, careers page, form) **and** comes from the company or someone at it |
+| `hiring_signal` | growth or funding, but no named opening ("scaling the team", "just raised") |
+| `collaboration_request` | looking for a cofounder, collaborators or contributors |
+| `job_seeker` | someone looking for work |
+| `discussion` | talk about hiring in general |
+| `none` | nothing to do with hiring |
+
+**Code has the final say.** Every rule the AI is given is checked again against the post itself, and every change is listed in the post's `analysis.checks`:
+
+- A "want" without an exact quote from the post is dropped.
+- A company name or website, apply link, email or phone is kept only if the post or its author line shows it. Nothing is invented.
+- `confirmed_opening` with no hiring words becomes `discussion`.
+- `confirmed_opening` with no named role, no way to apply, or not in the company's own voice becomes `hiring_signal`. Quoted text such as *every startup tweets "we're hiring"* doesn't count as the author's own words.
+- Someone looking for work is `job_seeker`, whatever the AI said.
+
+If the AI's answer for a post isn't valid JSON in the expected shape, that post is asked about once more and then marked `unanalysed`. It is never guessed. The post text is treated as untrusted data in the prompt, like every other place the project uses AI. The prompt gets a short summary of your profile: role, skills, target roles and years. Your contact details are never included.
+
+**Check your AI first:** `--x-radar --eval-analysis` runs the analysis on 52 made-up posts with known answers, which takes about 6 AI calls. It passes with at least 90% right hiring classes and no job seeker or discussion ever called `confirmed_opening`. Even an AI that calls every post an opening gets no job seeker or discussion through, because of the checks above.
+
 ## How searches are read
 
 Each search opens X's search page on the **Latest** tab (newest first) or the **People** tab, and scrolls down in small steps with random pauses, like a person reading.
