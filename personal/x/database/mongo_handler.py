@@ -87,6 +87,33 @@ class XStore:
         """Text fingerprints of the posts kept so far (the prefilter drops the same text posted again)."""
         return {h for h in self.posts.distinct("text_hash", {"prefilter.keep": True}) if h}
 
+    def posts_to_analyse(self, limit: int, again: bool = False) -> list[dict]:
+        """Kept posts with no analysis yet (newest first); `again` = also those analysed before, after the new ones.
+        Each post gets its author's bio when a People search saved that person."""
+        flt: dict = {"prefilter.keep": True}
+        fields = {"_id": 0, "post_id": 1, "text": 1, "author": 1, "links": 1}
+        fresh = list(self.posts.find({**flt, "analysis.status": {"$ne": "analysed"}}, fields)
+                     .sort("created_at", DESCENDING).limit(limit))
+        if again and len(fresh) < limit:
+            fresh += list(self.posts.find({**flt, "analysis.status": "analysed"}, fields)
+                          .sort("created_at", DESCENDING).limit(limit - len(fresh)))
+        handles = {(p.get("author") or {}).get("handle", "").lower() for p in fresh}
+        bios = {d["handle_lc"]: d.get("bio", "") for d in self.people.find({"handle_lc": {"$in": list(handles)}},
+                                                                          {"handle_lc": 1, "bio": 1})}
+        for p in fresh:
+            author = p.setdefault("author", {})
+            if bios.get(author.get("handle", "").lower()):
+                author["bio"] = bios[author["handle"].lower()]
+        return fresh
+
+    def save_analyses(self, analyses: dict[str, dict]) -> int:
+        """Store each post's analysis (replacing an older one); returns how many were saved."""
+        if not analyses:
+            return 0
+        ops = [UpdateOne({"post_id": pid}, {"$set": {"analysis": a, "hiring_class": a.get("hiring_class")}})
+               for pid, a in analyses.items()]
+        return self.posts.bulk_write(ops, ordered=False).modified_count
+
     def known_handles(self) -> set[str]:
         return {d["handle_lc"] for d in self.people.find({}, {"handle_lc": 1})}
 
@@ -145,6 +172,15 @@ class XStore:
         return {"posts": self.posts.count_documents({}), "people": self.people.count_documents({}),
                 "searches": self.searches.count_documents({"profile": self.profile}),
                 "read_today": int(today.get("read") or 0), "searches_today": int(today.get("searches") or 0)}
+
+    def analysis_counts(self) -> dict:
+        """For --status: analysed posts per hiring class, and how many wait for (or failed) the analysis."""
+        classes = {str(d["_id"]): d["n"] for d in self.posts.aggregate([
+            {"$match": {"analysis.status": "analysed"}},
+            {"$group": {"_id": "$analysis.hiring_class", "n": {"$sum": 1}}}, {"$sort": {"n": -1}}])}
+        return {"classes": classes,
+                "unanalysed": self.posts.count_documents({"analysis.status": "unanalysed"}),
+                "waiting": self.posts.count_documents({"prefilter.keep": True, "analysis": {"$exists": False}})}
 
     def breakdown(self) -> dict:
         """For --status: kept vs dropped posts with the top drop reasons, posts per field and per intent."""

@@ -4,7 +4,7 @@
 
 X Radar finds hiring posts, people and startups on X for your profile. Like the LinkedIn bot, it uses a logged-in browser, not the X API. It is being built in phases; this page grows with each one.
 
-**Built so far:** the X login, the search reader and the `--x-radar` command, which reads searches built from your profile and saves the posts and people it finds. Analysing posts with AI, scoring them and commenting come in the next phases.
+**Built so far:** the X login, the search reader, the `--x-radar` command (searches built from your profile, saved posts and people) and the AI analysis of each post. Scores, contact checks and comments come in the next phases.
 
 ## Run it
 
@@ -15,6 +15,9 @@ python main.py --profile myname --x-radar --jobs             # only hiring searc
 python main.py --profile myname --x-radar --people           # only People searches
 python main.py --profile myname --x-radar --rescrape         # search again now (ignores the 12 h cooldown), top 10 each
 python main.py --profile myname --x-radar --status           # what's saved, today's caps, why posts were dropped
+python main.py --profile myname --x-radar --scrape-only      # read and save, no AI this time
+python main.py --profile myname --x-radar --reanalyse        # AI analysis again on saved posts, no browsing
+python main.py --profile myname --x-radar --eval-analysis    # how well your AI does on 52 made-up posts
 ```
 
 Check the searches with `--preview-search` first. One X run per profile at a time; a second one waits for the first.
@@ -151,6 +154,7 @@ The caps are per profile, so per X account.
 | `X_QUERY_COOLDOWN_HOURS` | 12 | a search done this recently is skipped |
 | `X_RESCRAPE_MAX_POSTS` | 10 | `--rescrape` searches again, reading only the top N of each |
 | `X_PEOPLE_SEARCHES_PER_RUN` | 2 | People searches inside the 10 when a run does both |
+| `X_RADAR_AI_BATCH` / `X_RADAR_MAX_ANALYSE` | 10 / 150 | posts per AI call / posts analysed per run (0 = no AI) |
 | `X_STOP_AFTER_KNOWN` | 3 | saved posts in a row that end a search |
 | `X_DELAY_MIN` / `X_DELAY_MAX` | 3 / 8 | seconds between actions (random in between) |
 | `X_HEADLESS` | false | a visible window, so you can deal with a check if X shows one |

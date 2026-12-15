@@ -125,6 +125,10 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
                         help="X Radar: read X searches (hiring posts, people) with the X bot on its separate account")
     parser.add_argument("--jobs", action="store_true", help="X Radar: only hiring searches (Latest tab)")
     parser.add_argument("--people", action="store_true", help="X Radar: only People searches")
+    parser.add_argument("--reanalyse", action="store_true",
+                        help="X Radar: run the AI analysis again on saved posts (no browsing)")
+    parser.add_argument("--eval-analysis", dest="eval_analysis", action="store_true",
+                        help="X Radar: measure the AI analysis on made-up labelled posts (a few AI calls)")
     parser.add_argument(
         "--title",
         type=str,
@@ -364,8 +368,8 @@ def _route(args: argparse.Namespace) -> None:
         setup_logging("do_not_contact", args.profile, to_file=False)    # list upkeep: console only
         manage_do_not_contact(args)
         sys.exit(0)
-    if (args.jobs or args.people) and not args.x_radar:
-        log.error("[CLI ERROR] --jobs / --people are for X Radar: add --x-radar")
+    if (args.jobs or args.people or args.reanalyse or args.eval_analysis) and not args.x_radar:
+        log.error("[CLI ERROR] --jobs / --people / --reanalyse / --eval-analysis are for X Radar: add --x-radar")
         sys.exit(2)
     if args.x_radar and args.preview_search:
         setup_logging("x", args.profile, to_file=False)                     # read-only: console only
