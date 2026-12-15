@@ -275,3 +275,39 @@ def test_linkedin_keeps_its_helpers_after_the_move():
     assert li.STEALTH_JS == chrome.STEALTH_JS and "webdriver" in li.STEALTH_JS
     assert callable(li._build_persistent_context) and callable(li.get_authenticated_browser)
     assert li.get_random_user_agent().startswith("Mozilla/5.0")
+
+
+# ── X changed its layout: the login cookie still counts ──────────
+NEW_LAYOUT_PAGE = "<div id='react-root'><main><section>Home timeline in a layout the bot does not know</section></main></div>"
+
+
+def test_a_login_in_a_layout_the_bot_does_not_know_is_still_seen(site, tmp_path):
+    sm, st = site
+    st.pages["/home"] = st.pages["/explore"] = NEW_LAYOUT_PAGE
+    st.user = you_log_in
+    pw, context, page = sm.get_authenticated_browser(headless=False)
+    try:
+        assert sm.page_state(page, wait=1) == ("in", "X's login cookie is there (the page layout was not recognised)")
+        assert saved_login(tmp_path)
+    finally:
+        sm.close_browser(pw, context)
+
+
+def test_an_old_cookie_on_the_login_page_is_not_a_login(site, tmp_path):
+    sm, st = site
+    save_a_login(tmp_path)
+    st.pages["/explore"] = OUT_PAGE                         # X logged the account out: the cookie is stale
+    st.interactive = False
+    with pytest.raises(sm.XLoginError):
+        sm.get_authenticated_browser(headless=True)
+
+
+def test_the_wait_says_what_each_tab_shows(site, monkeypatch, caplog):
+    import logging
+    sm, _st = site
+    monkeypatch.setattr(sm, "LOGIN_WAIT_SECONDS", 1.5)
+    monkeypatch.setattr(sm, "NOTE_SECONDS", 0.3)
+    with caplog.at_level(logging.INFO), pytest.raises(sm.XLoginError):
+        sm.get_authenticated_browser(headless=False)
+    text = caplog.text
+    assert "X login cookie: no" in text and "not your usual browser" in text

@@ -38,6 +38,7 @@ LOGIN_URL = "https://x.com/i/flow/login"
 AUTH_COOKIE = "auth_token"           # X's login cookie: present only while logged in
 LOGIN_WAIT_SECONDS = 300             # how long a visible window waits for you
 POLL_SECONDS = 2.0
+NOTE_SECONDS = 30.0                      # how often the login wait says what the window shows
 TAG = "[X]"
 
 # Everything the bot reads from X's page markup, in one place: X changes its markup often.
@@ -124,7 +125,32 @@ def _signals(page: Page) -> tuple[str, str]:
     m = _BLOCK_TEXT.search(text or "")
     if m:
         return "blocked", f"X says \"{m.group(0)}\""
+    # X changes its page markup often: its login cookie on a loaded X page that shows no way to log in is "in" too
+    if len((text or "").strip()) >= 20 and _is_x_page(page) and _has_login_cookie_safe(page):
+        return "in", "X's login cookie is there (the page layout was not recognised)"
     return "", ""
+
+
+def _is_x_page(page: Page) -> bool:
+    return bool(re.match(r"^https://(?:[a-z0-9-]+\.)?(?:x|twitter)\.com(?:/|$)", page.url or ""))
+
+
+def _has_login_cookie_safe(page: Page) -> bool:
+    try:
+        return has_login_cookie(page.context)
+    except Exception:
+        return False
+
+
+def _seen(page: Page) -> str:
+    """What a tab shows, in words (for the waiting messages). No cookie values, no page text."""
+    try:
+        state, reason = page_state(page, wait=0)
+        path = _path(page.url) or "/"
+    except Exception:
+        return "a tab that is loading"
+    words = {"in": "logged in", "out": "the login page", "blocked": reason or "a check page"}
+    return f"{path} → {words.get(state, 'a page the bot does not recognise')}"
 
 
 def page_state(page: Page, wait: float = 8.0) -> tuple[str, str]:
@@ -255,8 +281,12 @@ def wait_for_you(context: BrowserContext, page: Page, url: str, banner: str,
             state, _reason = page_state(p, wait=0)
             if state == "in":
                 return True
-        if time.monotonic() - last_note >= 30:
-            log.info(f"{TAG} Still waiting for you in the browser window...")
+        if time.monotonic() - last_note >= NOTE_SECONDS:
+            tabs = "; ".join(_seen(p) for p in pages[:3])
+            cookie = "yes" if _has_login_cookie_safe(pages[0]) else "no"
+            log.info(f"{TAG} Still waiting for you in the browser window... (tabs: {tabs}; X login cookie: {cookie})")
+            if cookie == "no":
+                log.info(f"{TAG}    Log in inside THIS window (the one with the blue banner), not your usual browser.")
             last_note = time.monotonic()
     log.warning(f"{TAG} No login after {int(wait_seconds)}s.")
     return False
