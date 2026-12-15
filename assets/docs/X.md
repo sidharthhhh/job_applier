@@ -371,4 +371,5 @@ The caps are per profile, so per X account.
 | `X_RADAR_WHY_AI` | true | the AI writes "why it matters" from the facts (false = written by code) |
 | `X_STOP_AFTER_KNOWN` | 3 | saved posts in a row that end a search |
 | `X_DELAY_MIN` / `X_DELAY_MAX` | 3 / 8 | seconds between actions (random in between) |
+| `X_WARMUP_SCROLLS` | 3 | scrolls of the home feed before the searches, like a person opening X (0 = off; reads nothing) |
 | `X_HEADLESS` | false | a visible window, so you can deal with a check if X shows one |

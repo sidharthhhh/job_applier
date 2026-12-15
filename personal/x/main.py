@@ -24,6 +24,14 @@ log = get_logger(__name__)
 TAG = "[X]"
 
 
+BLANK_STOP = 2                                # searches in a row that show nothing at all end the run
+
+
+def _login_command() -> str:
+    from personal.x.scraper.session_manager import login_command
+    return login_command()
+
+
 @dataclass
 class RunSummary:
     searched: int = 0
@@ -62,6 +70,7 @@ def run_searches(page, searches: list[tuple], store, rescrape=None,
     known_handles = store.known_handles()
 
     per_tab: dict[str, int] = {}
+    blank_in_a_row = 0
     for item in searches:
         tab, query = item[0], item[1]
         tags = item[2] if len(item) > 2 else {}
@@ -91,6 +100,17 @@ def run_searches(page, searches: list[tuple], store, rescrape=None,
         per_tab[tab] = per_tab.get(tab, 0) + 1
         summary.read += res.read
         summary.results.append(res)
+        if getattr(res, "blank", False) and not res.read:   # nothing loaded: not done, so not skipped next run
+            log.info(f"{TAG}    0 read — {res.stopped}")
+            blank_in_a_row += 1
+            if blank_in_a_row >= BLANK_STOP:
+                summary.stopped = (f"{BLANK_STOP} searches in a row showed nothing (no posts, no \"No results\"). "
+                                   f"Look at the bot's window with {_login_command()} --open: X may want something "
+                                   "from the account first. Then run again.")
+                log.warning(f"{TAG} 🛑 {summary.stopped}")
+                break
+            continue
+        blank_in_a_row = 0
         if tab == "latest":
             items = prepare(res.items, tags) if prepare else res.items
             new = store.save_posts(items, query, tags)
@@ -131,6 +151,8 @@ def run(searches: list[tuple], rescrape=None, max_per_tab: dict[str, int] | None
     playwright = context = None
     try:
         playwright, context, page = get_authenticated_browser(headless=XConfig.HEADLESS)
+        from personal.x.scraper.x_scraper import warm_up
+        warm_up(page, XConfig.WARMUP_SCROLLS)
         summary = run_searches(page, searches, store, rescrape=rescrape, max_per_tab=max_per_tab, prepare=prepare)
         log.info(f"{TAG} ✅ {summary.searched} searches, {summary.read} read, {summary.new_posts} new posts, "
                  f"{summary.new_people} new people" + (f" — stopped: {summary.stopped}" if summary.stopped else ""))

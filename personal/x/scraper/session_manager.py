@@ -61,6 +61,9 @@ _BLOCK_PATHS = {
     "/account/login_verification": "X wants to verify the login",
     "/account/suspended": "the X account is suspended",
     "/i/flow/consent_flow": "X wants you to accept something first",
+    # a new account is sent here until its sign-up steps are done; searches show nothing meanwhile
+    "/i/jf/onboarding": "X wants the new account's sign-up steps finished first (topics, accounts to follow)",
+    "/i/flow/onboarding": "X wants the new account's sign-up steps finished first (topics, accounts to follow)",
 }
 # Words of a check page. Only read when the page has no logged-in navigation, so a post that quotes them never
 # stops a run.
@@ -202,7 +205,7 @@ def has_login_cookie(context: BrowserContext) -> bool:
     return any(c.get("name") == AUTH_COOKIE and c.get("value") for c in _x_cookies(context))
 
 
-def save_cookies(context: BrowserContext) -> None:
+def save_cookies(context: BrowserContext, quiet: bool = False) -> None:
     cookies = _x_cookies(context)
     if not cookies:
         return
@@ -210,7 +213,8 @@ def save_cookies(context: BrowserContext) -> None:
     os.makedirs(os.path.dirname(path), exist_ok=True)
     with open(path, "w", encoding="utf-8") as f:
         json.dump(cookies, f, indent=2)
-    log.info(f"{TAG} ✅ Login saved → {path}")
+    if not quiet:
+        log.info(f"{TAG} ✅ Login saved → {path}")
 
 
 def load_cookies(context: BrowserContext) -> bool:
@@ -301,6 +305,12 @@ def _check(page: Page) -> tuple[str, str]:
 
 
 def close_browser(playwright: Playwright | None, context: BrowserContext | None) -> None:
+    """Close the window; the login is saved first (X renews its cookies while you use it), so it sticks."""
+    try:
+        if context is not None and has_login_cookie(context):
+            save_cookies(context, quiet=True)
+    except Exception:
+        pass
     for closer in (getattr(context, "close", None), getattr(playwright, "stop", None)):
         if closer:
             try:
@@ -322,6 +332,8 @@ def get_authenticated_browser(headless: bool | None = None) -> tuple[Playwright,
         if not has_login_cookie(context):
             load_cookies(context)
         state, reason = _check(page)
+        if state == "out" and load_cookies(context):   # the browser folder's login went stale: the saved copy
+            state, reason = _check(page)
         if state == "in":
             save_cookies(context)
             log.info(f"{TAG} ✅ Logged in{(' as ' + current_handle(page)) if current_handle(page) else ''}")
@@ -349,6 +361,13 @@ def get_authenticated_browser(headless: bool | None = None) -> tuple[Playwright,
             ok = wait_for_you(context, page, LOGIN_URL, "LOG IN HERE with your SEPARATE X account — the bot waits")
             if not ok:
                 raise XLoginError(f"Not logged in to X after the wait. Run {login_command()} to log in.")
+            save_cookies(context)
+            state, reason = _check(page)        # a new account: X may want its sign-up steps first
+            if state == "blocked":
+                log.warning(f"{TAG} ⚠️  {reason}. Do it in the browser window: the bot waits.")
+                if not wait_for_you(context, page, CHECK_URL, f"⚠️ {reason} — do it here yourself, the bot waits"):
+                    raise XBlockedError(f"{reason}, and it was still there after the wait. Open the window with "
+                                        f"{login_command()} --open, finish it, then run again.")
         save_cookies(context)
 
         if use_headless:                        # back to a hidden window with the fresh login

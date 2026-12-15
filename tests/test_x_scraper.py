@@ -167,7 +167,31 @@ def test_end_of_results_and_no_results(x_page):
     assert len(res.items) == 2 and res.stopped == "end of results"
     pages["none"] = page_html([], extra='<div data-testid="emptyState">No results for "none"</div>')
     res = read(page, "none")
-    assert res.items == [] and res.stopped == "no results" and res.error is None
+    assert res.items == [] and res.stopped == "no results (X says no post matches)" and res.error is None
+    assert not res.blank
+
+
+def test_a_search_page_that_shows_nothing_says_so(x_page, tmp_path, monkeypatch):
+    """No posts and no "No results": said in words, with a picture of the window in the logs folder."""
+    monkeypatch.setattr(xs, "data_path", lambda *parts: str(tmp_path.joinpath(*parts)))
+    page, pages = x_page
+    pages["blank"] = page_html([])
+    res = read(page, "blank")
+    assert res.blank and res.error is None and res.items == []
+    assert "nothing loaded" in res.stopped and "No results" in res.stopped
+    shots = list((tmp_path / "logs").glob("*_x_search_blank.png"))
+    assert len(shots) == 1 and str(shots[0]) in res.stopped
+
+
+def test_x_sending_the_window_elsewhere_stops_the_run(x_page):
+    page, pages = x_page
+    pages["signup"] = page_html([], extra="<script>location.href = '/i/jf/onboarding/web';</script>")
+    res = read(page, "signup")
+    assert isinstance(res.error, xs.XBlockedError) and "sign-up steps" in str(res.error)
+    pages["home"] = page_html([], extra="<script>location.href = '/home';</script>")
+    res = read(page, "home")
+    assert isinstance(res.error, xs.XSessionError) and "X showed /home instead of the search page" in str(res.error)
+    assert "--open" in str(res.error)
 
 
 def test_a_check_page_mid_search_stops_and_keeps_what_was_read(x_page):
@@ -244,13 +268,15 @@ class FakeStore:
         self.marks.append((tab, query, newest_id, read, new))
 
 
-def fake_reader(calls, per_call=None, error_on=None):
+def fake_reader(calls, per_call=None, error_on=None, blank_on=()):
     def reader(page, query, tab="latest", limit=25, known=None, since_id=0, stop_after_known=3, delay=(0, 0)):
         calls.append(SimpleNamespace(query=query, tab=tab, limit=limit, known=known, since_id=since_id))
         n = min(limit, per_call or limit)
         items = ([{"post_id": f"{query}-{i}"} for i in range(n)] if tab == "latest"
                  else [{"handle": f"{query}_{i}"} for i in range(n)])
         res = xs.SearchResult(query=query, tab=tab, items=items, read=n, newest_id=BASE_ID)
+        if query in blank_on:
+            res = xs.SearchResult(query=query, tab=tab, blank=True, stopped="nothing loaded in 20s")
         if query == error_on:
             res.error = xs.XBlockedError("X shows a captcha")
         return res
@@ -314,6 +340,23 @@ def test_a_check_page_stops_the_run_and_keeps_what_was_read(cfg):
     assert [c.query for c in calls] == ["a", "b"]           # "c" never opened
     assert len(store.posts) == 8 and "captcha" in s.stopped
     assert [m[1] for m in store.marks] == ["a", "b"]
+
+
+def test_a_search_that_showed_nothing_is_not_done_and_two_in_a_row_stop_the_run(cfg):
+    from personal.x.main import run_searches
+    calls = []
+    store = FakeStore()
+    s = run_searches(None, [("latest", q) for q in "abcde"], store, reader=fake_reader(calls, per_call=2,
+                                                                                         blank_on={"b", "d"}))
+    assert [c.query for c in calls] == list("abcde") and not s.stopped        # one at a time: go on
+    assert [m[1] for m in store.marks] == ["a", "c", "e"]                     # b, d: not skipped next run
+    assert store.usage_calls == [(2, 1)] * 3
+    calls.clear()
+    store = FakeStore()
+    s = run_searches(None, [("latest", q) for q in "abcd"], store, reader=fake_reader(calls, blank_on={"b", "c"}))
+    assert [c.query for c in calls] == ["a", "b", "c"]                        # "d" never opened
+    assert "2 searches in a row showed nothing" in s.stopped and "--open" in s.stopped
+    assert [m[1] for m in store.marks] == ["a"]
 
 
 def test_settings_load(monkeypatch):

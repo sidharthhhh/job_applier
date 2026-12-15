@@ -24,7 +24,14 @@ from playwright.sync_api import Page
 
 from engine.browser.chrome import resilient_goto, show_status
 from engine.core.log import get_logger
-from personal.x.scraper.session_manager import XBlockedError, XSessionError, ensure_not_blocked, login_command
+from engine.core.paths import data_path
+from personal.x.scraper.session_manager import (
+    XBlockedError,
+    XSessionError,
+    _path,
+    ensure_not_blocked,
+    login_command,
+)
 
 log = get_logger(__name__)
 TAG = "[X]"
@@ -87,6 +94,7 @@ class SearchResult:
     stopped: str = ""                                   # why reading ended
     newest_id: int = 0                                  # newest post id seen (latest tab)
     error: XSessionError | None = None                  # a check page / markup change ended it: stop the run
+    blank: bool = False                                 # the page showed nothing at all (no posts, no "No results")
 
 
 def search_url(query: str, tab: str = "latest") -> str:
@@ -185,6 +193,35 @@ def _check_page(page: Page) -> None:
                             f"stopped; wait a few hours before the next one. {login_command()} --check shows the login.")
 
 
+def _screenshot(page: Page, name: str) -> str:
+    """Save what the window shows into the logs folder (stays on this PC); the file path, or ""."""
+    try:
+        import os
+        folder = data_path("logs")
+        os.makedirs(folder, exist_ok=True)
+        path = os.path.join(folder, f"{datetime.now():%Y-%m-%d_%H%M%S}_{name}.png")
+        page.screenshot(path=path)
+        return path
+    except Exception:
+        return ""
+
+
+def _no_results(page: Page, result: SearchResult, wait_s: float) -> None:
+    """No cards came: say why, in words. Another page than the search stops the run (XSessionError)."""
+    _check_page(page)                                   # a check / locked / sign-up page stops the run
+    path = _path(page.url)
+    if path and not path.startswith("/search"):
+        raise XSessionError(f"X showed {path} instead of the search page. Look at the window with "
+                            f"{login_command()} --open, then run again.")
+    if page.locator(CARD_SELECTORS["empty"]).count():
+        result.stopped = "no results (X says no post matches)"
+        return
+    result.blank = True
+    shot = _screenshot(page, "x_search_blank")
+    result.stopped = (f"nothing loaded in {wait_s:g}s: no posts and no \"No results\" from X"
+                      + (f" (what the window showed: {shot})" if shot else ""))
+
+
 def _wait_for_results(page: Page, card: str, wait_s: float) -> bool:
     """True when cards are on the page, False when X shows its empty state / nothing came."""
     deadline = time.monotonic() + wait_s
@@ -199,16 +236,42 @@ def _wait_for_results(page: Page, card: str, wait_s: float) -> bool:
 
 
 def _scroll(page: Page) -> None:
-    """One small scroll step, like a person reading (a random 500-900 px)."""
+    """One scroll, like a person reading: a random 500-900 px in small, smooth wheel steps you can watch."""
+    total = random.randint(500, 900)
     try:
-        page.mouse.wheel(0, random.randint(500, 900))
+        done = 0
+        while done < total:
+            step = min(total - done, random.randint(80, 140))
+            page.mouse.wheel(0, step)
+            done += step
+            time.sleep(random.uniform(0.05, 0.14))
     except Exception:
-        page.evaluate("window.scrollBy(0, 700)")
+        page.evaluate("window.scrollBy({top: 700, behavior: 'smooth'})")
+
+
+HOME_URL = "https://x.com/home"
+
+
+def warm_up(page: Page, scrolls: int, delay: tuple[float, float] = (1.5, 4.0)) -> None:
+    """Scroll the home feed a little before the searches, like a person opening X. Reads and saves nothing.
+    A check / locked / sign-up page stops the run (XBlockedError)."""
+    if scrolls <= 0:
+        return
+    if not resilient_goto(page, HOME_URL, timeout_ms=45000, tag=TAG):
+        return
+    show_status(page, f"X Radar 🏠 scrolling the home feed first ({scrolls} scrolls; it reads nothing here)")
+    ensure_not_blocked(page)
+    log.info(f"{TAG} 🏠 Scrolling the home feed first ({scrolls} scrolls, reads nothing)")
+    _pause(delay)
+    for _ in range(scrolls):
+        _scroll(page)
+        _pause(delay)
+        ensure_not_blocked(page)
 
 
 def read_search(page: Page, query: str, tab: str = "latest", limit: int = 25, known: set[str] | None = None,
                 since_id: int = 0, stop_after_known: int = 3, delay: tuple[float, float] = (3.0, 8.0),
-                max_idle_scrolls: int = 3, wait_s: float = 12.0) -> SearchResult:
+                max_idle_scrolls: int = 3, wait_s: float = 20.0) -> SearchResult:
     """
     Open one search and read up to `limit` cards. `known` = ids (latest) or lower-case handles (people) already
     saved; on the Latest tab `stop_after_known` of them in a row (or ids <= since_id) end the search.
@@ -233,8 +296,7 @@ def _read(page: Page, result: SearchResult, limit: int, known: set[str], since_i
     _pause(delay)
     card = "post" if tab == "latest" else "person"
     if not _wait_for_results(page, card, wait_s):
-        _check_page(page)
-        result.stopped = "no results"
+        _no_results(page, result, wait_s)
         return
 
     seen: set[str] = set()

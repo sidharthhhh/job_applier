@@ -27,13 +27,20 @@ LOCKED_PAGE = "<main>Your account has been locked. <a href='#'>Start</a></main>"
 CAPTCHA_PAGE = '<main><iframe src="https://client-api.arkoselabs.com/fc/gc/?x=1"></iframe></main>'
 UNUSUAL_PAGE = "<main>We noticed unusual login activity. Verify it's you.</main>"
 BLANK_PAGE = "<main></main>"
+SIGNUP_PAGE = "<main><h1>What do you want to see on X?</h1><button>Next</button></main>"
 
 
 def serve(route, st):
     path = urlparse(route.request.url).path.rstrip("/") or "/"
     cookie = route.request.all_headers().get("cookie") or ""
     logged_in, solved = "auth_token=" in cookie, "solved=1" in cookie
-    if path in st.pages:
+    if logged_in and path in st.signup and "setup=1" not in cookie:   # a new account: its sign-up steps first
+        body = "<script>location.replace('/i/jf/onboarding/web')</script>"
+        route.fulfill(status=200, content_type="text/html", body=body)
+        return
+    if path.startswith("/i/jf/onboarding"):
+        body = SIGNUP_PAGE
+    elif path in st.pages:
         body = st.pages[path]
     elif path.startswith("/i/flow/login"):
         body = LOGIN_PAGE
@@ -58,7 +65,7 @@ def site(monkeypatch, tmp_path):
     monkeypatch.setattr(sm, "POLL_SECONDS", 0.1)
     monkeypatch.setattr(sm, "LOGIN_WAIT_SECONDS", 15)
     monkeypatch.setattr(sm, "human_pause", lambda *a, **k: None)
-    st = SimpleNamespace(captcha=False, pages={}, opened=[], user=None, interactive=True, banners=[])
+    st = SimpleNamespace(captcha=False, pages={}, opened=[], user=None, interactive=True, banners=[], signup=set())
     monkeypatch.setattr(Config, "is_non_interactive", classmethod(lambda cls: not st.interactive))
     real_open = sm._open
 
@@ -96,6 +103,11 @@ def you_log_in(page):
     page.evaluate(f"() => {{ document.cookie = 'auth_token={TOKEN}; path=/'; location.href = '/home'; }}")
 
 
+def you_finish_the_signup_steps(page):
+    page.wait_for_url("**/i/jf/onboarding/**")                     # you see the steps, then do them
+    page.evaluate("() => { document.cookie = 'setup=1; path=/'; location.href = '/explore'; }")
+
+
 def you_deal_with_the_check(page):
     page.evaluate("() => { document.cookie = 'solved=1; path=/'; location.href = '/explore'; }")
 
@@ -110,7 +122,7 @@ def test_page_state_reads_x_pages(site, tmp_path):
     try:
         for path, expected in (("/in", "in"), ("/quoting", "in"), ("/out", "out"), ("/i/flow/login", "out"),
                                ("/bot", "blocked"), ("/account/access", "blocked"), ("/unusual", "blocked"),
-                               ("/blank", "unknown")):
+                               ("/blank", "unknown"), ("/i/jf/onboarding/web", "blocked")):
             page.goto(f"https://x.com{path}")
             assert sm.page_state(page, wait=0.5)[0] == expected, path
         page.goto("https://x.com/in")

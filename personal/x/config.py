@@ -49,6 +49,7 @@ class XConfig:
     DELAY_MIN: float = 3.0               # seconds between actions (random in between)
     DELAY_MAX: float = 8.0
     HEADLESS: bool = False               # visible window by default: you may need to deal with a check
+    WARMUP_SCROLLS: int = 3              # scrolls of the home feed before the searches (0 = off; reads nothing)
     # What to search (per person: from the profile only)
     DOMAINS: list[str] = []              # domain packs; empty = cloud_devops_infra, ai_ml, ai_agents_llm
     INTENTS: list[str] = []              # empty = all (hiring, looking_for, launch, funding, problem)
@@ -98,6 +99,7 @@ class XConfig:
         cls.QUERY_COOLDOWN_HOURS = _float("X_QUERY_COOLDOWN_HOURS", 12.0)
         cls.RESCRAPE_MAX_POSTS = _int("X_RESCRAPE_MAX_POSTS", 10, 1)
         cls.STOP_AFTER_KNOWN = _int("X_STOP_AFTER_KNOWN", 3, 1)
+        cls.WARMUP_SCROLLS = _int("X_WARMUP_SCROLLS", 3, 0)
         cls.DELAY_MIN = _float("X_DELAY_MIN", 3.0)
         cls.DELAY_MAX = max(cls.DELAY_MIN, _float("X_DELAY_MAX", 8.0))
         cls.HEADLESS = BaseConfig.setting("X_HEADLESS", "false").lower() in ("true", "1", "yes")
