@@ -92,6 +92,16 @@ class XConfig:
     # Digest and keeping data
     DIGEST_DAYS: float = 1.0             # --digest covers the posts saved in the last N days
     KEEP_TEXT_DAYS: float = 30.0         # post text is deleted after N days (contacts, links and scores are kept)
+    # X Trends (--x-trends): X's Top search for what goes viral, with each post's numbers. Its own small caps.
+    TRENDS_TOPICS: list[str] = []        # topic groups; empty = all (ai, dev, devops, startups, launches, science,
+                                         # news, connect)
+    TRENDS_QUERIES: list[str] = []       # your own searches, "label|query" ;-separated, run first
+    TRENDS_SEARCHES: int = 8             # Top searches per run
+    TRENDS_POSTS_PER_SEARCH: int = 30    # post cards read per search
+    TRENDS_POSTS_PER_DAY: int = 240      # post cards read per day by X Trends (separate from X_MAX_POSTS_PER_DAY)
+    TRENDS_MIN_LIKES: int = 50           # only posts with at least this many likes (X's min_faves:)
+    TRENDS_DAYS: int = 7                 # only posts from the last N days (X's since:)
+    TRENDS_COOLDOWN_HOURS: float = 12.0  # a topic searched this recently is skipped (--rescrape searches again)
 
     @classmethod
     def load(cls) -> type[XConfig]:
@@ -142,4 +152,12 @@ class XConfig:
         cls.ENGAGE_AI_JUDGE = BaseConfig.setting("X_ENGAGE_AI_JUDGE", "true").lower() in ("true", "1", "yes")
         cls.DIGEST_DAYS = _float("X_DIGEST_DAYS", 1.0, 0.1)
         cls.KEEP_TEXT_DAYS = _float("X_KEEP_TEXT_DAYS", 30.0)
+        cls.TRENDS_TOPICS = [t.lower() for t in _list(BaseConfig.profile_setting("X_TRENDS_TOPICS", ""), ",")]
+        cls.TRENDS_QUERIES = _list(BaseConfig.profile_setting("X_TRENDS_QUERIES", ""), ";")
+        cls.TRENDS_SEARCHES = _int("X_TRENDS_SEARCHES", 8, 1)
+        cls.TRENDS_POSTS_PER_SEARCH = _int("X_TRENDS_POSTS_PER_SEARCH", 30, 1)
+        cls.TRENDS_POSTS_PER_DAY = _int("X_TRENDS_POSTS_PER_DAY", 240, 0)
+        cls.TRENDS_MIN_LIKES = _int("X_TRENDS_MIN_LIKES", 50, 0)
+        cls.TRENDS_DAYS = _int("X_TRENDS_DAYS", 7, 1)
+        cls.TRENDS_COOLDOWN_HOURS = _float("X_TRENDS_COOLDOWN_HOURS", 12.0)
         return cls

@@ -47,6 +47,7 @@ Job hunting turns into a second full-time job: the same searches every morning, 
 | 🏢 | **Company Intel** | Researches companies (YC, Wellfound, job boards): founders, public emails, funding, open jobs → outreach you approve | `job-applier --company-intel` | [Company Intel](assets/docs/COMPANY_INTEL.md) |
 | 🐦 | **X Radar** | Hiring posts, founders and startups from X search (separate account) → AI analysis, scores, email drafts, replies you approve, daily digest | `python main.py --x-radar` | [X Radar](assets/docs/X.md) |
 | 🔭 | **Tech Trends** | What tech talked about in the last 2 weeks (skills, AI, startups, funding, economy) from public sources → report, companies for Company Intel, extra X and LinkedIn searches | `python main.py --tech-trends` | [Tech Trends](assets/docs/TECH_TRENDS.md) |
+| 📊 | **X Trends** | What goes viral on X (separate account): which kinds of post, formats, topics and terms people engage with most, and whether they share, save or discuss them | `python main.py --x-trends` | [X Trends](assets/docs/X.md#x-trends-what-goes-viral---x-trends) |
 
 ```mermaid
 flowchart LR

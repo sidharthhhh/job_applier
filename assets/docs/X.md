@@ -4,6 +4,8 @@
 
 X Radar finds hiring posts, people and startups on X for your profile. Like the LinkedIn bot, it uses a logged-in browser on a separate X account, not the X API.
 
+**X Trends** (`--x-trends`) is X's other use: what goes viral on X and what people engage with most. See [X Trends](#x-trends-what-goes-viral---x-trends).
+
 **What a run does:** it searches X with queries built from your profile, drops the noise, and has the AI read each post. It then saves contacts, links and author profiles, finds the company behind each discovery and why it matters to you, and scores it into a bucket. The best ones go to email drafts, `--apply-links` and Company Intel. Apart from runs, `--x-engage` drafts useful replies for you to approve, and `--digest` writes a daily digest with the trends.
 
 ## Run it
@@ -31,6 +33,7 @@ python main.py --profile myname --x-radar --trends           # rising topics and
 python main.py --profile myname --x-radar --entity acme.dev  # everything about a company (or @handle for a person)
 python main.py --profile myname --x-radar --export           # CSV: discoveries, people, emails, phones, links
 python main.py --profile myname --x-radar --forget @someone  # delete a person and their posts, never save them again
+python main.py --profile myname --x-trends                   # what goes viral on X: topics, formats, terms (no AI)
 python main.py --profile myname --x-engage                   # the AI drafts replies where you can add something
 python main.py --profile myname --x-engage --approve all     # post the replies you approve (or --approve ID,ID)
 python main.py --profile myname --x-engage --reject ID       # drop a drafted reply (or --reject all)
@@ -320,6 +323,51 @@ After scoring, each run hands the discoveries to the tools you already use. `--s
 > ⚠️ X's automation rules restrict automated replies. Review mode, where you approve every reply, is the safe way to use this. Auto mode is at your own risk for the account.
 
 Every reply is saved in `x_engagement`, with its post, angle, checks, status and the link of the posted reply, so you can see or delete it on X. `--status` counts them.
+
+## X Trends: what goes viral (`--x-trends`)
+
+X Trends reads X's **Top** search, which lists the most popular posts first, to find out what people engage with most. It covers topics, discoveries, technology, science and research, news and connection posts. It is not about jobs: nothing goes to the AI, and nothing is emailed or replied to.
+
+```shell
+python main.py --profile myname --x-trends --preview-search      # the searches and their URLs; opens nothing
+python main.py --profile myname --x-trends                       # read the topic groups, then the patterns + report
+python main.py --profile myname --x-trends --keywords "ai agents,rust,mcp"    # what goes viral about your words
+python main.py --profile myname --x-trends --hashtags buildinpublic,devops    # … or your hashtags
+python main.py --profile myname --x-trends --status              # the patterns of what was read (no browsing)
+python main.py --profile myname --x-trends --rescrape            # search again now (ignores the 12 h cooldown)
+```
+
+**What it reads.** There is one Top search per topic group:
+
+- AI & LLMs, programming & dev tools, DevOps & cloud, startups & funding, product launches, science & research, tech news & economy, and connections & community ("building in public", "let's connect"…).
+- `--keywords` / `--hashtags` searches only your words instead, 4 per search.
+- Each search keeps posts with at least `X_TRENDS_MIN_LIKES` (50) likes from the last `X_TRENDS_DAYS` (7) days, in English, and leaves out replies.
+- Each post keeps its public numbers: likes, reposts, replies, quotes, bookmarks, views, and its author's follower count. They come from X's own page data, and from the like / repost bar when that data isn't there.
+
+**What it finds** (in the terminal and in `exports/x_trends_<profile>_<date>.html`, plus `_posts.csv` and `_patterns.csv`):
+
+- **What people want more:** findings in plain words. For example: "Discoveries & research 1.8× the typical post", "Tutorials: people save it to come back to (bookmarks) 1.4× more than average", "Connection posts start conversations (replies)", "Formats that travel furthest: lists, threads", "14 of the 26 most engaging posts came from accounts under 5,000 followers".
+- **Kinds of post:** Tech Trends' sections plus tutorials & tips, opinions & hot takes, connection & community posts, careers & jobs, breaking news, and humor.
+- **Formats:** threads, video, images, links, questions, lists, long and short posts, quote posts, plain text.
+- **Groups:** topics searched, terms (skills, tags, names) with their momentum, and hashtags.
+- **Posts:** the most engaging posts, and viral posts from small accounts.
+
+How it is measured: **engagement** = likes + reposts + replies + quotes + bookmarks. **×** = a group's median engagement against the median of all posts. **Viral** = the top 10%. **Shared / saved / discussed** = a group's share of reposts, bookmarks and replies against all posts. A group needs at least 3 posts, and a finding needs 5. Everything is plain counting, with no AI, so every number can be checked.
+
+**It feeds Tech Trends.** The posts are saved as Tech Trends items (source `x`, collection `trend_items`, deleted after `TRENDS_KEEP_DAYS`), so the next `--tech-trends` ranks them together with Hacker News, GitHub, dev.to, Lobsters and the news. The patterns cover the posts saved in the last `TRENDS_DAYS` (14) days, so a few runs a week build a fuller picture.
+
+**Caps** are separate from X Radar's:
+
+- `X_TRENDS_SEARCHES` (8) searches per run, `X_TRENDS_POSTS_PER_SEARCH` (30) posts each, and `X_TRENDS_POSTS_PER_DAY` (240) a day.
+- A topic searched in the last `X_TRENDS_COOLDOWN_HOURS` (12) is skipped.
+- It uses the same window, login and check-page stops as X Radar, and one X run per profile at a time.
+
+| Setting (`profile.env`) | Example | What it does |
+|---|---|---|
+| `X_TRENDS_TOPICS` | `ai,devops,science,connect` | topic groups to read (default all: `ai, dev, devops, startups, launches, science, news, connect`) |
+| `X_TRENDS_QUERIES` | `Indian startups\|startup india;Rust\|rustlang` | your own searches, `label\|query`, `;`-separated, run first |
+| `X_TRENDS_MIN_LIKES` | `100` | only posts with at least this many likes |
+| `X_TRENDS_DAYS` | `3` | only posts from the last N days |
 
 ## Digest, trends and entities
 

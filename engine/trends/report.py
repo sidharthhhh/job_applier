@@ -54,10 +54,15 @@ def show(trends: list[dict], secs: dict[str, dict], companies: list[dict], uses:
         for c in companies[:10]:
             log.info(f"{TAG}   • {c['name']}: {c['why']}")
     log.info("")
-    if uses.get("x_keywords") or uses.get("x_hashtags"):
-        log.info(f"{TAG} 🐦 X Radar will also search: {', '.join(uses.get('x_keywords', []) + uses.get('x_hashtags', []))}")
-    if uses.get("linkedin"):
-        log.info(f"{TAG} 💼 LinkedIn will also search: {', '.join(uses['linkedin'])}")
+
+
+SOURCE_NAMES = {"hn": "Hacker News", "github": "GitHub", "devto": "dev.to", "lobsters": "Lobsters",
+                "news": "news feeds", "x": "X (popular posts from --x-trends)"}
+
+
+def _sources(trends: list[dict]) -> str:
+    used = {s for t in trends for s in t.get("sources", [])}
+    return ", ".join(SOURCE_NAMES.get(s, s) for s in SOURCE_NAMES if s in used) or "-"
 
 
 def render_html(trends: list[dict], secs: dict[str, dict], companies: list[dict], uses: dict, days: int, top: int,
@@ -74,8 +79,7 @@ td,th{{border-bottom:1px solid #d1d9e0;padding:.3rem .5rem;text-align:left;verti
 @media (prefers-color-scheme:dark){{body{{background:#0d1117;color:#e6edf3}} td,th,.tag{{border-color:#30363d}}
 .sub{{color:#9198a1}} a{{color:#4493f8}}}}
 </style></head><body><h1>{_e(title)}</h1>
-<p class="sub">Last {days} days · generated {generated:%d %b %Y %H:%M} · sources: Hacker News, GitHub, dev.to, Lobsters
-and news feeds</p>"""]
+<p class="sub">Last {days} days · generated {generated:%d %b %Y %H:%M} · sources: {_e(_sources(trends))}</p>"""]
     p.append("<h2>🔥 Top trends</h2><table><tr><th>#</th><th>Trend</th><th>Section</th><th>Momentum</th>"
              "<th>Score</th><th>Mentions</th><th>Example</th></tr>")
     for i, t in enumerate(trends[:top * 2], 1):

@@ -72,6 +72,12 @@ from engine.research.sources import (
 )
 
 SOURCE_CHOICES = ["yc", "wellfound", "boards", "hn", *LIST_SOURCES, "vc", "wikidata", "trends", "all"]
+
+
+def trend_companies() -> list[dict]:
+    """The companies behind the news of the last --tech-trends run (none when there is no recent run)."""
+    from engine.trends.main import for_company_intel
+    return for_company_intel()
 CITY_SOURCES = ("vc", "wikidata")          # part of --source all only when --city is set
 
 log = get_logger(__name__)
@@ -380,8 +386,7 @@ def collect_companies(client, db, args, matcher: Matcher | None = None) -> list[
         log.info(f"[Company Intel]   Wikidata: {len(wd)} companies based in {city} (newest first)")
         groups.append(wd)
     if "trends" in use:
-        from engine.trends.main import for_company_intel
-        tr = for_company_intel()
+        tr = trend_companies()
         log.info(f"[Company Intel]   Tech Trends: {len(tr)} startups / funded companies from the last --tech-trends run"
                  + ("" if tr else " (none: run --tech-trends first)"))
         groups.append(tr)

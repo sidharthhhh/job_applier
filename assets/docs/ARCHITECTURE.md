@@ -73,14 +73,16 @@ How the pieces fit together, where the code lives, and how runs stay reliable.
 │   │                           # navigation that survives slow pages, human pauses, banners
 │   ├── discovery/              # Remote Radar: public job-board feeds, filters, CSV export
 │   └── trends/                 # Tech Trends: public sources (HN, GitHub, dev.to, Lobsters, RSS), trend ranking,
-│                               # companies behind the news, report; feeds X Radar, LinkedIn and Company Intel
+│                               # companies behind the news, report; feeds X Radar, LinkedIn and Company Intel.
+│                               # x_patterns + x_report: X Trends' engagement patterns (no browsing here)
 ├── personal/                   # Bots that log in with your own accounts: your use only, never packaged
 │   ├── linkedin/               # Hiring-post scraper, email extractor, sessions, MongoDB, the email pipeline
 │   ├── wellfound/              # Apollo-data scraper, auto-apply, role_filter.py, sessions
 │   ├── naukri/                 # Scraper, auto-apply + screening-form solver, sessions
 │   └── x/                      # X Radar: login on a separate X account, search and profile readers (Latest /
 │                               # People tabs, caps, stops at any check), commenter (posts approved replies),
-│                               # engage.py (--x-engage), views.py (digest, entity, export, forget), x_* collections
+│                               # engage.py (--x-engage), views.py (digest, entity, export, forget), x_* collections,
+│                               # trends.py (--x-trends: Top search with each post's numbers → trend_items)
 ├── scripts/                    # linkedin_login.py, naukri_login.py, wellfound_login.py, x_login.py (save a login session),
 │                               # dev_setup.py (a safe sandbox for contributors)
 ├── tests/                      # hermetic tests (MongoDB-backed ones use a throwaway DB)

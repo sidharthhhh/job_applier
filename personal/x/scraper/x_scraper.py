@@ -3,6 +3,9 @@ personal/x/scraper/x_scraper.py
 Read one X search: open it, scroll in small steps like a person, read the post cards (Latest tab) or person cards
 (People tab). Only search is used, never the home feed. The bot reads; it never likes, follows or reposts.
 
+  - Top tab (f=top) is X's most popular posts first: X Trends reads it for what is going viral (--x-trends).
+    Each post's numbers (replies, reposts, likes, bookmarks, views, quotes) and its author's followers come from
+    X's own page data, else from the action bar's labels.
   - Latest tab (f=live) is newest first, so a search stops after X_STOP_AFTER_KNOWN saved posts in a row: everything
     below is older and was read before. --rescrape reads the top N again.
   - Reposts and ads are skipped (a repost isn't the author's own post; the original turns up in its own search).
@@ -36,7 +39,7 @@ from personal.x.scraper.session_manager import (
 log = get_logger(__name__)
 TAG = "[X]"
 
-TABS = {"latest": "live", "people": "user"}
+TABS = {"latest": "live", "people": "user", "top": "top"}
 
 # Each entry covers X's new page code (Dec 2026: a post is div[role=article] with data-href, its parts named in
 # aria-labelledby: -author, -time, -text, -social, -promoted, -attachments) and the older one (data-testid).
@@ -86,7 +89,9 @@ _READ_POSTS_JS = """(sel) => Array.from(document.querySelectorAll(sel.post))
     names = Array.from(a.querySelectorAll('a[href]')).filter((x) => x.getAttribute('href') === '/' + handle)
                  .map((x) => x.innerText);
   }
+  const bar = Array.from(a.querySelectorAll('[role="group"][aria-label]')).pop();
   return {names: names, status_href: statusHref, datetime: t ? t.getAttribute('datetime') : '',
+          stats: bar ? bar.getAttribute('aria-label') : '', media: Boolean(part('-attachments')),
           user_text: user ? user.innerText : '', text: text ? text.innerText : '',
           social: social ? social.innerText : '', links: links, cards: cards,
           ad: Boolean(promoted && promoted.innerText.trim()) ||
@@ -151,6 +156,31 @@ def _author(names: list[str], user_text: str, handle: str) -> str:
     return handle
 
 
+_STAT_WORDS = {"repl": "replies", "repost": "reposts", "retweet": "reposts", "like": "likes", "bookmark": "bookmarks",
+               "view": "views", "quote": "quotes"}
+_STAT_RE = re.compile(r"([\d][\d.,]*)\s*([KMB])?\s+(repl\w*|reposts?|retweets?|likes?|bookmarks?|views?|quotes?)",
+                      re.IGNORECASE)
+
+
+def _count(number: str, unit: str | None = None) -> int:
+    """'1,234' → 1234, '1.2' + 'K' → 1200."""
+    try:
+        value = float(number.replace(",", ""))
+    except ValueError:
+        return 0
+    return int(value * {"K": 1e3, "M": 1e6, "B": 1e9}.get((unit or "").upper(), 1))
+
+
+def parse_stats(label: str) -> dict[str, int]:
+    """The action bar's label ('12 replies, 34 reposts, 567 likes, 8 bookmarks, 9101 views') → numbers."""
+    out: dict[str, int] = {}
+    for num, unit, word in _STAT_RE.findall(label or ""):
+        key = next((v for k, v in _STAT_WORDS.items() if word.lower().startswith(k)), "")
+        if key:
+            out[key] = _count(num, unit)
+    return out
+
+
 def normalize_post(raw: dict) -> dict | None:
     """A post record from one card's raw text, or None for reposts, ads and cards without their own link."""
     if raw.get("ad") or re.search(r"\breposted\b", raw.get("social") or "", re.IGNORECASE):
@@ -175,7 +205,13 @@ def normalize_post(raw: dict) -> dict | None:
     unique: dict[str, dict] = {}
     for lk in links:
         unique.setdefault(lk["url"], lk)                 # each link once, in the order shown
-    return {
+    extra: dict = {}
+    stats = parse_stats(raw.get("stats") or "")
+    if stats:
+        extra["metrics"] = stats
+    if raw.get("media"):
+        extra["media"] = ["attachment"]
+    return extra | {
         "post_id": post_id,
         "post_url": f"https://x.com/{handle}/status/{post_id}",
         "author": {"handle": handle, "name": _author(raw.get("names") or [], raw.get("user_text", ""), handle),
@@ -189,7 +225,8 @@ def normalize_post(raw: dict) -> dict | None:
 
 
 def extract_graphql_tweets(payload) -> dict[str, dict]:
-    """Walk an X SearchTimeline GraphQL JSON payload and return {post_id: {text, links, created_at}}."""
+    """Walk an X SearchTimeline GraphQL JSON payload and return {post_id: {text, links, created_at, metrics,
+    followers, verified, media, is_quote, lang}}."""
     tweets: dict[str, dict] = {}
 
     def _walk(node) -> None:
@@ -220,7 +257,8 @@ def extract_graphql_tweets(payload) -> dict[str, dict]:
                             tzinfo=None).isoformat(timespec="seconds") + "Z"
                     except ValueError:
                         created = ""
-                tweets[pid] = {"text": full_text.strip(), "links": expanded_links, "created_at": created}
+                tweets[pid] = {"text": full_text.strip(), "links": expanded_links, "created_at": created,
+                               **_graphql_numbers(node, legacy)}
         for v in node.values():
             if isinstance(v, (dict, list)):
                 _walk(v)
@@ -229,12 +267,37 @@ def extract_graphql_tweets(payload) -> dict[str, dict]:
     return tweets
 
 
+def _graphql_numbers(node: dict, legacy: dict) -> dict:
+    """A post's public numbers from X's page data, and its author's followers."""
+    def num(value) -> int:
+        try:
+            return int(value)
+        except (TypeError, ValueError):
+            return 0
+    metrics = {"replies": num(legacy.get("reply_count")), "reposts": num(legacy.get("retweet_count")),
+               "likes": num(legacy.get("favorite_count")), "quotes": num(legacy.get("quote_count")),
+               "bookmarks": num(legacy.get("bookmark_count")), "views": num((node.get("views") or {}).get("count"))}
+    user = (((node.get("core") or {}).get("user_results") or {}).get("result") or {})
+    media = [m.get("type", "") for m in ((legacy.get("extended_entities") or {}).get("media") or []) if m.get("type")]
+    return {"metrics": metrics, "followers": num((user.get("legacy") or {}).get("followers_count")),
+            "verified": bool(user.get("is_blue_verified")), "media": media,
+            "is_quote": bool(legacy.get("is_quote_status")), "lang": legacy.get("lang") or ""}
+
+
 def _merge_graphql(rec: dict, gql: dict) -> dict:
     """Enrich a DOM-normalized post with untruncated GraphQL text, expanded URLs, and exact timestamp."""
     if len(gql.get("text") or "") > len(rec.get("text") or ""):
         rec["text"] = gql["text"]
     if gql.get("created_at") and not rec.get("created_at"):
         rec["created_at"] = gql["created_at"]
+    if any((gql.get("metrics") or {}).values()):
+        rec["metrics"] = gql["metrics"]                  # X's own numbers beat the action bar's labels
+    if gql.get("followers"):
+        rec["author"] = {**(rec.get("author") or {}), "followers": gql["followers"],
+                         "verified": bool(gql.get("verified"))}
+    for key in ("media", "is_quote", "lang"):
+        if gql.get(key):
+            rec[key] = gql[key]
     if gql.get("links"):
         existing = {lk["url"]: lk for lk in rec.get("links") or []}
         for lk in gql["links"]:
@@ -388,7 +451,7 @@ def _read(page: Page, result: SearchResult, limit: int, known: set[str], since_i
     gql_tweets: dict[str, dict] = {}
 
     def _on_response(resp) -> None:
-        if tab != "latest":
+        if tab == "people":
             return
         try:
             url = resp.url or ""
@@ -418,10 +481,11 @@ def _read_loop(page: Page, result: SearchResult, limit: int, known: set[str], si
     if not resilient_goto(page, search_url(query, tab), timeout_ms=45000, tag=TAG):
         result.stopped = "page did not load"
         return
-    show_status(page, f"X Radar 🔎 reading the {'People' if tab == 'people' else 'Latest'} search: {query[:90]}"
+    posts_tab = tab != "people"
+    show_status(page, f"X Radar 🔎 reading the {tab.capitalize()} search: {query[:90]}"
                       f" (up to {limit}; it only reads)")
     _pause(delay)
-    card = "post" if tab == "latest" else "person"
+    card = "post" if posts_tab else "person"
     if not _wait_for_results(page, card, wait_s):
         _no_results(page, result, wait_s)
         return
@@ -430,13 +494,13 @@ def _read_loop(page: Page, result: SearchResult, limit: int, known: set[str], si
     streak = idle = 0
     first_batch = True
     while True:
-        raw_cards = page.evaluate(_READ_POSTS_JS if tab == "latest" else _READ_PEOPLE_JS, CARD_SELECTORS)
+        raw_cards = page.evaluate(_READ_POSTS_JS if posts_tab else _READ_PEOPLE_JS, CARD_SELECTORS)
         _check_page(page)                    # after the snapshot: cards that came with a check are never used
-        records = [normalize_post(r) if tab == "latest" else normalize_person(r) for r in raw_cards]
-        if tab == "latest" and gql_tweets:
+        records = [normalize_post(r) if posts_tab else normalize_person(r) for r in raw_cards]
+        if posts_tab and gql_tweets:
             records = [_merge_graphql(r, gql_tweets[r["post_id"]]) if r and r["post_id"] in gql_tweets else r
                        for r in records]
-        if first_batch and raw_cards and not any(records) and tab == "latest" and \
+        if first_batch and raw_cards and not any(records) and posts_tab and \
                 not any(r.get("ad") or r.get("social") for r in raw_cards):
             raise XMarkupError(f"0 posts read from a page showing {len(raw_cards)}: X changed its page markup. "
                                "Update CARD_SELECTORS in personal/x/scraper/x_scraper.py.")
@@ -445,13 +509,13 @@ def _read_loop(page: Page, result: SearchResult, limit: int, known: set[str], si
         for rec in records:
             if not rec:
                 continue
-            key = rec["post_id"] if tab == "latest" else rec["handle"].lower()
+            key = rec["post_id"] if posts_tab else rec["handle"].lower()
             if key in seen:
                 continue
             seen.add(key)
             new_here += 1
             result.read += 1
-            if tab == "latest":
+            if posts_tab:
                 result.newest_id = max(result.newest_id, int(key))
             if key in known or (since_id and tab == "latest" and int(key) <= since_id):
                 result.known += 1

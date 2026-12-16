@@ -188,7 +188,7 @@ def test_hn_is_a_cli_source_and_part_of_all(monkeypatch):
     hn_args: list = []
     empty = lambda *a, **k: []  # noqa: E731
     for name in ("yc_companies", "yc_in_city", "wellfound_companies", "remoteintech_companies", "oss_companies",
-                 "techstars_companies"):
+                 "techstars_companies", "trend_companies"):
         monkeypatch.setattr(main, name, empty)
     monkeypatch.setattr(main, "board_companies", lambda boards, **k: boards_asked.append(boards) or [])
     job = {"title": "Backend Engineer", "url": "https://news.ycombinator.com/item?id=1", "min_experience": None}

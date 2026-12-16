@@ -12,7 +12,7 @@ What tech people talked about in the last 2 weeks: trending skills and tools, AI
 ```shell
 python main.py --tech-trends                       # read the sources, show the trends, write the report
 python main.py --tech-trends --profile myname      # the same with your profile's settings and database
-python main.py --tech-trends --status              # the last run's trends and what the other tools will search (reads nothing)
+python main.py --tech-trends --status              # the last run's trends (reads nothing)
 python main.py --company-intel --source trends     # research the companies behind the news
 ```
 
@@ -27,6 +27,7 @@ Run it once or twice a week. Each run takes about a minute.
 | `devto` | The window's top dev.to articles | dev.to's public API |
 | `lobsters` | Lobsters' hottest stories | Lobsters' public JSON |
 | `news` | TechCrunch (startups, venture, AI), Crunchbase News, The Verge AI, Ars Technica, Inc42, YourStory, ET Tech, ET Economy | Public RSS feeds, robots.txt checked before each read |
+| X | Popular posts saved by your [X Trends](X.md#x-trends-what-goes-viral---x-trends) runs (`--x-trends`), weighted by their engagement | Read from the database: Tech Trends itself never opens X |
 
 Each source runs on its own: if one fails, the run goes on with the others and says which one failed. Requests go one at a time with a pause between them. They carry a user agent that names the project.
 
@@ -68,7 +69,7 @@ The website is kept only when the link is the company's own, never a news site o
 - **X Radar:** a normal `--x-radar` run adds the top `TRENDS_X_TERMS` (6) trend words and `TRENDS_X_HASHTAGS` (4) hashtags to your `X_KEYWORDS` / `X_HASHTAGS`. Cooling trends are left out. A one-off `--keywords` / `--hashtags` run searches only what you typed. `TRENDS_FOR_X=false` turns this off.
 - **LinkedIn:** a LinkedIn scrape adds `#hiring #<trend>` for the top `TRENDS_LINKEDIN_QUERIES` (3) skill trends that are not cooling, after your own queries, skipping any already there. `TRENDS_FOR_LINKEDIN=false` turns this off.
 
-Both use the last run up to `TRENDS_MAX_AGE_DAYS` old and log what they added. Run `--tech-trends --status` to see it beforehand.
+Both use the last run up to `TRENDS_MAX_AGE_DAYS` old and log what they added.
 
 ## Settings
 

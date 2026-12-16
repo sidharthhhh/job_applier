@@ -133,6 +133,8 @@ Good to know:
 | X Radar — check the searches first (opens nothing) | `python main.py --x-radar --profile devops --preview-search` |
 | **Tech Trends** — what tech talked about in the last 2 weeks ➜ report + extra X / LinkedIn searches | `python main.py --tech-trends --profile devops` |
 | Tech Trends — the last run's trends (reads nothing) | `python main.py --tech-trends --profile devops --status` |
+| **X Trends** — what goes viral on X: kinds of post, formats, topics, terms (separate X account) | `python main.py --x-trends --profile devops` |
+| X Trends — about your own words | `python main.py --x-trends --profile devops --keywords "ai agents,rust"` |
 | Save LinkedIn login session | `python scripts/linkedin_login.py --profile devops` |
 | Save Wellfound login session | `python scripts/wellfound_login.py --profile devops` |
 | Save X login session (a separate X account, for [X Radar](X.md)) | `python scripts/x_login.py --profile devops` |

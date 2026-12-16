@@ -225,9 +225,13 @@ class XStore:
     def usage_today(self) -> dict:
         return self.usage.find_one({"profile": self.profile, "day": _today()}) or {}
 
-    def add_usage(self, read: int = 0, searches: int = 0, profiles: int = 0) -> None:
+    def add_usage(self, read: int = 0, searches: int = 0, profiles: int = 0, trend_read: int = 0,
+                  trend_searches: int = 0) -> None:
+        inc = {"read": read, "searches": searches, "profiles": profiles}
+        if trend_read or trend_searches:                 # X Trends (Top tab) has its own daily cap
+            inc |= {"trend_read": trend_read, "trend_searches": trend_searches}
         self.usage.update_one({"profile": self.profile, "day": _today()},
-                              {"$inc": {"read": read, "searches": searches, "profiles": profiles},
+                              {"$inc": inc,
                                "$set": {"updated_at": _utcnow()}},
                               upsert=True)
 

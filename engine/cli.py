@@ -126,13 +126,19 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
                              "TRENDS_DAYS=14 days) from Hacker News, GitHub, dev.to, Lobsters and news feeds; report "
                              "under exports/, and X Radar / LinkedIn / Company Intel (--source trends) use the trends. "
                              "--status shows the last run")
+    parser.add_argument("--x-trends", dest="x_trends", action="store_true",
+                        help="X Trends: read X's Top search (popular posts) for AI, dev, DevOps, startups, launches, "
+                             "science, tech news and connection posts (or --keywords / --hashtags) with the X bot, and "
+                             "show what people engage with most: kinds of post, formats, topics, terms. --status "
+                             "analyses what was read (no browsing), --preview-search shows the searches")
     # ── X Radar ────────────────────────────────────────────
     parser.add_argument("--x-radar", dest="x_radar", action="store_true",
                         help="X Radar: read X searches (hiring posts, people) with the X bot on its separate account")
     parser.add_argument("--jobs", action="store_true", help="X Radar: only hiring searches (Latest tab)")
     parser.add_argument("--people", action="store_true", help="X Radar: only People searches")
     parser.add_argument("--hashtags", type=str, default=None,
-                        help="X Radar: search only these hashtags this run, e.g. devopsjobs,hiring (# optional)")
+                        help="X Radar / X Trends: search only these hashtags this run, e.g. devopsjobs,hiring "
+                             "(# optional)")
     parser.add_argument("--companies", action="store_true",
                         help="X Radar: dedicated search for companies hiring & engineering teams")
     parser.add_argument("--ceo", action="store_true",
@@ -214,7 +220,8 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
                         help="Company Intel with --city: remote roles open to your country count as in the city")
     parser.add_argument("--keywords", type=str, default=None,
                         help="Company Intel: YC tag keywords, e.g. devops,infrastructure. "
-                             "X Radar: search only these words this run, e.g. kubernetes,\"platform engineer\"")
+                             "X Radar: search only these words this run, e.g. kubernetes,\"platform engineer\". "
+                             "X Trends: what goes viral about these words (X's Top tab)")
     parser.add_argument("--all-companies", action="store_true", help="Company Intel: include YC companies not hiring")
     parser.add_argument("--refresh", action="store_true", help="Company Intel: re-research recently researched companies")
     parser.add_argument("--export-only", action="store_true", help="Company Intel: export all stored companies and exit")
@@ -405,13 +412,13 @@ def _route(args: argparse.Namespace) -> None:
     platforms = [n for n, on in (("--naukri", args.naukri), ("--remote-radar", args.remote_radar),
                                  ("--wellfound", args.wellfound), ("--company-intel", args.company_intel),
                                  ("--x-radar", args.x_radar), ("--x-engage", args.x_engage),
-                                 ("--tech-trends", args.tech_trends)) if on]
+                                 ("--tech-trends", args.tech_trends), ("--x-trends", args.x_trends)) if on]
     if len(platforms) > 1:
         log.error(f"[CLI ERROR] Pick one platform per run, got: {' '.join(platforms)}")
         sys.exit(2)
     platform = next((name for name, on in (("naukri", args.naukri), ("remote_radar", args.remote_radar),
                                            ("company_intel", args.company_intel),
-                                           ("x", args.x_radar or args.x_engage),
+                                           ("x", args.x_radar or args.x_engage or args.x_trends),
                                            ("tech_trends", args.tech_trends),
                                            ("wellfound", args.wellfound or args.apply_only)) if on), "linkedin")
     if args.do_not_contact or args.allow_contact or args.do_not_contact_list:
@@ -419,7 +426,8 @@ def _route(args: argparse.Namespace) -> None:
         manage_do_not_contact(args)
         sys.exit(0)
     if (args.jobs or args.people or args.reanalyse or args.eval_analysis or args.x_list or args.calibrate
-            or args.digest or args.trends or args.entity or args.x_export or args.forget or args.hashtags
+            or args.digest or args.trends or args.entity or args.x_export or args.forget
+            or (args.hashtags and not args.x_trends)
             or args.companies or args.ceo or args.cto or args.product or args.location or args.raw) \
             and not args.x_radar:
         log.error("[CLI ERROR] --jobs / --people / --hashtags / --companies / --ceo / --cto / --product / "
@@ -429,6 +437,12 @@ def _route(args: argparse.Namespace) -> None:
     if (args.approve is not None or args.reject) and not args.x_engage:
         log.error("[CLI ERROR] --approve / --reject are for X replies: add --x-engage")
         sys.exit(2)
+    if args.x_trends and (args.preview_search or args.status):
+        setup_logging("x", args.profile, to_file=False)                     # read-only: console only
+        _require_personal("X")
+        from personal.x.trends import run_x_trends
+        run_x_trends(args)
+        sys.exit(0)
     if args.x_radar and args.preview_search:
         setup_logging("x", args.profile, to_file=False)                     # read-only: console only
         _require_personal("X")
@@ -497,6 +511,11 @@ def _route(args: argparse.Namespace) -> None:
         _require_personal("X")
         from personal.x.main import run_x_radar
         run_x_radar(args)
+        sys.exit(0)
+    if args.x_trends:
+        _require_personal("X")
+        from personal.x.trends import run_x_trends
+        run_x_trends(args)
         sys.exit(0)
     if args.x_engage:
         _require_personal("X")

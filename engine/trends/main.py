@@ -65,7 +65,9 @@ def run_tech_trends(args) -> dict | None:
         if store is not None:
             new = store.save_items(fetched)
             items = store.items_since(cfg.DAYS)
-            log.info(f"{TAG} 💾 {len(fetched)} items read ({new} new); {len(items)} in the last {cfg.DAYS} days")
+            n_x = sum(1 for it in items if it.get("source") == "x")
+            log.info(f"{TAG} 💾 {len(fetched)} items read ({new} new); {len(items)} in the last {cfg.DAYS} days"
+                     + (f", {n_x} of them popular X posts from --x-trends" if n_x else ""))
         else:
             items = fetched
         if not items:
@@ -111,8 +113,6 @@ def status(cfg) -> dict | None:
              f"{(snap.get('counts') or {}).get('items', 0)} items)")
     for i, t in enumerate(snap.get("trends", [])[:cfg.TOP], 1):
         log.info(f"{TAG}  {i:>2}. {report.ARROW.get(t['momentum'], '')} {t['term']}  score {t['score']:g}")
-    log.info(f"{TAG} X Radar also searches: {', '.join(snap.get('x_keywords', []) + snap.get('x_hashtags', [])) or '-'}")
-    log.info(f"{TAG} LinkedIn also searches: {', '.join(snap.get('linkedin_queries', [])) or '-'}")
     log.info(f"{TAG} Companies for Company Intel: {len(snap.get('companies', []))}")
     return snap
 

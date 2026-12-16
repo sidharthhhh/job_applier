@@ -91,6 +91,8 @@ _NOT_NAMES = {
     "q4", "jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec", "monday", "tuesday",
     "wednesday", "thursday", "friday", "saturday", "sunday", "exclusive", "breaking", "watch", "video", "live",
     "trump", "biden", "government", "court", "police", "minister", "pm", "president", "state", "states",
+    "introducing", "announcing", "launching", "unpopular", "opinion", "thread", "excited", "proud", "hot",
+    "take", "daily", "reminder", "please", "thanks", "thank", "congrats", "happy", "rt", "lol", "imo", "if", "so",
 }
 _NAME_RE = re.compile(r"\b[A-Z][A-Za-z0-9]*(?:[-.][A-Za-z0-9]+)*(?:\s+[A-Z][A-Za-z0-9]*(?:[-.][A-Za-z0-9]+)*){0,2}\b")
 _SKILL_RE = {s: re.compile(rf"(?<![\w.+#/-]){re.escape(s)}(?![\w+#/-])", re.IGNORECASE) for s in SKILLS}
