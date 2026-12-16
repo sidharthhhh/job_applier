@@ -187,7 +187,8 @@ def test_run_tags_posts_marks_them_and_keeps_people_slots(settings):
 def test_x_radar_command_builds_and_runs_the_searches(settings, monkeypatch):
     import personal.x.database.mongo_handler as mh
     import personal.x.main as xm
-    settings.update({"X_SEARCH_QUERIES": "hiring sre bengaluru; devops contract", "X_DOMAINS": "cloud_devops_infra,typo"})
+    settings.update({"X_SEARCH_QUERIES": "hiring sre bengaluru; devops contract", "X_DOMAINS": "cloud_devops_infra,typo",
+                     "X_SEARCH_MODE": "packs"})                            # your searches + the field packs
 
     class Store:
         def __init__(self): pass

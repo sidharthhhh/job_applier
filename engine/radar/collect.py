@@ -48,9 +48,20 @@ def plan_searches(cfg, jobs: bool, people: bool) -> tuple[list[dm.Search], list[
         raw_kws = Config.profile_setting("TARGET_ROLE_KEYWORDS", "")
         if raw_kws:
             role_derived.extend(dm.keyword_searches(dm.split_list(raw_kws)[:10], []))
-    posts = (dm.post_searches(domains, intents, cfg.SEARCH_QUERIES) + mine + role_derived) if jobs else []
+    if keys_only(cfg, mine):                     # your keys, one per search, and nothing else (like LinkedIn)
+        posts = (dm.post_searches([], [], cfg.SEARCH_QUERIES) + mine) if jobs else []
+    else:
+        posts = (dm.post_searches(domains, intents, cfg.SEARCH_QUERIES) + mine + role_derived) if jobs else []
     persons = dm.people_searches(domains, cfg.PEOPLE_QUERIES) if people else []
     return posts, persons, warnings
+
+
+def keys_only(cfg, mine: list | None = None) -> bool:
+    """X_SEARCH_MODE: keys = only your keys and searches; packs = the field packs too; auto (default) = keys when
+    you have X_KEYWORDS / X_HASHTAGS / X_SEARCH_QUERIES, else the packs."""
+    mode = (getattr(cfg, "SEARCH_MODE", "auto") or "auto").lower()
+    has_keys = bool(mine or getattr(cfg, "SEARCH_QUERIES", None))
+    return has_keys and mode != "packs"
 
 
 def chosen_domains(cfg) -> list[str]:

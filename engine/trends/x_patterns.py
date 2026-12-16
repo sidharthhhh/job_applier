@@ -2,9 +2,9 @@
 engine/trends/x_patterns.py
 X Trends: what goes viral on X and what people engage with most. Plain rules, no AI: every number is explainable.
 
-Posts come from X's Top search (the most popular posts first) for topic groups (AI, dev tools, DevOps & cloud,
-startups & funding, launches, science & research, tech news & economy, connections & community) and your own
-keywords. Each post keeps its public numbers: replies, reposts, likes, quotes, bookmarks, views, and its author's
+Posts come from X's Top search (the most popular posts first), one key per search: keys of topic groups (AI, dev
+tools, DevOps & cloud, startups & funding, launches, science & research, tech news & economy, connections &
+community) or your own keys. Each post keeps its public numbers: replies, reposts, likes, quotes, bookmarks, views, and its author's
 followers.
 
   engagement   likes + reposts + replies + quotes + bookmarks
@@ -26,25 +26,17 @@ from datetime import UTC, datetime, timedelta
 
 from engine.trends import analyse
 
-# Topic groups searched on X's Top tab: name → (label, query). Kept broad: Top ranks by popularity itself.
-X_TOPICS: dict[str, tuple[str, str]] = {
-    "ai": ("AI & LLMs", '(AI OR LLM OR "AI agents" OR OpenAI OR Anthropic OR Claude OR Gemini OR GPT)'),
-    "dev": ("Programming & dev tools",
-            '(programming OR developer OR "open source" OR github OR rust OR python OR typescript OR javascript)'),
-    "devops": ("DevOps & cloud",
-               '(devops OR kubernetes OR "cloud native" OR AWS OR terraform OR SRE OR "platform engineering")'),
-    "startups": ("Startups & funding",
-                 '(startup OR "seed round" OR "series a" OR "raised" OR "y combinator" OR founders OR VC)'),
-    "launches": ("Product launches",
-                 '("just launched" OR "we launched" OR "launching today" OR introducing OR "now available" OR '
-                 '"product hunt")'),
-    "science": ("Science & research",
-                '(research OR "new paper" OR arxiv OR breakthrough OR scientists OR discovery OR physics OR biology)'),
-    "news": ("Tech news & economy",
-             '("tech news" OR layoffs OR economy OR IPO OR tariffs OR "interest rates" OR "stock market")'),
-    "connect": ("Connections & community",
-                '("building in public" OR "let\'s connect" OR "tech twitter" OR networking OR "who is building" OR '
-                '"looking for a cofounder")'),
+# Topic groups searched on X's Top tab: name → (label, keys). One key per search, like LinkedIn's hashtags (X search
+# does badly with long ORs); the keys take turns run by run, oldest first.
+X_TOPICS: dict[str, tuple[str, tuple[str, ...]]] = {
+    "ai": ("AI & LLMs", ("AI agents", "LLM", "OpenAI", "Claude", "Gemini", "AI")),
+    "dev": ("Programming & dev tools", ("open source", "rust", "python", "typescript", "github")),
+    "devops": ("DevOps & cloud", ("devops", "kubernetes", "AWS", "terraform", "platform engineering")),
+    "startups": ("Startups & funding", ("startup", "seed round", "series A", "Y Combinator")),
+    "launches": ("Product launches", ("just launched", "launching today", "product hunt")),
+    "science": ("Science & research", ("research", "arxiv", "breakthrough", "new paper")),
+    "news": ("Tech news & economy", ("layoffs", "economy", "IPO", "tariffs")),
+    "connect": ("Connections & community", ("building in public", "let's connect", "tech twitter")),
 }
 
 # Kinds of post on top of Tech Trends' categories (an item can have several)
@@ -204,6 +196,7 @@ def analyse_x(items: list[dict], now: datetime | None = None, days: int = 14, to
                       "rate": eng / m["views"] if m["views"] >= 100 else None,
                       "followers": int(ex.get("followers") or 0), "kinds": kinds_of(it),
                       "formats": list(ex.get("formats") or []), "topic": ex.get("topic_label") or ex.get("topic") or "",
+                      "search": ex.get("query") or "",
                       "terms": terms_of(it), "tags": [analyse.canon(t) for t in it.get("tags") or []]})
     if not posts:
         return {"posts": 0, "days": days}
@@ -226,6 +219,7 @@ def analyse_x(items: list[dict], now: datetime | None = None, days: int = 14, to
     kinds = grouped(lambda p: p["kinds"])
     formats = grouped(lambda p: p["formats"])
     topics = grouped(lambda p: [p["topic"]] if p["topic"] else [])
+    searches = grouped(lambda p: [p["search"]] if p["search"] else [])
     terms = grouped(lambda p: p["terms"])
     hashtags = grouped(lambda p: [t for t in p["tags"] if t not in analyse.GENERIC_TAGS])
 
@@ -243,7 +237,8 @@ def analyse_x(items: list[dict], now: datetime | None = None, days: int = 14, to
         "posts": len(posts), "days": days, "median": round(base, 1),
         "rate": round(_median(rates) * 100, 2) if rates else None, "viral_cut": cut, "viral": len(viral),
         "mix": {k: round(v, 3) for k, v in base_mix.items()},
-        "kinds": kinds, "formats": formats, "topics": topics, "terms": terms, "hashtags": hashtags,
+        "kinds": kinds, "formats": formats, "topics": topics, "searches": searches, "terms": terms,
+        "hashtags": hashtags,
         "top_posts": top_posts, "small_viral": [_post_row(p) for p in sorted(small, key=lambda p: -p["eng"])[:10]],
         "small_viral_kinds": _count_kinds(small), "small_viral_count": len(small),
         "rising": [t["term"] for t in ranked if t["momentum"] in ("new", "rising") and t["mentions"] >= 2][:12],

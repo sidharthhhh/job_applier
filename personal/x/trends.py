@@ -38,34 +38,44 @@ def _quote(term: str) -> str:
     return f'"{term}"' if re.search(r"\s", term) else term
 
 
+def _key(term: str) -> str:
+    """One search key: '#buildinpublic' stays a hashtag, a phrase is searched as a phrase."""
+    term = term.strip()
+    return "#" + term.lstrip("#").strip() if term.startswith("#") else _quote(term)
+
+
 def plan(cfg=XConfig, keywords: str | None = None, hashtags: str | None = None) -> list[dict]:
-    """The searches of this run: {name, label, base, query}. --keywords / --hashtags = only those (4 per search);
-    else your X_TRENDS_QUERIES, then the topic groups (X_TRENDS_TOPICS, default all)."""
+    """The searches of this run, one key per search (like LinkedIn's hashtags): {name, label, base, query}.
+    --keywords / --hashtags = only those; else X_TRENDS_QUERIES, then X_TRENDS_KEYS (only those) or the topic
+    groups' keys (X_TRENDS_TOPICS, default all), taking turns across topics so every run covers each topic."""
     out: list[dict] = []
-    words = [w for w in (keywords or "").split(",") if w.strip()]
+    words = [w.strip() for w in (keywords or "").split(",") if w.strip().strip('"')]
     tags = [t.strip().lstrip("#") for t in (hashtags or "").split(",") if t.strip().lstrip("#")]
     if words or tags:
-        for i in range(0, len(words), 4):
-            chunk = words[i:i + 4]
-            out.append({"name": "keywords", "label": "Your keywords: " + ", ".join(w.strip() for w in chunk),
-                        "base": "(" + " OR ".join(_quote(w) for w in chunk) + ")"})
-        for i in range(0, len(tags), 4):
-            chunk = tags[i:i + 4]
-            out.append({"name": "hashtags", "label": "Your hashtags: " + ", ".join(f"#{t}" for t in chunk),
-                        "base": "(" + " OR ".join(f"#{t}" for t in chunk) + ")"})
+        out += [{"name": "keywords", "label": "Your keys", "base": _key(w)} for w in words]
+        out += [{"name": "hashtags", "label": "Your keys", "base": f"#{t}"} for t in tags]
     else:
         for entry in cfg.TRENDS_QUERIES:
             label, _, query = entry.partition("|")
             query = query.strip() or label.strip()
-            out.append({"name": "yours", "label": label.strip() if query != label.strip() else query[:40],
+            out.append({"name": "yours", "label": label.strip() if query != label.strip() else "Your searches",
                         "base": query})
-        unknown = [t for t in cfg.TRENDS_TOPICS if t not in x_patterns.X_TOPICS]
-        if unknown:
-            log.warning(f"{TAG} ⚠️  Unknown X_TRENDS_TOPICS: {', '.join(unknown)} (known: "
-                        f"{', '.join(x_patterns.X_TOPICS)})")
-        for name in [t for t in cfg.TRENDS_TOPICS if t in x_patterns.X_TOPICS] or list(x_patterns.X_TOPICS):
-            label, base = x_patterns.X_TOPICS[name]
-            out.append({"name": name, "label": label, "base": base})
+        if cfg.TRENDS_KEYS:
+            out += [{"name": "yours", "label": "Your keys", "base": _key(k)} for k in cfg.TRENDS_KEYS]
+        else:
+            unknown = [t for t in cfg.TRENDS_TOPICS if t not in x_patterns.X_TOPICS]
+            if unknown:
+                log.warning(f"{TAG} ⚠️  Unknown X_TRENDS_TOPICS: {', '.join(unknown)} (known: "
+                            f"{', '.join(x_patterns.X_TOPICS)})")
+            names = [t for t in cfg.TRENDS_TOPICS if t in x_patterns.X_TOPICS] or list(x_patterns.X_TOPICS)
+            queues = [[{"name": n, "label": x_patterns.X_TOPICS[n][0], "base": _key(k)}
+                       for k in x_patterns.X_TOPICS[n][1]] for n in names]
+            for i in range(max((len(q) for q in queues), default=0)):     # ai, dev, devops, … then their 2nd keys
+                out += [q[i] for q in queues if i < len(q)]
+    unique: dict[str, dict] = {}
+    for s in out:
+        unique.setdefault(s["base"].lower(), s)        # each key once, in its first place
+    out = list(unique.values())
     since = (datetime.now(UTC) - timedelta(days=cfg.TRENDS_DAYS)).date().isoformat()
     for s in out:
         extra = [] if "min_faves:" in s["base"] else [f"min_faves:{cfg.TRENDS_MIN_LIKES}"] if cfg.TRENDS_MIN_LIKES else []
@@ -87,7 +97,7 @@ def run_x_trends(args) -> dict | None:
                  "opened now):")
         from personal.x.scraper.x_scraper import search_url
         for s in searches:
-            log.info(f"{TAG}   {s['label']}: {s['query']}")
+            log.info(f"{TAG}   [{s['label']}] {s['query']}")
             log.info(f"{TAG}     {search_url(s['query'], TAB)}")
         return None
     read = read_top(searches, cfg, rescrape=getattr(args, "rescrape", None) not in (None, False))
@@ -119,9 +129,11 @@ def read_top(searches: list[dict], cfg=XConfig, rescrape: bool = False, reader=N
             return summary
         recent = set() if rescrape else xstore.recently_searched(cfg.TRENDS_COOLDOWN_HOURS)
         todo = [s for s in searches if search_key(TAB, s["base"]) not in recent]
+        last = xstore.last_runs()                       # the keys take turns: never searched / longest ago first
+        todo.sort(key=lambda s: last.get(search_key(TAB, s["base"])) or datetime.min)
         summary["skipped"] = len(searches) - len(todo)
         if summary["skipped"]:
-            log.info(f"{TAG} ⏭️  {summary['skipped']} topics searched in the last {cfg.TRENDS_COOLDOWN_HOURS:g}h skipped "
+            log.info(f"{TAG} ⏭️  {summary['skipped']} keys searched in the last {cfg.TRENDS_COOLDOWN_HOURS:g}h skipped "
                      "(--rescrape searches them again)")
         todo = todo[:cfg.TRENDS_SEARCHES]
         if not todo:
@@ -134,7 +146,7 @@ def read_top(searches: list[dict], cfg=XConfig, rescrape: bool = False, reader=N
                 from personal.x.scraper.session_manager import skip_media
                 skip_media(context)
             warm_up(page, cfg.WARMUP_SCROLLS)
-        log.info(f"{TAG} 🔭 Reading X's Top posts (popular first) for {len(todo)} topics, up to "
+        log.info(f"{TAG} 🔭 Reading X's Top posts (popular first) for {len(todo)} keys, one per search, up to "
                  f"{cfg.TRENDS_POSTS_PER_SEARCH} each; it only reads")
         blank = 0
         for s in todo:
@@ -142,7 +154,7 @@ def read_top(searches: list[dict], cfg=XConfig, rescrape: bool = False, reader=N
             if limit <= 0:
                 summary["stopped"] = f"{cfg.TRENDS_POSTS_PER_DAY} posts read today (X_TRENDS_POSTS_PER_DAY)"
                 break
-            log.info(f"{TAG} 🔎 {s['label']} (up to {limit})")
+            log.info(f"{TAG} 🔎 {s['base']}  [{s['label']}] (up to {limit})")
             res = reader(page, s["query"], tab=TAB, limit=limit, known=set(), since_id=0,
                          stop_after_known=10**6, delay=(cfg.DELAY_MIN, cfg.DELAY_MAX))
             summary["searched"] += 1
@@ -201,7 +213,7 @@ def analyse_saved(tcfg=TrendsConfig, write: bool = True, read: dict | None = Non
             log.info("")
             log.info(f"{TAG} 📄 Report: {files['html']}")
             log.info(f"{TAG}    CSV: {files['posts'].name}, {files['patterns'].name}")
-            groups = ("kinds", "formats", "topics", "terms", "hashtags")      # as lists: names may hold dots
+            groups = ("kinds", "formats", "topics", "searches", "terms", "hashtags")   # as lists: names may hold dots
             snap = {k: ([{"name": n, **g} for n, g in v.items()] if k in groups else v)
                     for k, v in result.items() if k != "examples"}
             store.save_snapshot({"profile": Config.PROFILE_NAME, "days": tcfg.DAYS, "read": read or {}, **snap},

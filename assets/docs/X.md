@@ -69,8 +69,11 @@ Each search combines a field's words with an **intent**, so it finds posts that 
 | `X_INTENTS` | `hiring,looking_for` | intents to use (default: all; `--jobs` = hiring only) |
 | `X_SEARCH_QUERIES` | `hiring sre bengaluru; devops contract remote` | your own post searches, `;`-separated |
 | `X_PEOPLE_QUERIES` | `platform engineering manager; devops recruiter` | your own People searches |
-| `X_KEYWORDS` | `kubernetes, platform engineer, terraform` | words searched on X (comma-separated, about 5 per search), run first. No quotes needed: a phrase is searched as a phrase (a value that starts with `"` is cut off by the .env reader) |
-| `X_HASHTAGS` | `devopsjobs, hiring, #remotejobs` | hashtags searched on X (comma-separated, `#` optional), run first |
+| `X_KEYWORDS` | `kubernetes, platform engineer, terraform` | words searched on X (comma-separated), **one per search**, like LinkedIn's hashtags. No quotes needed: a phrase is searched as a phrase (a value that starts with `"` is cut off by the .env reader) |
+| `X_HASHTAGS` | `devopsjobs, hiring, #remotejobs` | hashtags searched on X (comma-separated, `#` optional), one per search |
+| `X_SEARCH_MODE` | `packs` | `auto` (default): when you have `X_KEYWORDS`, `X_HASHTAGS` or `X_SEARCH_QUERIES`, only those are searched, with no field-pack searches; with none, the field packs. `keys`: only yours. `packs`: yours plus the field packs |
+
+**One key per search.** X's search does badly with long `OR` chains, so each keyword or hashtag gets its own search, as LinkedIn does with its hashtags. Your keys take turns: each run opens the ones searched longest ago (never searched first), up to `X_MAX_SEARCHES_PER_RUN`. A key searched in the last 12 hours is skipped. With 18 keys and 8 post searches a run, all of them are covered in about 3 runs. To cover more per day, raise `X_MAX_SEARCHES_PER_RUN` and `X_MAX_POSTS_PER_DAY` (150 posts a day is about 6 full searches).
 
 After a [Tech Trends](TECH_TRENDS.md) run (`--tech-trends`, up to 7 days old), a normal run also searches the top trend words and hashtags, after yours. The log line `🔥 Tech Trends adds:` shows them. A one-off `--keywords` / `--hashtags` run leaves them out; `TRENDS_FOR_X=false` turns them off.
 
@@ -337,10 +340,11 @@ python main.py --profile myname --x-trends --status              # the patterns 
 python main.py --profile myname --x-trends --rescrape            # search again now (ignores the 12 h cooldown)
 ```
 
-**What it reads.** There is one Top search per topic group:
+**What it reads.** Each Top search uses **one key**, like LinkedIn's hashtags (X's search does badly with long `OR` chains):
 
-- AI & LLMs, programming & dev tools, DevOps & cloud, startups & funding, product launches, science & research, tech news & economy, and connections & community ("building in public", "let's connect"…).
-- `--keywords` / `--hashtags` searches only your words instead, 4 per search.
+- The default keys come in topic groups: AI & LLMs (`AI agents`, `LLM`, `OpenAI`…), programming & dev tools (`open source`, `rust`…), DevOps & cloud (`devops`, `kubernetes`…), startups & funding, product launches, science & research, tech news & economy, and connections & community (`building in public`, `let's connect`…). There are 34 keys in all.
+- The keys take turns. A run takes one key from each topic, then the next one from each, starting with the keys searched longest ago, up to `X_TRENDS_SEARCHES` (8). That means every run covers every topic, and all 34 keys are covered in about 5 runs.
+- `X_TRENDS_KEYS` replaces the default keys with yours, and `--keywords` / `--hashtags` searches only your keys for one run. Each key gets its own search either way.
 - Each search keeps posts with at least `X_TRENDS_MIN_LIKES` (50) likes from the last `X_TRENDS_DAYS` (7) days, in English, and leaves out replies.
 - Each post keeps its public numbers: likes, reposts, replies, quotes, bookmarks, views, and its author's follower count. They come from X's own page data, and from the like / repost bar when that data isn't there.
 
@@ -349,7 +353,7 @@ python main.py --profile myname --x-trends --rescrape            # search again 
 - **What people want more:** findings in plain words. For example: "Discoveries & research 1.8× the typical post", "Tutorials: people save it to come back to (bookmarks) 1.4× more than average", "Connection posts start conversations (replies)", "Formats that travel furthest: lists, threads", "14 of the 26 most engaging posts came from accounts under 5,000 followers".
 - **Kinds of post:** Tech Trends' sections plus tutorials & tips, opinions & hot takes, connection & community posts, careers & jobs, breaking news, and humor.
 - **Formats:** threads, video, images, links, questions, lists, long and short posts, quote posts, plain text.
-- **Groups:** topics searched, terms (skills, tags, names) with their momentum, and hashtags.
+- **Groups:** topics searched, **keys searched** (which of your keys finds the most engaging posts), terms (skills, tags, names) with their momentum, and hashtags.
 - **Posts:** the most engaging posts, and viral posts from small accounts.
 
 How it is measured: **engagement** = likes + reposts + replies + quotes + bookmarks. **×** = a group's median engagement against the median of all posts. **Viral** = the top 10%. **Shared / saved / discussed** = a group's share of reposts, bookmarks and replies against all posts. A group needs at least 3 posts, and a finding needs 5. Everything is plain counting, with no AI, so every number can be checked.
@@ -359,11 +363,12 @@ How it is measured: **engagement** = likes + reposts + replies + quotes + bookma
 **Caps** are separate from X Radar's:
 
 - `X_TRENDS_SEARCHES` (8) searches per run, `X_TRENDS_POSTS_PER_SEARCH` (30) posts each, and `X_TRENDS_POSTS_PER_DAY` (240) a day.
-- A topic searched in the last `X_TRENDS_COOLDOWN_HOURS` (12) is skipped.
+- A key searched in the last `X_TRENDS_COOLDOWN_HOURS` (12) is skipped.
 - It uses the same window, login and check-page stops as X Radar, and one X run per profile at a time.
 
 | Setting (`profile.env`) | Example | What it does |
 |---|---|---|
+| `X_TRENDS_KEYS` | `ai agents, mcp, rust, #buildinpublic` | your own keys, one per search; only these are read (no topic groups) |
 | `X_TRENDS_TOPICS` | `ai,devops,science,connect` | topic groups to read (default all: `ai, dev, devops, startups, launches, science, news, connect`) |
 | `X_TRENDS_QUERIES` | `Indian startups\|startup india;Rust\|rustlang` | your own searches, `label\|query`, `;`-separated, run first |
 | `X_TRENDS_MIN_LIKES` | `100` | only posts with at least this many likes |

@@ -44,8 +44,9 @@ def show(r: dict, top: int = 10) -> None:
     log.info(f"{TAG} 💡 What people want more")
     for line in r.get("insights") or ["Not enough posts yet to compare: read more with --x-trends."]:
         log.info(f"{TAG}   • {line}")
-    for group, title in (("kinds", "Kinds of post"), ("formats", "Formats"), ("topics", "Topics searched")):
-        rows = list(r[group].items())[:top]
+    for group, title in (("kinds", "Kinds of post"), ("formats", "Formats"), ("topics", "Topics searched"),
+                         ("searches", "Keys searched")):
+        rows = list((r.get(group) or {}).items())[:top]
         if not rows:
             continue
         log.info("")
@@ -93,8 +94,9 @@ td.n{{text-align:right;font-variant-numeric:tabular-nums}} li{{margin:.25rem 0}}
              "bookmarks and replies against all posts.</p>")
     top_lift = max([g["lift"] for grp in ("kinds", "formats", "topics") for g in r[grp].values()] or [1]) or 1
     for group, title in (("kinds", "Kinds of post"), ("formats", "Formats"), ("topics", "Topics searched"),
-                         ("terms", "Terms (skills, tags, names)"), ("hashtags", "Hashtags")):
-        rows = list(r[group].items())[:25]
+                         ("searches", "Keys searched"), ("terms", "Terms (skills, tags, names)"),
+                         ("hashtags", "Hashtags")):
+        rows = list((r.get(group) or {}).items())[:25]
         if not rows:
             continue
         p.append(f"<h2>{_e(title)}</h2><table><tr><th>Group</th><th>×</th><th></th><th>Posts</th><th>Viral</th>"
@@ -142,7 +144,7 @@ def write_files(folder: Path, stem: str, r: dict) -> dict[str, Path]:
              for i, x in enumerate(r.get("top_posts") or [], 1)]
     posts_csv = write_csv(folder / f"{stem}_posts.csv", posts, POST_FIELDS)
     groups = []
-    for group in ("kinds", "formats", "topics", "terms", "hashtags"):
+    for group in ("kinds", "formats", "topics", "searches", "terms", "hashtags"):
         for k, g in (r.get(group) or {}).items():
             v = g["vs_mix"]
             groups.append({"group": group, "name": _label(group, k), "posts": g["posts"], "median": g["median"],

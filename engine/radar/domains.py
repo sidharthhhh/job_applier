@@ -95,7 +95,7 @@ def post_searches(domains: list[str], intents: list[str], custom: list[str] | No
     return out
 
 
-KEYWORDS_PER_SEARCH = 5
+KEYWORDS_PER_SEARCH = 1          # one key per search, like LinkedIn's hashtags: X search does badly with long ORs
 
 
 def split_list(value) -> list[str]:
@@ -118,8 +118,8 @@ def _hashtag(word: str) -> str:
 def keyword_searches(keywords: list[str] | None = None, hashtags: list[str] | None = None,
                      per_search: int = KEYWORDS_PER_SEARCH) -> list[Search]:
     """
-    Latest-tab searches for your keywords and hashtags, about `per_search` of them OR-ed in each search, with the
-    usual filters (English, no replies, no reposts). They count as your own searches (intent 'custom'): run
+    Latest-tab searches for your keywords and hashtags: one key per search (`per_search` > 1 ORs that many), with
+    the usual filters (English, no replies, no reposts). They count as your own searches (intent 'custom'): run
     first, and the prefilter doesn't ask them for a field word.
     """
     filters = load_packs().get("filters", "")
@@ -134,13 +134,13 @@ def keyword_searches(keywords: list[str] | None = None, hashtags: list[str] | No
     return out
 
 
-def role_searches(roles: list[str] | None = None, per_search: int = 4) -> list[Search]:
+def role_searches(roles: list[str] | None = None, per_search: int = 1) -> list[Search]:
     """Latest-tab hiring searches derived from a profile's YOUR_ROLE titles (used when X_DOMAINS isn't set)."""
     filters = load_packs().get("filters", "")
     clean = [f'"{r}"' if " " in r else r for r in split_list(roles or []) if len(r) >= 2]
     if not clean:
         return []
-    hiring_words = '("hiring" OR "we\'re hiring" OR "looking for")'
+    hiring_words = "hiring"
     out: list[Search] = []
     for i in range(0, len(clean), max(1, per_search)):
         chunk = clean[i:i + max(1, per_search)]
@@ -248,7 +248,8 @@ def order_searches(searches: list[Search], last_run: dict[str, datetime] | None 
     """
     last_run = last_run or {}
     key = key or (lambda s: s.query)
-    custom = [s for s in searches if s.intent in ("custom", "")]
+    custom = sorted((s for s in searches if s.intent in ("custom", "")),        # your keys take turns: oldest first
+                    key=lambda s: last_run.get(key(s)) or datetime.min)
     rest = [s for s in searches if s.intent not in ("custom", "")]
     weights = {name: max(1, int(v.get("weight", 10))) for name, v in load_packs()["intents"].items()}
     weights["people"] = weights.get("people", 10)

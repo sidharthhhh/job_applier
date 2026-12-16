@@ -38,21 +38,19 @@ def test_role_searches_derived_ahead_of_default_domains(monkeypatch):
     posts, _, warnings = collect.plan_searches(cfg, jobs=True, people=False)
     assert warnings == []
     ordered = dm.order_searches(posts)
-    assert ordered[0].intent == "custom"
-    assert '"Business Analyst"' in ordered[0].query
-    assert '"Customer Support"' in ordered[0].query
-    assert ordered[1].intent == "custom"
-    assert "(sql OR" in ordered[1].query
-    assert any(s.domain in dm.DEFAULT_DOMAINS for s in ordered[2:])
+    assert [s.intent for s in ordered[:5]] == ["custom"] * 5                # one role / keyword per search
+    assert ordered[0].query.startswith('hiring "Business Analyst" ')
+    assert ordered[1].query.startswith('hiring "Customer Support" ')
+    assert ordered[2].query.startswith("sql ") and " OR " not in ordered[2].query
+    assert any(s.domain in dm.DEFAULT_DOMAINS for s in ordered[5:])
 
 
 def test_one_off_keyword_search_cli():
     args = SimpleNamespace(keywords="devops, site reliability, #kubernetes", hashtags="")
     searches = collect.one_off(args)
-    assert len(searches) == 1
-    assert searches[0].tab == "latest"
-    assert searches[0].intent == "custom"
-    assert '(devops OR "site reliability" OR #kubernetes)' in searches[0].query
+    assert len(searches) == 3                                              # one key per search
+    assert {s.tab for s in searches} == {"latest"} and {s.intent for s in searches} == {"custom"}
+    assert [s.query.split(" lang:")[0] for s in searches] == ["devops", '"site reliability"', "#kubernetes"]
 
 
 def test_extract_graphql_tweets_and_merge_replaces_tco_and_truncation():

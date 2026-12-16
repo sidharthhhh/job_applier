@@ -56,9 +56,11 @@ class XConfig:
     INTENTS: list[str] = []              # empty = all (hiring, looking_for, launch, funding, problem)
     SEARCH_QUERIES: list[str] = []       # your own post searches (;-separated), run first
     PEOPLE_QUERIES: list[str] = []       # your own People searches (;-separated), run first
-    KEYWORDS: list[str] = []             # X_KEYWORDS: words searched on X (comma-separated), run first
+    KEYWORDS: list[str] = []             # X_KEYWORDS: words searched on X (comma-separated), one per search
     HASHTAGS: list[str] = []             # X_HASHTAGS: hashtags searched on X (comma-separated, # optional)
     PEOPLE_SEARCHES_PER_RUN: int = 2     # People slots inside X_MAX_SEARCHES_PER_RUN when a run does both
+    SEARCH_MODE: str = "auto"            # auto = only your keys when you have some, else the field packs;
+                                         # keys = only your keys; packs = the field packs too
     # The AI analysis (engine/radar/analyse.py)
     AI_BATCH: int = 10                   # posts per AI call
     MAX_ANALYSE: int = 150               # posts analysed per run
@@ -96,6 +98,7 @@ class XConfig:
     TRENDS_TOPICS: list[str] = []        # topic groups; empty = all (ai, dev, devops, startups, launches, science,
                                          # news, connect)
     TRENDS_QUERIES: list[str] = []       # your own searches, "label|query" ;-separated, run first
+    TRENDS_KEYS: list[str] = []          # your own keys (comma-separated, one per search): only these, no topics
     TRENDS_SEARCHES: int = 8             # Top searches per run
     TRENDS_POSTS_PER_SEARCH: int = 30    # post cards read per search
     TRENDS_POSTS_PER_DAY: int = 240      # post cards read per day by X Trends (separate from X_MAX_POSTS_PER_DAY)
@@ -124,6 +127,8 @@ class XConfig:
         cls.KEYWORDS = _list(BaseConfig.profile_setting("X_KEYWORDS", ""), ",")
         cls.HASHTAGS = _list(BaseConfig.profile_setting("X_HASHTAGS", ""), ",")
         cls.PEOPLE_SEARCHES_PER_RUN = _int("X_PEOPLE_SEARCHES_PER_RUN", 2, 0)
+        mode = BaseConfig.profile_setting("X_SEARCH_MODE", "auto").strip().lower()
+        cls.SEARCH_MODE = mode if mode in ("auto", "keys", "packs") else "auto"
         cls.AI_BATCH = _int("X_RADAR_AI_BATCH", 10, 1)
         cls.MAX_ANALYSE = _int("X_RADAR_MAX_ANALYSE", 150, 0)
         cls.MAX_PROFILES_PER_DAY = _int("X_MAX_PROFILES_PER_DAY", 40, 0)
@@ -154,6 +159,7 @@ class XConfig:
         cls.KEEP_TEXT_DAYS = _float("X_KEEP_TEXT_DAYS", 30.0)
         cls.TRENDS_TOPICS = [t.lower() for t in _list(BaseConfig.profile_setting("X_TRENDS_TOPICS", ""), ",")]
         cls.TRENDS_QUERIES = _list(BaseConfig.profile_setting("X_TRENDS_QUERIES", ""), ";")
+        cls.TRENDS_KEYS = _list(BaseConfig.profile_setting("X_TRENDS_KEYS", ""), ",")
         cls.TRENDS_SEARCHES = _int("X_TRENDS_SEARCHES", 8, 1)
         cls.TRENDS_POSTS_PER_SEARCH = _int("X_TRENDS_POSTS_PER_SEARCH", 30, 1)
         cls.TRENDS_POSTS_PER_DAY = _int("X_TRENDS_POSTS_PER_DAY", 240, 0)
