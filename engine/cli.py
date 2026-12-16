@@ -120,6 +120,12 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         action="store_true",
         help="Remote Radar: open every matched job link in your browser",
     )
+    # ── Tech Trends ────────────────────────────────────────
+    parser.add_argument("--tech-trends", dest="tech_trends", action="store_true",
+                        help="Tech Trends: what's hot in tech, AI, startups, funding and the economy (last "
+                             "TRENDS_DAYS=14 days) from Hacker News, GitHub, dev.to, Lobsters and news feeds; report "
+                             "under exports/, and X Radar / LinkedIn / Company Intel (--source trends) use the trends. "
+                             "--status shows the last run")
     # ── X Radar ────────────────────────────────────────────
     parser.add_argument("--x-radar", dest="x_radar", action="store_true",
                         help="X Radar: read X searches (hiring posts, people) with the X bot on its separate account")
@@ -188,12 +194,13 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         help="Research companies: founders + socials, public emails, funding, open jobs (YC open data or your domains)",
     )
     parser.add_argument("--source", choices=["yc", "wellfound", "boards", "hn", "remoteintech", "oss", "techstars",
-                                             "vc", "wikidata", "all"],
+                                             "vc", "wikidata", "trends", "all"],
                         default=None,
                         help="Company Intel: where companies come from (yc, wellfound, boards = Himalayas/WWR/…, "
                              "hn = Hacker News \"Who is hiring?\", remoteintech = Remote In Tech list, "
                              "oss = open-source companies, techstars, vc = VC portfolio job boards, "
-                             "wikidata = companies based in --city, all)")
+                             "wikidata = companies based in --city, trends = startups and funded companies from "
+                             "the last --tech-trends run, all)")
     parser.add_argument("--domain", action="append", help="Company Intel: research this domain (repeatable)")
     parser.add_argument("--domains-file", type=str, default=None, help="Company Intel: file with one domain per line")
     parser.add_argument("--regions", type=str, default=None, help="Company Intel: YC regions, e.g. Remote,India")
@@ -397,13 +404,15 @@ def cli(argv: list[str] | None = None) -> None:
 def _route(args: argparse.Namespace) -> None:
     platforms = [n for n, on in (("--naukri", args.naukri), ("--remote-radar", args.remote_radar),
                                  ("--wellfound", args.wellfound), ("--company-intel", args.company_intel),
-                                 ("--x-radar", args.x_radar), ("--x-engage", args.x_engage)) if on]
+                                 ("--x-radar", args.x_radar), ("--x-engage", args.x_engage),
+                                 ("--tech-trends", args.tech_trends)) if on]
     if len(platforms) > 1:
         log.error(f"[CLI ERROR] Pick one platform per run, got: {' '.join(platforms)}")
         sys.exit(2)
     platform = next((name for name, on in (("naukri", args.naukri), ("remote_radar", args.remote_radar),
                                            ("company_intel", args.company_intel),
                                            ("x", args.x_radar or args.x_engage),
+                                           ("tech_trends", args.tech_trends),
                                            ("wellfound", args.wellfound or args.apply_only)) if on), "linkedin")
     if args.do_not_contact or args.allow_contact or args.do_not_contact_list:
         setup_logging("do_not_contact", args.profile, to_file=False)    # list upkeep: console only
@@ -475,6 +484,10 @@ def _route(args: argparse.Namespace) -> None:
     if args.remote_radar:
         from engine.discovery.main import run_pipeline as run_remote_radar_pipeline
         run_remote_radar_pipeline(args)
+        sys.exit(0)
+    if args.tech_trends:
+        from engine.trends.main import run_tech_trends
+        run_tech_trends(args)
         sys.exit(0)
     if args.company_intel:
         from engine.research.main import run_pipeline as run_company_intel_pipeline

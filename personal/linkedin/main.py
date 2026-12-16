@@ -27,6 +27,22 @@ from personal.linkedin.scraper.session_manager import get_authenticated_browser
 log = get_logger(__name__)
 
 
+def add_trend_queries() -> list[str]:
+    """Add the last --tech-trends run's "#hiring #<skill>" searches (TRENDS_FOR_LINKEDIN, on by default)."""
+    try:
+        from engine.trends.main import for_linkedin
+        extra = for_linkedin()
+    except Exception:                                # trends are a bonus: never a reason to stop
+        return []
+    have = {q.strip().lower() for q in Config.LINKEDIN_HASHTAGS}
+    added = [q for q in extra if q.lower() not in have]
+    Config.LINKEDIN_HASHTAGS.extend(added)           # the same list as LINKEDIN_SEARCH_QUERIES
+    if added:
+        log.info(f"[Scraper] 🔥 Tech Trends adds {len(added)} searches: {', '.join(added)} (TRENDS_FOR_LINKEDIN=false "
+                 "turns this off)")
+    return added
+
+
 def rescrape_limit(value) -> int:
     """--rescrape N reads the top N posts of each query; bare --rescrape uses LINKEDIN_RESCRAPE_MAX_POSTS."""
     if isinstance(value, int) and not isinstance(value, bool) and value > 0:
@@ -542,6 +558,8 @@ def run(args: argparse.Namespace) -> None:
         Config.SCRAPE_MODE = False
     elif args.scrape or args.scrape_only:
         Config.SCRAPE_MODE = True
+    if Config.SCRAPE_MODE:
+        add_trend_queries()
     try:
         run_pipeline(scrape_only=args.scrape_only)
     except KeyboardInterrupt:

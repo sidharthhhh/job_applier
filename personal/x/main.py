@@ -768,6 +768,8 @@ def run_x_radar(args) -> RunSummary | None:
         return None
 
     cfg = XConfig.load()
+    if not collect.one_off(args):                      # --keywords / --hashtags: only those, no trends
+        add_trend_searches(cfg)
     store = XStore()                                   # read-only here: last runs and the kept texts
     try:
         last = store.last_runs()
@@ -823,6 +825,25 @@ def run_x_radar(args) -> RunSummary | None:
         views.show_top_discoveries(post_ids=run_post_ids)
     drop_old_text()
     return summary
+
+
+def add_trend_searches(cfg) -> tuple[list[str], list[str]]:
+    """Add the last --tech-trends run's top names / skills and hashtags to this run's keyword searches
+    (TRENDS_FOR_X, on by default). They run with your own searches, first."""
+    try:
+        from engine.trends.main import for_x
+        words, tags = for_x()
+    except Exception:                                  # trends are a bonus: never a reason to stop
+        return [], []
+    have_w = {w.lower() for w in cfg.KEYWORDS}
+    have_t = {t.lower().lstrip("#") for t in cfg.HASHTAGS}
+    words = [w for w in words if w.lower() not in have_w]
+    tags = [t for t in tags if t.lower().lstrip("#") not in have_t]
+    cfg.KEYWORDS = list(cfg.KEYWORDS) + words
+    cfg.HASHTAGS = list(cfg.HASHTAGS) + tags
+    if words or tags:
+        log.info(f"[X Radar] 🔥 Tech Trends adds: {', '.join(words + tags)} (TRENDS_FOR_X=false turns this off)")
+    return words, tags
 
 
 def drop_old_text() -> int:

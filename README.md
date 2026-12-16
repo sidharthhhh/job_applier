@@ -46,6 +46,7 @@ Job hunting turns into a second full-time job: the same searches every morning, 
 | 🌍 | **Remote Radar** | Worldwide remote and contract jobs from 8 public job boards → CSV of apply links + emails | `job-applier --remote-radar` | [Remote Radar](assets/docs/REMOTE_RADAR.md) |
 | 🏢 | **Company Intel** | Researches companies (YC, Wellfound, job boards): founders, public emails, funding, open jobs → outreach you approve | `job-applier --company-intel` | [Company Intel](assets/docs/COMPANY_INTEL.md) |
 | 🐦 | **X Radar** | Hiring posts, founders and startups from X search (separate account) → AI analysis, scores, email drafts, replies you approve, daily digest | `python main.py --x-radar` | [X Radar](assets/docs/X.md) |
+| 🔭 | **Tech Trends** | What tech talked about in the last 2 weeks (skills, AI, startups, funding, economy) from public sources → report, companies for Company Intel, extra X and LinkedIn searches | `python main.py --tech-trends` | [Tech Trends](assets/docs/TECH_TRENDS.md) |
 
 ```mermaid
 flowchart LR
@@ -140,7 +141,7 @@ For LinkedIn, Wellfound and Naukri, save each login once (a browser window opens
 | 🚀 [Getting started](assets/docs/GETTING_STARTED.md) | ⚡ [Usage & cheat sheet](assets/docs/USAGE.md) | 🐳 [Docker & CI/CD](assets/docs/DOCKER_AND_CI.md) |
 | 👤 [Profiles](assets/docs/PROFILES.md) | 💼 [LinkedIn](assets/docs/LINKEDIN.md) · 🌱 [Wellfound](assets/docs/WELLFOUND.md) | 🧩 [Architecture](assets/docs/ARCHITECTURE.md) |
 | 🤖 [AI providers](assets/docs/AI_PROVIDERS.md) | 🇮🇳 [Naukri](assets/docs/NAUKRI.md) · 🌍 [Remote Radar](assets/docs/REMOTE_RADAR.md) | 🔒 [Security & privacy](assets/docs/SECURITY_AND_PRIVACY.md) |
-| | 🏢 [Company Intel](assets/docs/COMPANY_INTEL.md) · 🐦 [X Radar](assets/docs/X.md) | 🆕 [What's new](assets/docs/CHANGELOG.md) |
+| | 🏢 [Company Intel](assets/docs/COMPANY_INTEL.md) · 🐦 [X Radar](assets/docs/X.md) · 🔭 [Tech Trends](assets/docs/TECH_TRENDS.md) | 🆕 [What's new](assets/docs/CHANGELOG.md) |
 
 ---
 

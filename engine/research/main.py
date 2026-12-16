@@ -71,7 +71,7 @@ from engine.research.sources import (
     yc_in_city,
 )
 
-SOURCE_CHOICES = ["yc", "wellfound", "boards", "hn", *LIST_SOURCES, "vc", "wikidata", "all"]
+SOURCE_CHOICES = ["yc", "wellfound", "boards", "hn", *LIST_SOURCES, "vc", "wikidata", "trends", "all"]
 CITY_SOURCES = ("vc", "wikidata")          # part of --source all only when --city is set
 
 log = get_logger(__name__)
@@ -344,7 +344,7 @@ def add_tranco_ranks(profiles: list[dict], db=None, path: str | None = None, dow
 def collect_companies(client, db, args, matcher: Matcher | None = None) -> list[dict]:
     want = Config.SOURCE
     if want == "all":
-        use = {"yc", "wellfound", "boards", "hn", *LIST_SOURCES, *(CITY_SOURCES if matcher else ())}
+        use = {"yc", "wellfound", "boards", "hn", *LIST_SOURCES, "trends", *(CITY_SOURCES if matcher else ())}
     else:
         use = {want}
     if "wikidata" in use and matcher is None:
@@ -379,6 +379,12 @@ def collect_companies(client, db, args, matcher: Matcher | None = None) -> list[
         wd = wikidata_city_companies(client, matcher.metro, metro_geonames(matcher.metro, matcher.gaz, matcher))
         log.info(f"[Company Intel]   Wikidata: {len(wd)} companies based in {city} (newest first)")
         groups.append(wd)
+    if "trends" in use:
+        from engine.trends.main import for_company_intel
+        tr = for_company_intel()
+        log.info(f"[Company Intel]   Tech Trends: {len(tr)} startups / funded companies from the last --tech-trends run"
+                 + ("" if tr else " (none: run --tech-trends first)"))
+        groups.append(tr)
     # Company lists (who exists, not who is hiring): research checks each one's job board afterwards
     for name, label, load in (
         ("remoteintech", "Remote In Tech (remote-friendly companies)", lambda: remoteintech_companies(

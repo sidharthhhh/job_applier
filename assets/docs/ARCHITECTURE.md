@@ -71,7 +71,9 @@ How the pieces fit together, where the code lives, and how runs stay reliable.
 │   │                           # (strict hiring class, code-side checks, labelled posts for --eval-analysis)
 │   ├── browser/                # Shared by the logged-in bots (LinkedIn, X): persistent Chrome profile,
 │   │                           # navigation that survives slow pages, human pauses, banners
-│   └── discovery/              # Remote Radar: public job-board feeds, filters, CSV export
+│   ├── discovery/              # Remote Radar: public job-board feeds, filters, CSV export
+│   └── trends/                 # Tech Trends: public sources (HN, GitHub, dev.to, Lobsters, RSS), trend ranking,
+│                               # companies behind the news, report; feeds X Radar, LinkedIn and Company Intel
 ├── personal/                   # Bots that log in with your own accounts: your use only, never packaged
 │   ├── linkedin/               # Hiring-post scraper, email extractor, sessions, MongoDB, the email pipeline
 │   ├── wellfound/              # Apollo-data scraper, auto-apply, role_filter.py, sessions

@@ -13,6 +13,7 @@ Researches startups for outreach. **Where companies come from** (`--source`):
 | `remoteintech` | ~870 remote-friendly tech companies from [Remote In Tech](https://remoteintech.company/companies/) | One public page. Filtered by `CI_REGIONS`: worldwide companies plus your regions (India counts as Asia) |
 | `oss` | ~1,200 commercial open-source companies from [Awesome-OSS-Companies](https://github.com/Chinstrap-Community/Awesome-OSS-Companies) | One file. Filtered by `CI_COMPANY_KEYWORDS` when set. Its data licence is non-commercial (CC BY-NC 4.0): fine for your own job search, don't republish the list |
 | `techstars` | ~2,800 Techstars portfolio companies from the company sitemap of [Techstars' job board](https://jobs.techstars.com/jobs) | Names only; websites are found like board names below |
+| `trends` | Companies behind the news of your last [Tech Trends](TECH_TRENDS.md) run: funding headlines, Launch HN / Show HN launches, fast-growing open-source orgs | Run `--tech-trends` first (used up to `TRENDS_MAX_AGE_DAYS`, default 7, old). Each company keeps why it was picked (`raised $3B — techcrunch_ai`) |
 | `all` | All of the above, **merged**: one profile per company with every source and job. With `hn` in the mix, the `boards` pass skips `hn_hiring` (the same threads, read more thinly) | |
 | `--domain` / `--domains-file` | Exactly the companies you name | |
 
@@ -71,6 +72,7 @@ python main.py --company-intel --profile myname --source hn --city Bengaluru
 python main.py --company-intel --profile myname --source remoteintech   # remote-friendly companies (Remote In Tech)
 python main.py --company-intel --profile myname --source oss --keywords kubernetes   # open-source companies
 python main.py --company-intel --profile myname --source techstars      # Techstars portfolio companies
+python main.py --company-intel --profile myname --source trends         # companies behind trending news (after --tech-trends)
 python main.py --company-intel --profile myname --source all --limit 100  # everything, merged per company
 python main.py --company-intel --profile myname --limit 100              # more companies
 python main.py --company-intel --profile myname --keywords devops,kubernetes,observability --regions Remote,India

@@ -8,6 +8,7 @@ Scrapes recruiter posts matching `LINKEDIN_SEARCH_QUERIES`, keeps relevant ones 
 python main.py                      # default profile (root .env)
 python main.py --profile devops     # named profile
 ```
+After a [Tech Trends](TECH_TRENDS.md) run (`--tech-trends`, up to 7 days old), the scrape also searches `#hiring #<trend>` for the top 3 skill trends (`TRENDS_LINKEDIN_QUERIES`), after your own queries. The log line `🔥 Tech Trends adds` shows them; `TRENDS_FOR_LINKEDIN=false` turns this off.
 
 ## Dry Run (Recommended First)
 Runs scraping, filtering, email verification, and AI drafting, then prints previews. **No emails are sent and nothing is marked as sent:**

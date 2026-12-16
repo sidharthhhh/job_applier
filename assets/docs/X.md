@@ -69,6 +69,8 @@ Each search combines a field's words with an **intent**, so it finds posts that 
 | `X_KEYWORDS` | `kubernetes, platform engineer, terraform` | words searched on X (comma-separated, about 5 per search), run first. No quotes needed: a phrase is searched as a phrase (a value that starts with `"` is cut off by the .env reader) |
 | `X_HASHTAGS` | `devopsjobs, hiring, #remotejobs` | hashtags searched on X (comma-separated, `#` optional), run first |
 
+After a [Tech Trends](TECH_TRENDS.md) run (`--tech-trends`, up to 7 days old), a normal run also searches the top trend words and hashtags, after yours. The log line `🔥 Tech Trends adds:` shows them. A one-off `--keywords` / `--hashtags` run leaves them out; `TRENDS_FOR_X=false` turns them off.
+
 For one run, target companies, CEOs, CTOs, product launches, a location, or specific keywords/hashtags (the built-in domain packs are left out; city aliases like `Bengaluru` → `(Bengaluru OR Bangalore)` are added automatically):
 
 ```bash

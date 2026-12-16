@@ -23,6 +23,7 @@ New here? Start with **[Getting started](GETTING_STARTED.md)**, then pick the pl
 | 🌍 [Remote Radar](REMOTE_RADAR.md) | Worldwide remote/contract jobs from 8 public job boards → CSV + emails |
 | 🏢 [Company Intel](COMPANY_INTEL.md) | Company and founder research, AI outreach you review before sending |
 | 🐦 [X Radar](X.md) | Hiring posts, people and startups from X search on a separate X account: AI analysis, scores, email drafts, replies you approve, a daily digest |
+| 🔭 [Tech Trends](TECH_TRENDS.md) | Trending skills, AI products, startups, funding and economy news of the last 2 weeks from public sources: a report, companies for Company Intel, extra X and LinkedIn searches |
 
 ## Run in production & go deeper
 

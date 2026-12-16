@@ -131,12 +131,15 @@ Good to know:
 | Remote Radar — Kubernetes only ☸️ | `python main.py --remote-radar --profile devops --k8s` |
 | **X Radar** — hiring posts + people from X search (separate X account) | `python main.py --x-radar --profile devops` |
 | X Radar — check the searches first (opens nothing) | `python main.py --x-radar --profile devops --preview-search` |
+| **Tech Trends** — what tech talked about in the last 2 weeks ➜ report + extra X / LinkedIn searches | `python main.py --tech-trends --profile devops` |
+| Tech Trends — the last run's trends (reads nothing) | `python main.py --tech-trends --profile devops --status` |
 | Save LinkedIn login session | `python scripts/linkedin_login.py --profile devops` |
 | Save Wellfound login session | `python scripts/wellfound_login.py --profile devops` |
 | Save X login session (a separate X account, for [X Radar](X.md)) | `python scripts/x_login.py --profile devops` |
 | **Company Intel**: founders, socials, public emails, funding, open jobs of YC infra startups | `python main.py --company-intel --profile devops` |
 | Company Intel AI outreach: draft ➜ review ➜ send approved | `--company-intel --profile devops --outreach`, then `--outreach --review`, then `--outreach --send` |
 | Company Intel for specific companies | `python main.py --company-intel --domain posthog.com --domain supabase.com` |
+| Company Intel for the companies behind trending news (run Tech Trends first) | `python main.py --company-intel --profile devops --source trends` |
 | Save Naukri login session | `python scripts/naukri_login.py --profile devops` |
 
 
