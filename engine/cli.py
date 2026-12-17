@@ -223,7 +223,9 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
                              "X Radar: search only these words this run, e.g. kubernetes,\"platform engineer\". "
                              "X Trends: what goes viral about these words (X's Top tab)")
     parser.add_argument("--all-companies", action="store_true", help="Company Intel: include YC companies not hiring")
-    parser.add_argument("--refresh", action="store_true", help="Company Intel: re-research recently researched companies")
+    parser.add_argument("--refresh", action="store_true",
+                        help="Company Intel: re-research recently researched companies. --find-email: open the "
+                             "profile again instead of the saved result")
     parser.add_argument("--export-only", action="store_true", help="Company Intel: export all stored companies and exit")
     parser.add_argument("--min-fit", type=int, default=0, metavar="N",
                         help="Company Intel: leave companies with a fit score below N (0-100) out of the export")
@@ -265,6 +267,12 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--dedupe-posts", action="store_true",
                         help="LinkedIn: remove repeat copies of the same post from the database (backup first; "
                              "--dry-run only counts)")
+    parser.add_argument("--find-email", dest="find_email", nargs="+", default=None, metavar="PROFILE",
+                        help="LinkedIn: the email a member shows (Contact info, About, their own website), one "
+                             "profile at a time with your logged-in bot: a link or a name, e.g. "
+                             "https://www.linkedin.com/in/jane-doe or jane-doe (several: one after another)")
+    parser.add_argument("--find-email-file", dest="find_email_file", default=None, metavar="FILE",
+                        help="LinkedIn: --find-email for every profile link in FILE (one per line, # comments)")
     # ── Drafts first: review in your mailbox, then send (every platform) ──
     parser.add_argument("--gmail-drafts", "--draft-only", dest="gmail_drafts", action="store_true",
                         help="Save every email to your mailbox's Drafts folder instead of sending it (any platform). "
@@ -466,6 +474,9 @@ def _route(args: argparse.Namespace) -> None:
         else:
             run_preview_search(args)
         sys.exit(0)
+    if (args.find_email or args.find_email_file) and platforms:
+        log.error("[CLI ERROR] --find-email uses your LinkedIn bot: run it without a platform flag")
+        sys.exit(2)
     if args.drafts or args.send_drafts:
         if platforms:
             log.error("[CLI ERROR] --drafts / --send-drafts work across every platform: run them without a platform flag")
@@ -488,6 +499,12 @@ def _route(args: argparse.Namespace) -> None:
         from engine.core.run_lock import hold_run_lock
         if not hold_run_lock(platform, args.profile):
             sys.exit(0)
+
+    if args.find_email or args.find_email_file:
+        _require_personal("LinkedIn")
+        from personal.linkedin.find_email import run_find_email
+        run_find_email(args)
+        sys.exit(0)
 
     # Route to other platforms if requested
     if args.naukri:

@@ -98,6 +98,47 @@ python main.py --profile devops --dedupe-posts             # clean up
 - The removed copies are written to `exports/duplicate_posts_backup_<database>_<time>.json` first, and the run is logged in `logs/`.
 - Only saved posts change: emails, sent history and replies are untouched. A database shared by several profiles is cleaned once for all of them. Run it while no LinkedIn run is going.
 
+## 📇 A person's email from their profile (`--find-email`)
+Give one LinkedIn profile (or a few, or a file of them); the bot opens each one in turn and keeps an email only where the person shows it. No LinkedIn API, no paid lookup service, nothing guessed.
+```shell
+python main.py --profile devops --find-email https://www.linkedin.com/in/jane-doe
+python main.py --profile devops --find-email jane-doe john-smith        # several: one after another
+python main.py --profile devops --find-email-file people.txt           # one link or name per line, # comments
+python main.py --profile devops --find-email jane-doe --refresh        # look again, ignore the saved result
+```
+For each profile, in your logged-in bot's window, step by step, stopping once the person's own email is found:
+1. **The profile:** name, headline, connection degree, current company, the About section (an email or phone written there, also as `name [at] site [dot] com`), and whether LinkedIn shows a **Message** button (you can message them without connecting) or **Connect**.
+2. **Contact info.** LinkedIn shows the email here mostly to **1st-degree connections**, and only if they allow it. It also reads the phone, websites, X, WhatsApp and other links shown here.
+3. **GitHub**, if they list one: the email they made public on GitHub (GitHub's public API, no key, no login).
+4. **Their own website** (home, `/contact`, `/about`): only an email on the site's own domain or a personal webmail address.
+5. **Their recent posts:** "send your CV to …", a phone number, a booking link.
+6. **Their company**, for people with nothing public of their own. The company's LinkedIn page gives its website, and the bot keeps the company's `careers@` / `hr@` / `hello@` addresses and any address on it that carries the person's name. Each company page is read once a month, however many people work there.
+
+Steps 3–6 are for people you aren't connected with. Phones, WhatsApp, X, booking pages and the like are kept exactly as written, never guessed, completed or contacted by the tool. Each result ends with **👉 Best way**: the most direct channel the person published (their own email, then a company address, a LinkedIn message, a booking page, phone / WhatsApp, X, then a connection request).
+
+Each email is checked (syntax, a mail server for its domain, throwaway and system addresses), marked if it is on your do-not-contact list or already emailed, and saved in your database (`linkedin_email_lookups`) and `exports/linkedin_emails[_<profile>].csv`. Nothing is emailed.
+
+- **One at a time, at a person's pace.** 20–60 s between profiles, at most 30 profiles opened a day (each can mean up to 3 LinkedIn pages: the profile, their posts and the company). A profile looked up in the last 30 days is answered from the database without opening it again.
+- **Stops at any check.** A login, checkpoint or captcha page ends the run. What was found is kept and the rest waits for the next run. The bot never tries to get past one.
+- **Safe website reads.** On LinkedIn only `https://www.linkedin.com/in/<name>/` pages (the profile, Contact info, recent activity) and `https://www.linkedin.com/company/<name>/about/` are opened. A website is read without your LinkedIn cookies, over http(s) on the standard ports, and only if it resolves to a public address (every redirect is checked again). It also has to allow it in robots.txt, be HTML, and be under 600 KB.
+- **Shows what it could read.** Each profile logs `read: name ✓, degree 2nd, about ✓, contact info ✓ (2 links, 1 email)`, so you can tell "no email shown" from "the page wasn't read". A lookup that went wrong (no name, or Contact info didn't open) is tried again on the next run instead of being reused.
+- **Emails and phones stay out of the log files.** The console shows them in full; `logs/` gets masked ones (`j***@acme.io`, `*********210`).
+
+Settings in `profile.env`, all optional:
+```env
+LI_FIND_EMAIL_PER_DAY=30         # profiles opened a day (saved results don't count)
+LI_FIND_EMAIL_GAP_MIN=20         # seconds between two profiles
+LI_FIND_EMAIL_GAP_MAX=60
+LI_FIND_EMAIL_CACHE_DAYS=30      # reuse a lookup this recent (0 = always open)
+LI_FIND_EMAIL_WEBSITES=true      # false = never read the person's website
+LI_FIND_EMAIL_GITHUB=true        # the public email on their GitHub
+LI_FIND_EMAIL_POSTS=true         # their recent posts
+LI_FIND_EMAIL_COMPANY=true       # their company's LinkedIn page and website
+LI_FIND_EMAIL_PHONE_REGION=IN    # numbers written without +country code are read as this country's
+LI_FIND_EMAIL_DEBUG=false        # true = save each page as the bot saw it to logs/find_email_debug/ (if LinkedIn's layout changed)
+```
+Use what you find the way the person meant it to be used, and follow LinkedIn's terms and email rules (CAN-SPAM, GDPR, India's DPDP Act).
+
 ## ☸️ Kubernetes-Only Mode (`--kubernetes` / `--k8s`)
 Targets **only Kubernetes roles**. Everything below is active **only when you pass the flag**. Without it, the normal pipeline runs unchanged.
 
@@ -141,6 +182,7 @@ KUBERNETES_KEYWORDS=kubernetes,k8s,eks,aks,gke,openshift,helm chart,cka,ckad
 | `--query-report` | Per-query scorecard (posts, fit, emails, sent, replied, verdict) + CSV, then exit. Read-only |
 | `--dedupe-posts` | Remove repeat copies of the same post from the database (backup first). With `--dry-run`: count only |
 | `--kubernetes`, `--k8s` | Kubernetes roles only (queries, filter, backlog, availability line) |
+| `--find-email PROFILE [...]`, `--find-email-file FILE` | Look up the email each LinkedIn profile shows (Contact info, About, GitHub, their website, their posts, their company), plus phones and other ways to reach them, one at a time ([details](#-a-persons-email-from-their-profile---find-email)). `--refresh` looks again, `--limit N` takes the first N |
 | `--ai <list>` | AI providers for this run, in order (`bedrock`, `gemini`, `claude`, `openai`/`chatgpt`, `grok`, `ollama`, `assisted`) |
 | `--assisted-site <site>` | Assisted mode: open `chatgpt`, `claude` or `gemini` |
 | `--wellfound` | Run the Wellfound automator instead (same as `python main.py --wellfound`) |

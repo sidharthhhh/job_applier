@@ -61,6 +61,14 @@ class _RedactingFormatter(logging.Formatter):
 
 
 # ── Handlers ────────────────────────────────────────────────
+CONSOLE_ONLY = {"console_only": True}     # log.info(msg, extra=CONSOLE_ONLY): shown, never written to the log file
+
+
+class _NotConsoleOnly(logging.Filter):
+    def filter(self, record: logging.LogRecord) -> bool:
+        return not getattr(record, "console_only", False)
+
+
 class _Console(logging.StreamHandler):
     """Writes to whatever sys.stdout is at that moment (a UTF-8 reconfigured stream, pytest's capture), as print did."""
 
@@ -149,5 +157,6 @@ def setup_logging(platform: str, profile: str | None = None, to_file: bool = Tru
         return None
     file_handler.setFormatter(_RedactingFormatter("%(asctime)s %(levelname)-7s %(where)s | %(message)s",
                                                   "%Y-%m-%d %H:%M:%S"))
+    file_handler.addFilter(_NotConsoleOnly())
     _root.addHandler(file_handler)
     return path
