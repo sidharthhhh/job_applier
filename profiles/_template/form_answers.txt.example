@@ -1,0 +1,19 @@
+# Your own answers to application-form questions (Greenhouse / Lever / Wellfound forms).
+# Copy to profiles/<you>/form_answers.txt. Checked BEFORE any AI: every answer here is one AI call saved, and it's
+# your words, not a guess. One per line:   question words | your answer
+#   • every word on the left must appear in the question (any order, any case); "re:" starts a regex instead
+#     (e.g.  re:\b(?:ai agents?|llms?)\b | <answer>  — keep the spaces around the separating " | ")
+#   • for a list question, the answer must be one of the list's options (else the next matching line is tried)
+#   • first matching line wins: put specific lines above general ones;  \n in an answer = a new line
+# New questions the AI answered (or nobody could) are collected in exports/form_questions_<you>.csv after each run.
+
+# own words | Yes
+# mathematics high school | Top 20% at school
+# native language high school | Top 20% at school
+# rationale high school | <why you picked those, e.g. board exam percentage>
+# homelab | <what you self-host: e.g. k3s cluster with ArgoCD, Prometheus + Grafana, Pi-hole>
+# infrastructure code | <your Terraform / Helm / Ansible experience, 2-4 sentences>
+# site reliability experience | <your SRE / on-call / uptime experience, 2-4 sentences>
+# linux system performs slow | <your first troubleshooting steps>
+# visa sponsorship | No
+# accommodation | No

@@ -8,6 +8,8 @@ Where companies come from:
   • VC portfolio job boards on Getro (Accel, Antler, 3one4…): sitemap + each company's page (city + website)
   • Wikidata (CC0): companies whose headquarters (P159) is in your --city
   • Your own list of domains (--domain / --domains-file)
+  • Large companies and well-known product companies hiring in India, with their job boards (--source mnc:
+    data/mnc_india.txt, or your own list in CI_MNC_FILE)
 List sources say who exists, not who is hiring: every company still goes through the job-board check.
 """
 
@@ -261,6 +263,34 @@ def domain_companies(domains: list[str], domains_file: str | None = None) -> lis
         if d and d not in seen:
             seen.add(d)
             out.append({"domain": d, "name": None, "website": f"https://{d}", "source": "domains"})
+    return out
+
+
+MNC_FILE = Path(__file__).parent / "data" / "mnc_india.txt"
+_BOARD_ENTRY = re.compile(r"^(workday|smartrecruiters|greenhouse|lever|lever_eu|ashby|workable|personio|teamtailor|"
+                          r"pinpoint|gem|polymer):([A-Za-z0-9_.:\-]+)$")
+
+
+def mnc_companies(path: str | Path | None = None) -> list[dict]:
+    """Companies from a list with their job boards ('Name | domain | workday:tenant:wd5:Site'), so research reads
+    the board straight away: a big company's careers page rarely links its board in plain HTML."""
+    file = Path(path) if path else MNC_FILE
+    out, seen = [], set()
+    for line in file.read_text(encoding="utf-8").splitlines():
+        parts = [x.strip() for x in line.split("#")[0].split("|")]
+        if len(parts) < 2 or not parts[0]:
+            continue
+        domain = normalize_domain(parts[1])
+        if not domain or domain in seen:
+            continue
+        boards: dict[str, str] = {}
+        for entry in parts[2:]:
+            m = _BOARD_ENTRY.match(entry)
+            if m:
+                boards.setdefault(m.group(1), m.group(2))
+        seen.add(domain)
+        out.append({"domain": domain, "name": parts[0], "website": f"https://{domain}", "source": "mnc",
+                    "board_info": {"ats_boards": boards}})
     return out
 
 

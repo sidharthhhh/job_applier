@@ -259,6 +259,11 @@ ATS_PATTERNS = {
     "gem": re.compile(r"jobs\.gem\.com/([A-Za-z0-9_\-]+)", re.I),
     "polymer": re.compile(r"jobs\.polymer\.co/([A-Za-z0-9_\-]+)", re.I),
     "smartrecruiters": re.compile(r"(?:jobs|careers)\.smartrecruiters\.com/([A-Za-z0-9_\-]+)", re.I),
+    # tenant.wdN.myworkdayjobs.com/[en-US/]Site and wdN.myworkdaysite.com/[en-US/]recruiting/tenant/Site
+    "workday": re.compile(r"\b([a-z0-9][a-z0-9\-]*)\.(wd\d{1,3})\.myworkdayjobs\.com/(?:[a-z]{2}-[A-Za-z]{2}/)?"
+                          r"(?!wday/)([A-Za-z0-9_\-]+)", re.I),
+    "workday_site": re.compile(r"\b(wd\d{1,3})\.myworkdaysite\.com/(?:[a-z]{2}-[A-Za-z]{2}/)?recruiting/"
+                               r"([a-z0-9][a-z0-9\-]*)/([A-Za-z0-9_\-]+)", re.I),
     "wellfound": re.compile(r"(?:wellfound|angel)\.co/company/([A-Za-z0-9_\-]+)/jobs", re.I),
 }
 # j = a Workable job link; www/app/cdn/scripts… = the ATS's own hosts, not a company's board
@@ -275,14 +280,27 @@ def security_txt_hiring(text: str) -> list[str]:
     return list(dict.fromkeys(m.group(1).rstrip(".,;") for m in _HIRING_LINE.finditer(text or "")))[:3]
 
 
+def ats_token(name: str, m: re.Match) -> tuple[str, str] | None:
+    """(board, token) for one ATS_PATTERNS match, or None for an ATS's own pages. Workday boards need three parts:
+    tenant:wdN:site (wdN.myworkdaysite.com boards add ':myworkdaysite')."""
+    if name == "workday":
+        tenant, wd, site = m.groups()
+        return ("workday", f"{tenant.lower()}:{wd.lower()}:{site}") if site.lower() not in _ATS_NOISE else None
+    if name == "workday_site":
+        wd, tenant, site = m.groups()
+        return "workday", f"{tenant.lower()}:{wd.lower()}:{site}:myworkdaysite"
+    token = m.group(1).strip("/").split("/")[0]
+    return (name, token) if token.lower() not in _ATS_NOISE else None
+
+
 def detect_ats(html: str) -> dict[str, str]:
     """{'greenhouse': 'acme', ...} — job board systems linked from the site."""
     out: dict[str, str] = {}
     for name, pat in ATS_PATTERNS.items():
         for m in pat.finditer(html):
-            token = m.group(1).strip("/").split("/")[0]
-            if token.lower() not in _ATS_NOISE:
-                out.setdefault(name, token)
+            hit = ats_token(name, m)
+            if hit:
+                out.setdefault(*hit)
                 break
     return out
 

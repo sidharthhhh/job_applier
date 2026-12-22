@@ -87,6 +87,8 @@ def check_board_link(info: dict, url: str, boards: BoardCache, keywords: list[st
     if info.get("job_id"):
         jid = info["job_id"].lower()
         job = next((j for j in jobs if jid in str(j.get("url") or "").lower()), None)
+        if job is None and getattr(jobs, "partial", False):
+            return {"state": "unchecked", "note": "the company's job board is too big to read whole: open the link"}
         if job is None:
             return {"state": "closed", "note": "this job is no longer on the company's job board"}
         view = _job_view(job, keywords, max_exp)
@@ -129,7 +131,7 @@ def check_link(rec: dict, client, boards: BoardCache, keywords: list[str], max_e
             url = final
             if info["kind"] == "social":
                 return {**out, "state": "not_apply", "note": "the short link leads to a social / chat page"}
-        if info["kind"] == "ats" and info["ats"] in JOB_FETCHERS:
+        if info["kind"] == "ats" and info["ats"] in JOB_FETCHERS and info.get("token"):
             return {**out, **check_board_link(info, url, boards, keywords, max_exp)}
         if info["kind"] in ("careers", "company"):
             return {**out, **check_page(client, url, boards, keywords, max_exp)}

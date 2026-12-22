@@ -19,7 +19,7 @@ from __future__ import annotations
 import re
 from urllib.parse import parse_qsl, urlencode, urlparse, urlunparse
 
-from engine.research.extractors import _ATS_NOISE, ATS_PATTERNS
+from engine.research.extractors import ATS_PATTERNS, ats_token
 
 # Short-link hosts. LinkedIn's own (lnkd.in) are never followed automatically: its robots.txt forbids it.
 SHORTENERS = {
@@ -49,7 +49,7 @@ FORM_PATTERNS = (
 )
 # Job boards without a public feed here: the link is still labelled as a job board (no details read)
 OTHER_ATS = {
-    "smartrecruiters": re.compile(r"(^|\.)smartrecruiters\.com$"),
+    "smartrecruiters": re.compile(r"(^|\.)smartrecruiters\.com$"),        # a link with no board name in it
     "workday": re.compile(r"\.myworkdayjobs\.com$|\.myworkdaysite\.com$"),
     "keka": re.compile(r"\.keka\.com$"),
     "darwinbox": re.compile(r"\.darwinbox\.(in|com)$"),
@@ -94,6 +94,8 @@ JOB_ID_PATTERNS = {
     "pinpoint": re.compile(r"/postings/([0-9a-f\-]{20,})", re.I),
     "gem": re.compile(r"jobs\.gem\.com/[^/]+/([A-Za-z0-9\-]{8,})", re.I),
     "polymer": re.compile(r"jobs\.polymer\.co/[^/]+/(\d+)", re.I),
+    "smartrecruiters": re.compile(r"smartrecruiters\.com/[^/]+/(\d{6,})", re.I),
+    "workday": re.compile(r"/job/[^?#]*_([A-Za-z0-9\-]+)(?:[/?#]|$)", re.I),
 }
 
 
@@ -149,10 +151,9 @@ def ats_of(url: str) -> tuple[str, str] | None:
         if name in ("wellfound",):
             continue
         m = pat.search(url)
-        if m:
-            token = m.group(1).strip("/").split("/")[0]
-            if token and token.lower() not in _ATS_NOISE:
-                return name, token
+        hit = ats_token(name, m) if m else None
+        if hit and hit[1]:
+            return hit
     return None
 
 

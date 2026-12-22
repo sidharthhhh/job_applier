@@ -14,7 +14,8 @@ Researches startups for outreach. **Where companies come from** (`--source`):
 | `oss` | ~1,200 commercial open-source companies from [Awesome-OSS-Companies](https://github.com/Chinstrap-Community/Awesome-OSS-Companies) | One file. Filtered by `CI_COMPANY_KEYWORDS` when set. Its data licence is non-commercial (CC BY-NC 4.0): fine for your own job search, don't republish the list |
 | `techstars` | ~2,800 Techstars portfolio companies from the company sitemap of [Techstars' job board](https://jobs.techstars.com/jobs) | Names only; websites are found like board names below |
 | `trends` | Companies behind the news of your last [Tech Trends](TECH_TRENDS.md) run: funding headlines, Launch HN / Show HN launches, fast-growing open-source orgs | Run `--tech-trends` first (used up to `TRENDS_MAX_AGE_DAYS`, default 7, old). Each company keeps why it was picked (`raised $3B — techcrunch_ai`) |
-| `all` | All of the above, **merged**: one profile per company with every source and job. With `hn` in the mix, the `boards` pass skips `hn_hiring` (the same threads, read more thinly) | |
+| `mnc` | Large companies and well-known product companies hiring in India, each with its job board (Workday, SmartRecruiters, Greenhouse, Lever, Ashby). The built-in list is [`engine/research/data/mnc_india.txt`](../../engine/research/data/mnc_india.txt); `CI_MNC_FILE` uses your own | Not part of `all` (big companies, many jobs each). See [Large companies](#large-companies---source-mnc) below |
+| `all` | All of the above except `mnc`, **merged**: one profile per company with every source and job. With `hn` in the mix, the `boards` pass skips `hn_hiring` (the same threads, read more thinly) | |
 | `--domain` / `--domains-file` | Exactly the companies you name | |
 
 For `wellfound` / `boards` / `hn`, only companies with at least one job matching **your** roles are kept, ranked by number of matching openings. The lists (`remoteintech`, `oss`, `techstars`) say who exists, not who is hiring: research checks each company's own job board, and companies with open roles for you come first in the export and outreach. Boards and Techstars list company *names*, so the website is found automatically:
@@ -24,6 +25,34 @@ For `wellfound` / `boards` / `hn`, only companies with at least one job matching
 4. Clearbit's public company autocomplete (unofficial, so it is tried last)
 
 Search and Clearbit candidates are **verified** (the homepage must mention the company by name), and every result is cached. Companies whose website can't be found still appear in the export with their listed jobs.
+
+#### Large companies (`--source mnc`)
+Big companies rarely link their job board in a careers page's plain HTML, so each line of the list names the board directly:
+```
+Nvidia | nvidia.com | workday:nvidia:wd5:NVIDIAExternalCareerSite
+Bosch  | bosch.com  | smartrecruiters:BoschGroup
+Stripe | stripe.com | greenhouse:stripe
+```
+- **Workday** (`tenant.wdN.myworkdayjobs.com/Site` → `workday:tenant:wdN:Site`): the JSON the career site's own search page reads. The site's robots.txt is checked first. Only jobs in your countries are read, using the board's own location filter (`CI_JOB_COUNTRIES`, default: the countries in `CI_REGIONS`, so `India`). At most 200 jobs per board, newest first; if more are open, your job keywords are searched for instead. Titles that match your keywords get their job page read too (every location, posting date, years of experience).
+- **SmartRecruiters** (`jobs.smartrecruiters.com/<Company>` → `smartrecruiters:<Company>`): the public Posting API, filtered by country; "Entry Level" postings count as 0 years.
+- **Your own list:** same format, one company per line, in a file you point `CI_MNC_FILE` at. Find a company's board by opening one of its job ads: the address shows `myworkdayjobs.com`, `smartrecruiters.com`, `greenhouse.io`, `lever.co` or `ashbyhq.com`.
+- Workday and SmartRecruiters links are now also read when a careers page or a post links them (any `--source`, and `--apply-links`).
+- Every run writes **`company_intel_jobs_<source>_<time>.csv`** next to the company export: one row per role that fits you (company, title, locations, workplace, years asked, level, posted, board, apply link), newest first. Applying stays with you: Workday and most big boards need an account per company.
+
+#### Apply on Greenhouse / Lever (`--ats-apply`)
+```
+python main.py --ats-apply --profile you --limit 3 --dry-run   # fill forms, send nothing: check the answers
+python main.py --ats-apply --profile you --limit 5             # apply
+```
+- **Which jobs:** the Greenhouse and Lever roles Company Intel saved (any `--source`, e.g. `mnc`), plus Greenhouse / Lever links from your saved posts that `--apply-links` found open and fitting you. Each one is checked again for this profile: your job keywords and experience, the role guardrail (your roles or similar ones), and your countries (`CI_JOB_COUNTRIES`: an office there, or remote open to it). Locations are placed from your country's city names, well-known cities worldwide (Toronto, Seattle, London, ...), US state codes ("Austin, TX") and words like "US Remote" or "Home based - APAC", plus the GeoNames city list if Company Intel downloaded it. A job whose location still can't be placed (e.g. "N/A") is skipped unless `ATS_UNKNOWN_LOCATION=true`. Newest first.
+- **How:** the company's own public form, in a visible browser window. Answers come from your profile (name, email, phone, links, experience, notice period, pay, current company), then AI for the rest, and "prefer not to say" for diversity questions. Cover-letter boxes get a short note. Your resume is uploaded from `RESUME_PATH`.
+- **Greenhouse forms are read from Greenhouse's own question list** (the job board's public API): the exact wording and options of every question, filled by the field's id. School, degree and discipline come from `UNIVERSITY`, `DEGREE`, `DISCIPLINE`; the phone's country from `YOUR_COUNTRY`.
+- **Your own answers first:** `profiles/<you>/form_answers.txt`, one `question words | answer` per line (see [form_answers.txt.example](../../profiles/_template/form_answers.txt.example)). They're used before any rule or AI, on every platform's forms. AI answers to list questions are remembered for the run, so the same question on the next form costs no AI call. After each run, `exports/form_questions_<you>.csv` lists the questions the AI answered or nobody could: copy the ones you care about into your answers file.
+- **Resume:** uploaded from `RESUME_PATH` once the page has finished loading, then checked: the form must show the file (tried up to 3 times). It is checked again just before sending, and a form without your resume is never sent (it waits for you, or is listed as 🙋).
+- **Sent only when complete.** A required question your profile can't answer, a captcha or an emailed code is never worked around. The window waits for you to finish it and press Submit (`ATS_WAIT_FOR_YOU_SECONDS`, default 180). Otherwise the job is listed at the end as 🙋 with its link, and isn't opened again.
+- **Limits:** `ATS_MAX_APPLIES_PER_DAY` (default 15), `ATS_MAX_PER_COMPANY` (default 2 within 30 days, so one company doesn't get every role from you; the run's summary counts the roles held back as "at the company limit"), `--limit N` per run. `--dry-run` / `DRY_RUN` fills forms without sending. `ATS_HEADLESS=true` hides the window, but then nobody can finish a captcha.
+- **Closed jobs:** saved job lists go stale. A Greenhouse job is checked with the public API before its page opens, and a job the API no longer has is marked 🚫 *closed* without opening it. Other jobs are closed when the page says so or sends you back to the company's job list. Closed jobs are saved and skipped next time. Run Company Intel again (e.g. `--source mnc`) to refresh the lists.
+- **Record:** every outcome is saved in `ats_applications` (one per job per profile, so a job is never applied to twice) and exported to `exports/ats_apply_<profile>_<time>.csv`. A job applied to from an apply link is marked `applied` there too.
 
 #### HN "Who is hiring?" (`--source hn`)
 
@@ -44,7 +73,7 @@ For each company it collects:
 | **Founders** + their **LinkedIn / X / GitHub** | Wikidata (CC0 open data, reliable) · the site's schema.org `founder` data (reliable) · team/about pages (best-effort) |
 | **Public emails** (careers@, founders@, hello@…) | Only addresses the company publishes itself: website, schema.org, its job listings. **Nothing is guessed.** Each is tagged role/personal/external with an MX (mail server) check; a domain whose MX record says it takes no mail ("Null MX") fails it. A GitHub org's public address is shown for context but **never emailed**: GitHub's terms forbid using it for unsolicited email |
 | Company socials | LinkedIn, X, GitHub, Instagram, YouTube, Facebook, Crunchbase, Wellfound links on the site |
-| **Open jobs** (filtered to your roles) | Official public job-board APIs and feeds: Greenhouse, Lever (including its EU boards), Ashby, Workable, Personio, Teamtailor, Pinpoint, Gem and Polymer. Without a known board, the schema.org `JobPosting` data on the careers page is used. Only job fields are kept, never the recruiter names some feeds include. Boards are found from the careers page, the `Hiring:` line of the site's `security.txt`, or by trying the company's name (a guessed board is accepted only when its company name matches). Ashby roles hidden from the public board are skipped, hybrid roles are not counted as remote, and pay ranges are kept when the board publishes them |
+| **Open jobs** (filtered to your roles) | Official public job-board APIs and feeds: Greenhouse, Lever (including its EU boards), Ashby, Workable, Personio, Teamtailor, Pinpoint, Gem, Polymer and SmartRecruiters, plus Workday career sites (robots.txt-checked, your countries only). Without a known board, the schema.org `JobPosting` data on the careers page is used. Only job fields are kept, never the recruiter names some feeds include. Boards are found from the careers page, the `Hiring:` line of the site's `security.txt`, or by trying the company's name (a guessed board is accepted only when its company name matches). Ashby roles hidden from the public board are skipped, hybrid roles are not counted as remote, and pay ranges are kept when the board publishes them |
 | **Company profile**: tagline, overview, industries, stage, team size, HQ, founded | Homepage meta/Open Graph tags + schema.org + YC dataset |
 | **Products**: names, descriptions, key features | Product/features/platform pages (headings) + schema.org `Product`/`SoftwareApplication` |
 | **Pricing**: free tier, trial, open source, usage-based, plan names, price points, "contact sales" | The pricing page |
@@ -73,6 +102,7 @@ python main.py --company-intel --profile myname --source remoteintech   # remote
 python main.py --company-intel --profile myname --source oss --keywords kubernetes   # open-source companies
 python main.py --company-intel --profile myname --source techstars      # Techstars portfolio companies
 python main.py --company-intel --profile myname --source trends         # companies behind trending news (after --tech-trends)
+python main.py --company-intel --profile myname --source mnc --limit 100  # large companies hiring in India
 python main.py --company-intel --profile myname --source all --limit 100  # everything, merged per company
 python main.py --company-intel --profile myname --limit 100              # more companies
 python main.py --company-intel --profile myname --keywords devops,kubernetes,observability --regions Remote,India
@@ -85,7 +115,7 @@ python main.py --company-intel --status                                    # sto
 python main.py --company-intel --export-only                               # export everything stored
 ```
 
-Settings (optional, in your profile env): `CI_SOURCE` (yc/wellfound/boards/hn/remoteintech/oss/techstars/vc/wikidata/all), `CI_BOARDS`, `CI_HN_MONTHS` (1–6, default 2), `CI_BOARD_SEARCH_KEYWORDS` (default: `RR_SEARCH_KEYWORDS`), `CI_BOARD_CATEGORIES` (default: `RR_BOARD_CATEGORIES`), `CI_COMPANY_KEYWORDS` (default: none, so any startup), `CI_REGIONS`, `CI_LIMIT`, `CI_JOB_KEYWORDS`, `CI_MAX_TEAM_SIZE`, `CI_WORKERS`, `CI_MAX_PAGES_PER_SITE`, `CI_REFRESH_DAYS`, `CI_USE_WIKIDATA`, `CI_USE_GITHUB`, `CI_USE_FEEDS`, `CI_USE_HN`, `CI_USE_DNS`, `CI_USE_RDAP`, `CI_USE_FUNDING_NEWS`, `CI_TRACK_JOBS`, `CI_AI_SUMMARY` (default `true`), `CI_USE_NEWS`, `CI_USE_TRANCO` (default `false`), the [web search](#-web-search-optional-your-own-key) settings, and `GITHUB_TOKEN`. **Set a `GITHUB_TOKEN`** (a free personal access token with no scopes is enough): without it GitHub allows only 60 requests per hour, and with 2 per company (org + repos) the open-source/email lookups stop after ~30 companies.
+Settings (optional, in your profile env): `CI_SOURCE` (yc/wellfound/boards/hn/remoteintech/oss/techstars/vc/wikidata/mnc/all), `CI_MNC_FILE`, `CI_JOB_COUNTRIES`, `CI_BOARDS`, `CI_HN_MONTHS` (1–6, default 2), `CI_BOARD_SEARCH_KEYWORDS` (default: `RR_SEARCH_KEYWORDS`), `CI_BOARD_CATEGORIES` (default: `RR_BOARD_CATEGORIES`), `CI_COMPANY_KEYWORDS` (default: none, so any startup), `CI_REGIONS`, `CI_LIMIT`, `CI_JOB_KEYWORDS`, `CI_MAX_TEAM_SIZE`, `CI_WORKERS`, `CI_MAX_PAGES_PER_SITE`, `CI_REFRESH_DAYS`, `CI_USE_WIKIDATA`, `CI_USE_GITHUB`, `CI_USE_FEEDS`, `CI_USE_HN`, `CI_USE_DNS`, `CI_USE_RDAP`, `CI_USE_FUNDING_NEWS`, `CI_TRACK_JOBS`, `CI_AI_SUMMARY` (default `true`), `CI_USE_NEWS`, `CI_USE_TRANCO` (default `false`), the [web search](#-web-search-optional-your-own-key) settings, and `GITHUB_TOKEN`. **Set a `GITHUB_TOKEN`** (a free personal access token with no scopes is enough): without it GitHub allows only 60 requests per hour, and with 2 per company (org + repos) the open-source/email lookups stop after ~30 companies.
 
 ## 🎯 Fit score (why this company ranks here)
 

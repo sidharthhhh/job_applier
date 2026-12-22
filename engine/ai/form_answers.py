@@ -175,7 +175,7 @@ def _range_contains(option: str, value: float) -> bool:
 
 def _days(text: str) -> float | None:
     t = _norm(text)
-    if re.search(r"immediate|asap|right away|now\b|0 days?", t):
+    if re.search(r"immediate|asap|right away|\bnow\b|(?<![\d.])0 days?", t):   # not the "0 days" in "30 days"
         return 0.0
     n = _num(t)
     if n is None:
@@ -208,7 +208,8 @@ def rule_answer(q: dict, p: dict, job: dict) -> tuple[object, str] | None:
     # EEO: never answered on the candidate's behalf beyond "prefer not to say"
     if re.search(EEO_RE, text):
         if kind in OPTION_KINDS:
-            opt = find_option(options, r"prefer not|decline|don't wish|do not wish|not to (?:say|disclose|answer)|rather not")
+            opt = find_option(options, r"prefer not|decline|don'?t (?:wish|want)|do not (?:wish|want)|"
+                                       r"not to (?:say|disclose|answer)|rather not")
             return (opt, "rule") if opt else ("", "missing")
         return "", "missing"
 
@@ -240,6 +241,22 @@ def rule_answer(q: dict, p: dict, job: dict) -> tuple[object, str] | None:
             return p.get("last_name") or "", "rule"
         if re.search(r"full name|^your name|^name\b", text):
             return p.get("name") or "", "rule"
+        if re.search(r"\b(?:university|college|school|institut(?:e|ion))\b", text) and p.get("university") \
+                and not re.search(r"high school|secondary|perform|grade|result|why|describe", text):
+            return p["university"], "rule"
+        if re.search(r"discipline|field of study|\bmajor\b|speciali[sz]ation", text) and p.get("discipline"):
+            return p["discipline"], "rule"
+        if re.search(r"degree (?:result|grade|class|classification)|\bcgpa\b|\bgpa\b|university (?:result|grade)|"
+                     r"(?:degree|graduation) (?:percentage|score|marks)", text) and p.get("degree_result"):
+            return p["degree_result"], "rule"
+        if re.search(r"nationality|citizenship", text) and p.get("nationality"):
+            return p["nationality"], "rule"
+        if re.search(r"how did you (?:hear|find|learn|get to know)", text) and p.get("how_heard"):
+            return p["how_heard"], "rule"
+        if re.search(r"current (?:company|employer|organi[sz]ation)|present (?:company|employer)|"
+                     r"^(?:company|employer)(?: name)?\b", text) and not re.search(r"why|about|tell", text):
+            # only your own: no current company set → left for you (a fresher answers it themselves)
+            return (p["current_company"], "rule") if p.get("current_company") else ("", "missing")
         if re.search(r"time ?zone", text) and p.get("timezone"):
             return p["timezone"], "rule"
         if re.search(r"current (?:ctc|salary|compensation|pay)", text):
@@ -267,10 +284,36 @@ def rule_answer(q: dict, p: dict, job: dict) -> tuple[object, str] | None:
         return None
 
     if kind in OPTION_KINDS and options:
-        if re.search(r"how did you (?:hear|find)|where did you (?:hear|find)|source", text):
-            opt = find_option(options, r"wellfound|angel ?list|job board|online|website|other")
+        if re.search(r"how did you (?:hear|find|learn|get to know)|where did you (?:hear|find)|source", text):
+            opt = (closest_option(p.get("how_heard") or "", options)
+                   or find_option(options, r"wellfound|angel ?list|job board|online|website|other"))
             if opt:
                 return opt, "rule"
+        if re.search(r"nationality|citizenship", text) and p.get("nationality"):
+            opt = closest_option(p["nationality"], options)
+            if opt:
+                return opt, "rule"
+        if re.search(r"\bcountry\b", text) and not re.search(r"code|dial|authori|sponsor|visa|relocat|outside|other than",
+                                                              text) and p.get("country"):
+            opt = closest_option(p["country"], options)
+            if opt:
+                return opt, "rule"
+        if re.search(CONSENT_RE, text) or re.search(r"privacy (?:notice|policy)|have read", text):
+            opt = find_option(options, r"^(?:i )?(?:acknowledge|confirm|agree|accept|consent|i have read|yes)\b")
+            if opt:
+                return opt, "rule"
+        if re.search(r"^degree\b|degree (?:type|level)|highest (?:degree|qualification|level of education)", text) \
+                and (p.get("degree") or p.get("highest_qualification")):
+            opt = closest_option(p.get("degree") or "", options) or closest_option(p.get("highest_qualification") or "", options)
+            if opt:
+                return opt, "rule"
+        if re.search(r"discipline|field of study|\bmajor\b|speciali[sz]ation", text) and p.get("discipline"):
+            opt = closest_option(p["discipline"], options)
+            if opt:
+                return opt, "rule"
+        if re.search(r"\btravel|meet in person|in[- ]person (?:meet|event|gathering)", text) and is_yes_no(options) \
+                and p.get("willing_to_travel") is not None:
+            return (yes_option(options) if p["willing_to_travel"] else no_option(options)), "rule"
         if re.search(r"notice|when can you (?:start|join)|start date|availability|joining", text) and not is_yes_no(options):
             want = _num(p.get("notice_days")) if p.get("notice_days") not in (None, "") else None
             if p.get("immediate_joiner"):
@@ -525,6 +568,50 @@ def _memory_key(q: dict) -> tuple | None:
     return q["kind"], text, tuple(_norm(o) for o in q.get("options") or [])
 
 
+def _words_hit(pattern: str, text: str) -> bool:
+    """A saved answer's question words: every word appears in the question ('re:' starts a regex)."""
+    if pattern.lower().startswith("re:"):
+        try:
+            return bool(re.search(pattern[3:].strip(), text, re.I))
+        except re.error:
+            return False
+    words = re.findall(r"[a-z0-9+#/]+", pattern.lower())
+    return bool(words) and all(re.search(r"(?<![a-z0-9])" + re.escape(w), text) for w in words)
+
+
+def closest_option(value: str, options: list[str]) -> str | None:
+    """The option that is the given answer: same text, then one starting with it, then one containing it."""
+    v = _norm(value)
+    if not v:
+        return None
+    for test in (lambda o: _norm(o) == v, lambda o: _norm(o).startswith(v), lambda o: v in _norm(o),
+                 lambda o: _norm(o) in v and len(_norm(o)) > 2):
+        hit = next((o for o in options if test(o)), None)
+        if hit:
+            return hit
+    return None
+
+
+def saved_answer(q: dict, p: dict):
+    """Your own answer from form_answers.txt (the first line whose words are all in the question), or None."""
+    saved = p.get("saved_answers") or []
+    if not saved:
+        return None
+    text = _norm(q.get("question")) + " " + _norm(q.get("placeholder"))
+    for pattern, answer in saved:
+        if not _words_hit(pattern, text):
+            continue
+        if q["kind"] in OPTION_KINDS and q.get("options"):
+            opt = closest_option(answer, q["options"])
+            if opt:
+                return opt
+            continue                        # this answer isn't one of the options: try the next line
+        if q["kind"] == "checkbox":
+            return _norm(answer) in ("yes", "true", "1", "y", "agree", "✔")
+        return answer
+    return None
+
+
 def answer_questions(questions: list[dict], p: dict, job: dict, intro_note: str = "", generate=None,
                      memory: dict | None = None):
     """Returns (answers, logs). answers: {qid: {"value", "source"}}.
@@ -532,6 +619,10 @@ def answer_questions(questions: list[dict], p: dict, job: dict, intro_note: str 
     answers: dict[str, dict] = {}
     pending: list[dict] = []
     for q in questions:
+        mine = saved_answer(q, p)
+        if mine not in (None, ""):
+            answers[q["qid"]] = {"value": mine, "source": "saved"}
+            continue
         if intro_note and wants_intro_note(q, p):
             answers[q["qid"]] = {"value": intro_note, "source": "intro note"}
             continue

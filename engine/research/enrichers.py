@@ -2,9 +2,10 @@
 engine/research/enrichers.py
 Public, official APIs used to enrich a company:
   • Job boards: the public posting APIs / feeds that applicant-tracking systems publish for career pages
-    (Greenhouse, Lever incl. EU, Ashby, Workable, Personio, Teamtailor, Pinpoint, Gem, Polymer), plus the
-    schema.org JobPosting data on a careers page, so "is this company hiring for my role?" is answered from the
-    company's own listings. Only job fields are kept (never the recruiter names some feeds include).
+    (Greenhouse, Lever incl. EU, Ashby, Workable, Personio, Teamtailor, Pinpoint, Gem, Polymer, SmartRecruiters,
+    and the Workday career sites many large companies use), plus the schema.org JobPosting data on a careers page,
+    so "is this company hiring for my role?" is answered from the company's own listings. Only job fields are kept
+    (never the recruiter names some feeds include).
   • Wikidata (CC0 open data): founders + their X / LinkedIn / GitHub, inception, employees, market cap
   • GitHub public org API: blog, X handle, repos (its public email is context only, never an outreach address)
 """
@@ -14,6 +15,8 @@ from __future__ import annotations
 import html as html_lib
 import json
 import re
+from collections.abc import Callable
+from datetime import UTC, datetime, timedelta
 
 from engine.research.extractors import JSONLD_RE, html_to_text
 from engine.research.places import COUNTRIES, norm, workplace_of
@@ -237,6 +240,175 @@ def fetch_polymer(client, token: str) -> list[dict]:
     return jobs
 
 
+class PartialJobs(list):
+    """The jobs read from a board too big to read whole (a big company's Workday site): a job missing from it may
+    still be open."""
+    partial = True
+
+
+def _country_codes(countries) -> list[str]:
+    return list(dict.fromkeys(c for c in (_country_code(x) for x in countries or []) if c))
+
+
+# ── SmartRecruiters (public Posting API) ────────────────────
+SR_PAGE = 100
+SR_MAX_PAGES = 3                     # per country: at most 300 newest postings, then your roles are searched for
+_SR_ENTRY = {"internship", "entry_level"}
+
+
+def fetch_smartrecruiters(client, token: str, keywords=None, countries=None) -> list[dict]:
+    """SmartRecruiters' documented public Posting API (no key). countries narrows to those countries' postings;
+    a board with more than SR_MAX_PAGES pages is searched for your keywords instead."""
+    url = f"https://api.smartrecruiters.com/v1/companies/{token}/postings"
+    rows: dict[str, dict] = {}
+    partial = False
+    codes: list[str | None] = [*_country_codes(countries)[:3]] or [None]
+    for code in codes:
+        base = {"limit": SR_PAGE, **({"country": code.lower()} if code else {})}
+        total = 0
+        for page in range(SR_MAX_PAGES):
+            data = client.get_json(url, params={**base, "offset": page * SR_PAGE}) or {}
+            items = [j for j in data.get("content") or [] if isinstance(j, dict)]
+            total = total or int(data.get("totalFound") or 0)
+            rows.update((str(j.get("id")), j) for j in items)
+            if len(items) < SR_PAGE:
+                break
+        if total > SR_PAGE * SR_MAX_PAGES:
+            partial = True
+            for q in (keywords or [])[:4]:
+                data = client.get_json(url, params={**base, "q": q}) or {}
+                rows.update((str(j.get("id")), j) for j in data.get("content") or [] if isinstance(j, dict))
+    jobs = PartialJobs() if partial else []
+    for jid, j in rows.items():
+        loc = j.get("location") or {}
+        place = loc.get("fullLocation") or ", ".join(str(loc[k]) for k in ("city", "region", "country") if loc.get(k))
+        place = re.sub(r",\s*,", ",", str(place)).strip(", ")
+        mode = "remote" if loc.get("remote") else "hybrid" if loc.get("hybrid") else None
+        company = (j.get("company") or {}).get("identifier") or token
+        job = _job(j.get("name"), place, f"https://jobs.smartrecruiters.com/{company}/{jid}",
+                   (j.get("department") or {}).get("label") or "", j.get("releasedDate"), mode == "remote" if mode else None,
+                   workplace=mode, country=loc.get("country"))
+        level = (j.get("experienceLevel") or {}).get("id") or ""
+        if level in _SR_ENTRY:
+            job["min_experience"] = 0
+        job["level"] = (j.get("experienceLevel") or {}).get("label") or ""
+        jobs.append(job)
+    return jobs
+
+
+# ── Workday career sites (*.myworkdayjobs.com) ──────────────
+# The JSON a Workday career site's own job search page reads. Token: tenant:wdN:site (wdN.myworkdaysite.com
+# boards add ":myworkdaysite"). robots.txt is checked first; requests are spaced like every other request.
+WD_PAGE = 20                         # Workday's page size
+WD_MAX_JOBS = 200                    # newest first: at most 10 list pages per board, then your roles are searched for
+WD_DETAILS = 25                      # job pages read for titles that match your keywords (all locations, experience)
+_WD_POSTED = re.compile(r"posted\s+(today|yesterday|(\d+)\+?\s+days?\s+ago)", re.I)
+
+
+def workday_urls(token: str) -> tuple[str, str]:
+    """(API base, career site URL) for a Workday token."""
+    tenant, wd, site, *rest = [*token.split(":"), "", ""][:4]
+    if rest and rest[0] == "myworkdaysite":
+        return f"https://{wd}.myworkdaysite.com/wday/cxs/{tenant}/{site}", f"https://{wd}.myworkdaysite.com/recruiting/{tenant}/{site}"
+    return f"https://{tenant}.{wd}.myworkdayjobs.com/wday/cxs/{tenant}/{site}", f"https://{tenant}.{wd}.myworkdayjobs.com/{site}"
+
+
+def _workday_posted(text: str | None) -> str | None:
+    """'Posted 3 Days Ago' → that date ('30+ Days Ago' → 30 days ago, the most Workday says)."""
+    m = _WD_POSTED.search(text or "")
+    if not m:
+        return None
+    days = 0 if m.group(1).lower() == "today" else 1 if m.group(1).lower() == "yesterday" else int(m.group(2))
+    return (datetime.now(UTC) - timedelta(days=days)).date().isoformat()
+
+
+def _workday_country_facets(facets, countries) -> dict[str, list[str]]:
+    """The board's own location filter values named exactly like one of your countries ('India')."""
+    want = {norm(c) for c in countries or [] if c}
+    out: dict[str, list[str]] = {}
+    stack = [(f, None) for f in facets or [] if isinstance(f, dict)]
+    while stack:
+        node, parent = stack.pop()
+        param = node.get("facetParameter") or parent
+        for v in node.get("values") or []:
+            if not isinstance(v, dict):
+                continue
+            if v.get("values"):
+                stack.append((v, param))
+            elif param and v.get("id") and norm(str(v.get("descriptor") or "")) in want:
+                out.setdefault(param, []).append(v["id"])
+    return out
+
+
+def _title_hit(title: str, keywords) -> bool:
+    low = (title or "").lower()
+    return any(re.search(r"\b" + re.escape(k.lower()) + r"\b", low) for k in keywords or [] if k)
+
+
+def fetch_workday(client, token: str, keywords=None, countries=None) -> list[dict]:
+    """
+    A Workday career site's jobs, newest first. countries: the board's own location filter for those countries
+    when it has one. More than WD_MAX_JOBS jobs → your keywords are searched for instead (a big company lists
+    thousands). Titles that match your keywords get their job page read: every location, posting date, experience.
+    """
+    api, site = workday_urls(token)
+    allowed = getattr(client, "allowed", None)
+    if callable(allowed) and not allowed(api + "/jobs"):
+        return []
+    head = {"Accept": "application/json"}
+
+    def search(offset: int, text: str, facets: dict) -> dict:
+        body = {"appliedFacets": facets, "limit": WD_PAGE, "offset": offset, "searchText": text}
+        data = client.post_json(api + "/jobs", body, headers=head)
+        return data if isinstance(data, dict) else {}
+
+    first = search(0, "", {})
+    facets = _workday_country_facets(first.get("facets"), countries) if countries else {}
+    if facets:
+        first = search(0, "", facets)
+    total = int(first.get("total") or 0)             # Workday sends the total on the first page only
+    rows: dict[str, dict] = {}
+
+    def read(text: str, limit: int, page1: dict | None = None) -> None:
+        offset, data = 0, page1
+        while offset < limit:
+            data = data if data is not None else search(offset, text, facets)
+            posts = [p for p in data.get("jobPostings") or [] if isinstance(p, dict) and p.get("externalPath")]
+            for p in posts:
+                rows.setdefault(p["externalPath"], p)
+            offset += WD_PAGE
+            if len(posts) < WD_PAGE:
+                break
+            data = None
+
+    partial = total > WD_MAX_JOBS
+    if partial and keywords:
+        for q in list(dict.fromkeys(k for k in keywords if k))[:4]:
+            read(q, WD_PAGE * 2)
+    else:
+        read("", WD_MAX_JOBS, first)
+    jobs = PartialJobs() if partial else []
+    details = 0
+    for path, p in rows.items():
+        place = p.get("locationsText") or ""
+        if re.fullmatch(r"\d+\s+locations?", place.strip(), re.I):
+            place = ""                                  # "3 Locations": the job page lists them
+        job = _job(p.get("title"), place, site + path, "", _workday_posted(p.get("postedOn")))
+        if keywords and details < WD_DETAILS and _title_hit(p.get("title") or "", keywords):
+            details += 1
+            info = (client.get_json(api + path, headers=head) or {}).get("jobPostingInfo") or {}
+            if info:
+                more = [x for x in info.get("additionalLocations") or [] if isinstance(x, str)]
+                text = html_to_text(html_lib.unescape(info.get("jobDescription") or ""))[:6000]
+                remote = info.get("remoteType") or ""
+                job = _job(info.get("title") or p.get("title"), info.get("location") or place,
+                           info.get("externalUrl") or site + path, "", info.get("startDate") or job["posted_at"], None,
+                           text, locations=more, workplace=remote or None,
+                           country=_country_code((info.get("country") or {}).get("descriptor")))
+        jobs.append(job)
+    return jobs
+
+
 def jobs_from_jsonld(html: str) -> list[dict]:
     """schema.org JobPosting data a careers page publishes itself (a fallback when no job board is found)."""
     jobs: list[dict] = []
@@ -272,9 +444,12 @@ def jobs_from_jsonld(html: str) -> list[dict]:
     return list({(j["title"], j["url"]): j for j in jobs}.values())
 
 
-JOB_FETCHERS = {"greenhouse": fetch_greenhouse, "lever": fetch_lever, "lever_eu": fetch_lever_eu,
+JOB_FETCHERS: dict[str, Callable[..., list[dict]]] = {"greenhouse": fetch_greenhouse, "lever": fetch_lever, "lever_eu": fetch_lever_eu,
                 "ashby": fetch_ashby, "workable": fetch_workable, "personio": fetch_personio,
-                "teamtailor": fetch_teamtailor, "pinpoint": fetch_pinpoint, "gem": fetch_gem, "polymer": fetch_polymer}
+                "teamtailor": fetch_teamtailor, "pinpoint": fetch_pinpoint, "gem": fetch_gem, "polymer": fetch_polymer,
+                "smartrecruiters": fetch_smartrecruiters, "workday": fetch_workday}
+# Big boards: told your keywords and countries so they read only what can fit (see each fetcher)
+SEARCHABLE_BOARDS = {"smartrecruiters", "workday"}
 
 # Boards whose public API returns the company's own name, so a guessed board token can be verified
 BOARD_NAME_URLS = {

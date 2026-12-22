@@ -62,6 +62,7 @@ from engine.research.sources import (
     domain_companies,
     getro_companies,
     metro_geonames,
+    mnc_companies,
     oss_companies,
     remoteintech_companies,
     techstars_companies,
@@ -71,7 +72,7 @@ from engine.research.sources import (
     yc_in_city,
 )
 
-SOURCE_CHOICES = ["yc", "wellfound", "boards", "hn", *LIST_SOURCES, "vc", "wikidata", "trends", "all"]
+SOURCE_CHOICES = ["yc", "wellfound", "boards", "hn", *LIST_SOURCES, "vc", "wikidata", "trends", "mnc", "all"]
 
 
 def trend_companies() -> list[dict]:
@@ -216,6 +217,41 @@ def _flat_signals(p: dict) -> dict:
     }
 
 
+JOB_CSV_FIELDS = ["company", "domain", "title", "location", "all_locations", "workplace", "min_experience_years",
+                  "level", "posted", "board", "apply_url", "careers_url"]
+
+
+def job_rows(profiles: list[dict]) -> list[dict]:
+    """One row per open role that fits you, newest first: where to apply on the company's own site."""
+    rows = []
+    for p in profiles:
+        for j in p.get("relevant_jobs") or []:
+            exp = j.get("min_experience")
+            rows.append({
+                "company": p.get("name") or p.get("domain") or "", "domain": p.get("domain") or "",
+                "title": j.get("title") or "", "location": j.get("location") or "",
+                "all_locations": "; ".join(j.get("locations") or []), "workplace": j.get("workplace") or
+                ("remote" if j.get("remote") else ""), "min_experience_years": "" if exp is None else exp,
+                "level": j.get("level") or "", "posted": str(j.get("posted_at") or "")[:10], "board": j.get("board") or "",
+                "apply_url": j.get("url") or "", "careers_url": p.get("careers_url") or "",
+            })
+    rows.sort(key=lambda r: r["posted"], reverse=True)
+    return rows
+
+
+def export_jobs(profiles: list[dict], tag: str, stamp: str) -> Path | None:
+    """company_intel_jobs_<tag>_<stamp>.csv: the roles that fit you with their apply links (None when there are none)."""
+    rows = job_rows(profiles)
+    if not rows:
+        return None
+    path = EXPORT_DIR / f"company_intel_jobs_{tag}_{stamp}.csv"
+    with open(path, "w", newline="", encoding="utf-8-sig") as f:
+        w = csv.DictWriter(f, fieldnames=JOB_CSV_FIELDS)
+        w.writeheader()
+        w.writerows(rows)
+    return path
+
+
 def export(profiles: list[dict], tag: str, metro_key: str | None = None) -> tuple[Path, Path]:
     EXPORT_DIR.mkdir(parents=True, exist_ok=True)
     stamp = datetime.now().strftime("%Y%m%d_%H%M")
@@ -228,6 +264,10 @@ def export(profiles: list[dict], tag: str, metro_key: str | None = None) -> tupl
             w.writerow(_flat(p, metro_key))
     with open(json_path, "w", encoding="utf-8") as f:
         json.dump(profiles, f, indent=2, default=str, ensure_ascii=False)
+    jobs_path = export_jobs(profiles, tag, stamp)
+    if jobs_path:
+        log.info(f"[Company Intel] 🔗 {sum(len(p.get('relevant_jobs') or []) for p in profiles)} roles that fit you, "
+                 f"with apply links → {jobs_path}")
     return csv_path, json_path
 
 
@@ -385,6 +425,11 @@ def collect_companies(client, db, args, matcher: Matcher | None = None) -> list[
         wd = wikidata_city_companies(client, matcher.metro, metro_geonames(matcher.metro, matcher.gaz, matcher))
         log.info(f"[Company Intel]   Wikidata: {len(wd)} companies based in {city} (newest first)")
         groups.append(wd)
+    if "mnc" in use:          # not part of --source all: big companies, many jobs each
+        mnc = mnc_companies(Config.MNC_FILE or None)
+        log.info(f"[Company Intel]   Large companies ({Config.MNC_FILE or 'the built-in India list'}): {len(mnc)}, each "
+                 f"with its job board; big boards are read for {', '.join(Config.JOB_COUNTRIES) or 'every country'}")
+        groups.append(mnc)
     if "trends" in use:
         tr = trend_companies()
         log.info(f"[Company Intel]   Tech Trends: {len(tr)} startups / funded companies from the last --tech-trends run"
@@ -768,7 +813,8 @@ def parse_args(argv=None) -> argparse.Namespace:
     p.add_argument("--source", choices=SOURCE_CHOICES, default=None,
                    help="Where companies come from (default: CI_SOURCE, normally yc): yc, wellfound, boards, "
                         "hn (Hacker News \"Who is hiring?\"), remoteintech, oss (open-source companies), techstars, "
-                        "vc (VC portfolio job boards), wikidata (companies based in --city), or all")
+                        "vc (VC portfolio job boards), wikidata (companies based in --city), mnc (large companies "
+                        "hiring in India, with their Workday / SmartRecruiters / Greenhouse boards), or all")
     p.add_argument("--sources", type=str, default=None,
                    help="Boards for --source boards/all, e.g. himalayas,weworkremotely")
     p.add_argument("--domain", action="append", help="Research this company domain (repeatable)")

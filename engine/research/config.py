@@ -26,6 +26,22 @@ def _int(raw: str, default: int) -> int:
         return default
 
 
+def job_countries(values: list[str]) -> list[str]:
+    """The country names among CI_REGIONS-style values ('Remote, India, South Asia' → ['India']); a two-letter code
+    becomes its name, as job boards' location filters are named."""
+    from engine.research.places import COUNTRIES, norm
+
+    names = {code: name.title() for name, code in reversed(list(COUNTRIES.items()))}
+    out = []
+    for v in values:
+        key = norm(v)
+        if key in COUNTRIES:
+            out.append(v.strip().title() if len(v.strip()) > 3 else names.get(COUNTRIES[key], v.strip()))
+        elif len(v.strip()) == 2 and v.strip().upper() in names:
+            out.append(names[v.strip().upper()])
+    return list(dict.fromkeys(out))
+
+
 def _bool(raw: str, default: bool) -> bool:
     if raw is None or str(raw).strip() == "":
         return default
@@ -55,6 +71,8 @@ class CompanyIntelConfig:
     LIMIT: int = 25                         # companies per run
     JOB_KEYWORDS: list[str] = []
     MAX_JOB_EXPERIENCE: float = 3.0
+    JOB_COUNTRIES: list[str] = []
+    MNC_FILE: str = ""
     BOARDS: list[str] = []                  # remote job boards used by --source boards/all
     HN_MONTHS: int = 2                      # --source hn: monthly "Who is hiring?" threads read, newest first
     BOARD_SEARCH_KEYWORDS: list[str] = []   # search terms for boards that support search (Himalayas)
@@ -133,6 +151,9 @@ class CompanyIntelConfig:
         cls.LIMIT = _int(s("CI_LIMIT", "25"), 25)
         cls.JOB_KEYWORDS = [k.lower() for k in _list(ps("CI_JOB_KEYWORDS", ",".join(BaseConfig.role_terms())))]
         cls.MAX_JOB_EXPERIENCE = float(s("CI_MAX_JOB_EXPERIENCE", str(BaseConfig.MAX_TARGET_EXPERIENCE)))
+        # Big job boards (Workday, SmartRecruiters) are read for these countries only: the countries in CI_REGIONS
+        cls.JOB_COUNTRIES = job_countries(_list(s("CI_JOB_COUNTRIES", "")) or cls.REGIONS)
+        cls.MNC_FILE = s("CI_MNC_FILE", "").strip()
         cls.BOARDS = [b.lower() for b in _list(s("CI_BOARDS", s("RR_SOURCES", DEFAULT_BOARDS)))]
         cls.HN_MONTHS = min(6, max(1, _int(s("CI_HN_MONTHS", "2"), 2)))
         cls.BOARD_SEARCH_KEYWORDS = _list(ps("CI_BOARD_SEARCH_KEYWORDS", ps("RR_SEARCH_KEYWORDS",

@@ -11,12 +11,19 @@ from engine.core.paths import resolve_data_path
 from engine.core.settings.profile_env import ProfileEnv
 
 
+def _yes_no(value) -> bool | None:
+    """yes / no setting → True / False; None when not set (the question is then left to the AI or to you)."""
+    v = str(value or "").strip().lower()
+    return True if v in ("yes", "true", "1", "y") else False if v in ("no", "false", "0", "n") else None
+
+
 class CandidateProfile:
     # provided by Config
     SMTP_EMAIL: str
     KUBERNETES_MODE: bool
     setting: Callable[..., str]
     profile_setting: Callable[..., str]
+    PROFILE_NAME: str
 
     YOUR_NAME: str = "Candidate"
     YOUR_ROLE: str = "Software / Tech Professional"
@@ -170,7 +177,47 @@ class CandidateProfile:
             "timezone": cls.profile_setting("YOUR_TIMEZONE")
                         or ("IST (UTC+5:30)" if cls.candidate_country() == "India" else ""),
             "resume_path": cls.RESUME_PATH,        # for a form's resume / CV upload box
+            # education & other facts application forms ask (all optional)
+            "university": cls.profile_setting("UNIVERSITY") or "",
+            "degree": cls.profile_setting("DEGREE") or "",
+            "discipline": cls.profile_setting("DISCIPLINE") or "",
+            "degree_result": cls.profile_setting("DEGREE_RESULT") or "",
+            "nationality": cls.profile_setting("NATIONALITY")
+                           or ("Indian" if cls.candidate_country() == "India" else ""),
+            "how_heard": cls.profile_setting("HOW_HEARD") or "",
+            "willing_to_travel": _yes_no(cls.profile_setting("WILLING_TO_TRAVEL")),
+            "saved_answers": cls.saved_answers(),
         }
+
+    @classmethod
+    def saved_answers_file(cls) -> str:
+        """FORM_ANSWERS_FILE, else profiles/<profile>/form_answers.txt."""
+        import os
+
+        from engine.core.config import PROFILES_DIR
+
+        own = (cls.profile_setting("FORM_ANSWERS_FILE") or "").strip()
+        return resolve_data_path(own) if own else os.path.join(PROFILES_DIR, cls.PROFILE_NAME, "form_answers.txt")
+
+    @classmethod
+    def saved_answers(cls) -> list[tuple[str, str]]:
+        """Your own answers to form questions: one 'question words | answer' per line, used before any AI."""
+        import os
+
+        path = cls.saved_answers_file()
+        if not os.path.isfile(path):
+            return []
+        out = []
+        with open(path, encoding="utf-8") as f:
+            for line in f:
+                line = line.strip()
+                if not line or line.startswith("#") or "|" not in line:
+                    continue
+                # " | " separates (so a regex may use | for "or"); a bare "|" works when there are no spaces
+                words, answer = (x.strip() for x in (line.split(" | ", 1) if " | " in line else line.split("|", 1)))
+                if words and answer:
+                    out.append((words, answer.replace("\\n", "\n")))
+        return out
 
     # ── Links & facts for application forms ─────────────────────
     # platform → profile key. All optional; only the ACTIVE profile's own values are used (never root .env).

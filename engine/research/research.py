@@ -15,6 +15,7 @@ from engine.research import signals
 from engine.research.enrichers import (
     BOARD_NAME_URLS,
     JOB_FETCHERS,
+    SEARCHABLE_BOARDS,
     github_org,
     jobs_from_jsonld,
     relevant_jobs,
@@ -257,7 +258,12 @@ def research_company(company: dict, client, cfg) -> dict:
         if not fetch:
             continue
         try:
-            jobs = prefetched.get(board) or fetch(client, token)
+            if board in prefetched:
+                jobs = prefetched[board]
+            elif board in SEARCHABLE_BOARDS:      # big boards: only your countries / roles are read
+                jobs = fetch(client, token, keywords=cfg.JOB_KEYWORDS, countries=getattr(cfg, "JOB_COUNTRIES", None))
+            else:
+                jobs = fetch(client, token)
         except Exception as err:  # never let one company break the batch
             profile["errors"].append(f"{board}: {err}")
             continue

@@ -1,0 +1,92 @@
+# Large companies and product companies hiring in India, each with its job board (--company-intel --source mnc).
+# Format: Name | domain | board:token   (more boards: | board:token)   # comment
+# Every board below was checked live on 2026-12-22: it answered and listed jobs in India. Companies move boards;
+# one that stops answering just shows no jobs. Your own list in the same format: set CI_MNC_FILE to its path.
+
+# ── Workday career sites (tenant:wdN:site) ──
+Nvidia | nvidia.com | workday:nvidia:wd5:NVIDIAExternalCareerSite   # India openings when checked: 231
+Salesforce | salesforce.com | workday:salesforce:wd12:External_Career_Site   # India openings when checked: 70
+Adobe | adobe.com | workday:adobe:wd5:external_experienced   # India openings when checked: 59
+Cisco | cisco.com | workday:cisco:wd5:Cisco_Careers   # no India filter on this board: your keywords are searched
+Intel | intel.com | workday:intel:wd1:External   # no India filter on this board: your keywords are searched
+Mastercard | mastercard.com | workday:mastercard:wd1:CorporateCareers   # no India filter on this board: your keywords are searched
+HP | hp.com | workday:hp:wd5:ExternalCareerSite   # India openings when checked: 83
+Target | target.com | workday:target:wd5:targetcareers   # India openings when checked: 63
+PayPal | paypal.com | workday:paypal:wd1:jobs   # no India filter on this board: your keywords are searched
+Workday | workday.com | workday:workday:wd5:Workday   # India openings when checked: 19
+Red Hat | redhat.com | workday:redhat:wd5:jobs   # India openings when checked: 6
+CrowdStrike | crowdstrike.com | workday:crowdstrike:wd5:crowdstrikecareers   # India openings when checked: 34
+Micron | micron.com | workday:micron:wd1:External   # no India filter on this board: your keywords are searched
+Broadcom | broadcom.com | workday:broadcom:wd1:External_Career   # no India filter on this board: your keywords are searched
+Wells Fargo | wellsfargo.com | workday:wf:wd1:WellsFargoJobs   # India openings when checked: 80
+3M | 3m.com | workday:3m:wd1:Search   # India openings when checked: 94
+Motorola Solutions | motorolasolutions.com | workday:motorolasolutions:wd5:Careers   # India openings when checked: 34
+KLA | kla.com | workday:kla:wd1:Search   # India openings when checked: 57
+Analog Devices | analog.com | workday:analogdevices:wd1:External   # India openings when checked: 64
+Boeing | boeing.com | workday:boeing:wd1:EXTERNAL_CAREERS   # India openings when checked: 8
+Thomson Reuters | thomsonreuters.com | workday:thomsonreuters:wd5:External_Career_Site   # India openings when checked: 35
+Cadence | cadence.com | workday:cadence:wd1:External_Careers   # India openings when checked: 215
+Philips | philips.com | workday:philips:wd3:jobs-and-careers   # India openings when checked: 70
+Gartner | gartner.com | workday:gartner:wd5:EXT   # India openings when checked: 49
+State Street | statestreet.com | workday:statestreet:wd1:Global   # India openings when checked: 210
+Accenture | accenture.com | workday:accenture:wd103:AccentureCareers   # India openings when checked: 32533
+Sprinklr | sprinklr.com | workday:sprinklr:wd1:careers   # India openings when checked: 14
+Fidelity Investments | fidelity.com | workday:fmr:wd1:FidelityCareers   # India openings when checked: 12
+Equinix | equinix.com | workday:equinix:wd1:External   # India openings when checked: 16
+Expedia Group | expediagroup.com | workday:expedia:wd108:search   # no India filter on this board: your keywords are searched
+Lowe's | lowes.com | workday:lowes:wd5:LWS_External_CS   # no India filter on this board: your keywords are searched
+Morgan Stanley | morganstanley.com | workday:ms:wd5:External   # India openings when checked: 74
+Citi | citi.com | workday:citi:wd5:2   # India openings when checked: 820
+Hitachi | hitachi.com | workday:hitachi:wd1:hitachi   # India openings when checked: 808
+GE HealthCare | gehealthcare.com | workday:gehc:wd5:GEHC_ExternalSite   # no India filter on this board: your keywords are searched
+Applied Materials | appliedmaterials.com | workday:amat:wd1:External   # India openings when checked: 180
+Caterpillar | caterpillar.com | workday:cat:wd5:CaterpillarCareers   # India openings when checked: 92
+Ciena | ciena.com | workday:ciena:wd5:Careers   # India openings when checked: 16
+Marvell | marvell.com | workday:marvell:wd1:MarvellCareers   # India openings when checked: 52
+
+# ── SmartRecruiters ──
+Bosch | bosch.com | smartrecruiters:BoschGroup   # India openings when checked: 652
+Freshworks | freshworks.com | smartrecruiters:Freshworks   # India openings when checked: 25
+Experian | experian.com | smartrecruiters:Experian   # India openings when checked: 37
+NielsenIQ | nielseniq.com | smartrecruiters:NielsenIQ   # India openings when checked: 72
+Ubisoft | ubisoft.com | smartrecruiters:Ubisoft2   # India openings when checked: 8
+Western Digital | westerndigital.com | smartrecruiters:WesternDigital   # India openings when checked: 7
+
+# ── Greenhouse ──
+Stripe | stripe.com | greenhouse:stripe   # India roles when checked: 46
+Databricks | databricks.com | greenhouse:databricks   # India roles when checked: 47
+Twilio | twilio.com | greenhouse:twilio   # India roles when checked: 10
+GitLab | gitlab.com | greenhouse:gitlab   # India roles when checked: 17
+Airbnb | airbnb.com | greenhouse:airbnb   # India roles when checked: 4
+Coinbase | coinbase.com | greenhouse:coinbase   # India roles when checked: 5
+Okta | okta.com | greenhouse:okta   # India roles when checked: 96
+MongoDB | mongodb.com | greenhouse:mongodb   # India roles when checked: 87
+Elastic | elastic.co | greenhouse:elastic   # India roles when checked: 9
+Datadog | datadoghq.com | greenhouse:datadog   # India roles when checked: 7
+Groww | groww.in | greenhouse:groww   # India roles when checked: 8
+Rubrik | rubrik.com | greenhouse:rubrik   # India roles when checked: 38
+Samsara | samsara.com | greenhouse:samsara   # India roles when checked: 5
+Razorpay | razorpay.com | greenhouse:razorpaysoftwareprivatelimited   # India roles when checked: 21
+InMobi | inmobi.com | greenhouse:inmobi   # India roles when checked: 29
+Zscaler | zscaler.com | greenhouse:zscaler   # India roles when checked: 76
+HackerRank | hackerrank.com | greenhouse:hackerrank   # India roles when checked: 17
+Druva | druva.com | greenhouse:druva   # India roles when checked: 7
+Agoda | agoda.com | greenhouse:agoda   # India roles when checked: 5
+Toast | toasttab.com | greenhouse:toast   # India roles when checked: 11
+New Relic | newrelic.com | greenhouse:newrelic   # India roles when checked: 8
+Harness | harness.io | greenhouse:harnessinc   # India roles when checked: 8
+Celonis | celonis.com | greenhouse:celonis   # India roles when checked: 21
+Fivetran | fivetran.com | greenhouse:fivetran   # India roles when checked: 18
+Glean | glean.com | greenhouse:gleanwork   # India roles when checked: 12
+HighRadius | highradius.com | greenhouse:highradius   # India roles when checked: 31
+
+# ── Lever ──
+CRED | cred.club | lever:cred   # India roles when checked: 11
+Meesho | meesho.com | lever:meesho   # India roles when checked: 61
+Zeta | zeta.tech | lever:zeta   # India roles when checked: 24
+Paytm | paytm.com | lever:paytm   # India roles when checked: 154
+
+# ── Ashby ──
+Atlan | atlan.com | ashby:atlan   # India roles when checked: 5
+OpenAI | openai.com | ashby:openai   # India roles when checked: 11
+Sarvam AI | sarvam.ai | ashby:sarvam   # India roles when checked: 46
