@@ -185,6 +185,11 @@ class CandidateProfile:
             "nationality": cls.profile_setting("NATIONALITY")
                            or ("Indian" if cls.candidate_country() == "India" else ""),
             "how_heard": cls.profile_setting("HOW_HEARD") or "",
+            # postal address (Workday and other career sites ask it; all optional)
+            "address_line": cls.profile_setting("ADDRESS_LINE") or "",
+            "city": cls.profile_setting("CITY") or str(cls.CURRENT_LOCATION or "").split(",")[0].strip(),
+            "state": cls.profile_setting("STATE") or "",
+            "postal_code": cls.profile_setting("POSTAL_CODE") or "",
             "willing_to_travel": _yes_no(cls.profile_setting("WILLING_TO_TRAVEL")),
             "saved_answers": cls.saved_answers(),
         }

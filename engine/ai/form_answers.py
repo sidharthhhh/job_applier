@@ -253,7 +253,12 @@ def rule_answer(q: dict, p: dict, job: dict) -> tuple[object, str] | None:
             return p["nationality"], "rule"
         if re.search(r"how did you (?:hear|find|learn|get to know)", text) and p.get("how_heard"):
             return p["how_heard"], "rule"
-        if re.search(r"current (?:company|employer|organi[sz]ation)|present (?:company|employer)|"
+        if re.search(r"current (?:job |position |role )?title|(?:current|present|most recent) (?:designation|role|position)|"
+                     r"current or (?:previous|most recent|last) (?:job )?title|^(?:job )?title\b", text) \
+                and not re.search(r"why|about|tell|desired|apply", text) and p.get("role"):
+            return str(p.get("current_title") or p["role"]).split("|")[0].strip(), "rule"
+        if re.search(r"current (?:or (?:previous|most recent|last) )?(?:company|employer|organi[sz]ation)|"
+                     r"present (?:company|employer)|(?:previous|most recent|last) employer|"
                      r"^(?:company|employer)(?: name)?\b", text) and not re.search(r"why|about|tell", text):
             # only your own: no current company set → left for you (a fresher answers it themselves)
             return (p["current_company"], "rule") if p.get("current_company") else ("", "missing")
@@ -275,6 +280,15 @@ def rule_answer(q: dict, p: dict, job: dict) -> tuple[object, str] | None:
         if re.search(r"years?|how long", text) and re.search(r"experience|worked|working|using", text):
             yrs = years_for(text, p)
             return (f"{yrs:g}" if kind == "number" else f"{yrs:g} years"), "rule"
+        if re.search(r"postal|\bzip\b|pin ?code|post ?code", text) and p.get("postal_code"):
+            return p["postal_code"], "rule"
+        if re.search(r"address line ?1|street address|^address\b|home address|residential address", text) \
+                and not re.search(r"e-?mail|ip address|web", text) and p.get("address_line"):
+            return p["address_line"], "rule"
+        if re.search(r"^(?:city|town)\b", text) and p.get("city"):
+            return p["city"], "rule"
+        if re.search(r"^(?:state|province|region)\b", text) and p.get("state"):
+            return p["state"], "rule"
         if re.search(r"where are you (?:based|located)|current (?:city|location)|^location|^city", text):
             return p.get("current_location") or "", "rule"
         if re.search(r"highest (?:degree|qualification|education)|education", text) and p.get("highest_qualification"):
@@ -287,6 +301,14 @@ def rule_answer(q: dict, p: dict, job: dict) -> tuple[object, str] | None:
         if re.search(r"how did you (?:hear|find|learn|get to know)|where did you (?:hear|find)|source", text):
             opt = (closest_option(p.get("how_heard") or "", options)
                    or find_option(options, r"wellfound|angel ?list|job board|online|website|other"))
+            if opt:
+                return opt, "rule"
+        if re.search(r"^(?:state|province|region)\b", text) and p.get("state"):
+            opt = closest_option(p["state"], options)
+            if opt:
+                return opt, "rule"
+        if re.search(r"phone (?:device )?type|type of (?:phone|number)|device type", text):
+            opt = find_option(options, r"\bmobile\b|\bcell")
             if opt:
                 return opt, "rule"
         if re.search(r"nationality|citizenship", text) and p.get("nationality"):
@@ -499,6 +521,29 @@ def generic_pitch(p: dict, job: dict) -> str:
     return pitch + f" I'd welcome the chance to discuss how I can contribute to {company}."
 
 
+# answers that say nothing: with strict answers (p["strict_answers"], --ats-apply) they count as unanswered, so the
+# form waits for you instead of sending them
+_VAGUE = re.compile(r"^(?:n/?a|na|none|nil|unknown|tbd|no comment|i don'?t know|not (?:specified|applicable|available|"
+                    r"sure|known|provided|mentioned|disclosed)|to be (?:discussed|decided|confirmed)|"
+                    r"(?:i(?:'d| would)? be |i am |i'm )?(?:happy|glad|open) to (?:discuss|share|provide|talk)\b.*|"
+                    r"open to discussion\b.*|prefer not to (?:say|answer|disclose))[.!]?$", re.I)
+
+
+def is_vague(value) -> bool:
+    return isinstance(value, str) and bool(_VAGUE.match(value.strip()))
+
+
+def strict_fallback(q: dict, p: dict, job: dict):
+    """No usable answer, strict: the honest pitch only for a cover-letter / "why us" box; otherwise left for you
+    (required) or left empty (optional)."""
+    kind = q["kind"]
+    if kind == "textarea" and re.search(NOTE_RE, _norm(q.get("question"))):
+        return generic_pitch(p, job), "fallback"
+    if kind in TEXT_KINDS or kind == "date":
+        return "", "missing" if q.get("required") else "left blank"
+    return fallback_answer(q, p, job)
+
+
 def fallback_answer(q: dict, p: dict, job: dict):
     kind, options = q["kind"], q.get("options") or []
     if kind == "textarea":
@@ -615,7 +660,9 @@ def saved_answer(q: dict, p: dict):
 def answer_questions(questions: list[dict], p: dict, job: dict, intro_note: str = "", generate=None,
                      memory: dict | None = None):
     """Returns (answers, logs). answers: {qid: {"value", "source"}}.
-    memory: a dict kept for the run; AI answers to option questions are reused from it (see REMEMBERED_KINDS)."""
+    memory: a dict kept for the run; AI answers to option questions are reused from it (see REMEMBERED_KINDS).
+    p["strict_answers"]: vague answers ("Not specified", "happy to discuss") count as unanswered (see _VAGUE)."""
+    strict = bool(p.get("strict_answers"))
     answers: dict[str, dict] = {}
     pending: list[dict] = []
     for q in questions:
@@ -639,6 +686,8 @@ def answer_questions(questions: list[dict], p: dict, job: dict, intro_note: str 
         for q in pending:
             key = _memory_key(q)
             value = validate_ai_answer(q, memory[key], p) if key and key in memory else None
+            if strict and is_vague(value):
+                value = None
             if value not in (None, "", []):
                 answers[q["qid"]] = {"value": value, "source": "ai, remembered"}
             else:
@@ -658,13 +707,15 @@ def answer_questions(questions: list[dict], p: dict, job: dict, intro_note: str 
         ai = parse_ai_answers(raw)
         for q in pending:
             value = validate_ai_answer(q, ai.get(q["qid"]), p) if q["qid"] in ai else None
+            if strict and is_vague(value):
+                value = None
             if value not in (None, "", []):
                 answers[q["qid"]] = {"value": value, "source": "ai"}
                 key = _memory_key(q)
                 if memory is not None and key and len(memory) < MEMORY_LIMIT:
                     memory[key] = value
             else:
-                v, src = fallback_answer(q, p, job)
+                v, src = strict_fallback(q, p, job) if strict else fallback_answer(q, p, job)
                 answers[q["qid"]] = {"value": v, "source": src}
 
     logs = []

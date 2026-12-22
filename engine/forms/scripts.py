@@ -20,6 +20,15 @@ HELPERS_JS = r"""
     const textOf = el => (el ? (el.innerText || el.textContent || '') : '').replace(/\s+/g, ' ').trim();
     const esc = s => (window.CSS && CSS.escape) ? CSS.escape(s) : s.replace(/"/g, '\\"');
     const visible = el => !!(el.offsetParent || el.getClientRects().length);
+    // a bot trap: a text box people can't see (1 px, off the page, see-through) or named to be left empty
+    const honeypot = el => {
+        const r = el.getBoundingClientRect(), st = getComputedStyle(el);
+        const name = [el.name, el.id, el.getAttribute('data-automation-id'), el.getAttribute('autocomplete'),
+                      typeof el.className === 'string' ? el.className : ''].join(' ');
+        return r.width < 4 || r.height < 4 || r.right + window.scrollX <= 0 || r.bottom + window.scrollY <= 0 ||
+            st.opacity === '0' || st.visibility === 'hidden' ||
+            /honey|beecatcher|bot.?trap|leave.?(?:this.?)?(?:field.?)?(?:blank|empty)|(?:^|[\s_-])hp(?:[_-]|$)/i.test(name);
+    };
     // every control marks the edge of a question, even ones never answered here (file uploads, custom pickers)
     const CONTROL = 'input:not([type="hidden"]), textarea, select, [role="combobox"], [role="radio"], ' +
                     '[role="checkbox"], [role="listbox"], [contenteditable="true"]';
@@ -185,7 +194,7 @@ EXTRACT_QUESTIONS_JS = "(m) => {\n" + HELPERS_JS + r"""
         } else {
             const t = (el.type || 'text').toLowerCase();
             if (el.tagName !== 'TEXTAREA' && SKIP_TYPES.includes(t)) continue;
-            if (el.disabled || el.readOnly || !visible(el) || (el.value && el.value.trim())) continue;
+            if (el.disabled || el.readOnly || !visible(el) || honeypot(el) || (el.value && el.value.trim())) continue;
             // searchable dropdowns: typing an answer would only filter the list (EXTRACT_DROPDOWNS_JS handles them)
             if (isSearchable(el)) continue;
             kind = el.tagName === 'TEXTAREA' ? 'textarea' :
@@ -310,7 +319,8 @@ FILL_ANSWERS_JS = r"""(m, plan) => {
 }"""
 
 # Script 3: searchable dropdowns (react-select and similar) that are still empty, tagged data-ja-dd.
-# Pickers without a text box (a button or div opening a list) are reported as "custom": not answered here.
+# Pickers without a text box (a button or div opening a list, e.g. Workday's) are tagged too, as "custom": they are
+# opened by a click instead of typing.
 EXTRACT_DROPDOWNS_JS = "(m) => {\n" + HELPERS_JS + r"""
     for (const old of m.querySelectorAll('[data-ja-dd]')) old.removeAttribute('data-ja-dd');
     function valueShown(el) {           // react-select shows the chosen value next to its (empty) input
@@ -335,8 +345,10 @@ EXTRACT_DROPDOWNS_JS = "(m) => {\n" + HELPERS_JS + r"""
     for (const el of m.querySelectorAll('[role="combobox"]:not(input), [aria-haspopup="listbox"]')) {
         if (el.querySelector('input') || !visible(el) || !isOuter(el)) continue;
         if (textOf(el) && !/^(?:select|choose|pick|please|--)/i.test(textOf(el))) continue;     // shows a choice
+        const id = 'd' + (++n);
+        el.setAttribute('data-ja-dd', id);
         const q = questionFor(el);
-        out.push({id: '', question: q, required: required(el, q), custom: true});
+        out.push({id, question: q, required: required(el, q), custom: true});
     }
     return out;
 }"""

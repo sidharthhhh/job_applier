@@ -456,6 +456,11 @@ def run_pipeline(args=None):
         if csv:
             log.info(f"  📄 Every company-site job saved so far (newest first): {csv}")
     db.close()
+    if external_jobs and Config.APPLY_COMPANY_SITES:
+        apply_on_company_sites(dry_run)
+    elif external_jobs:
+        log.info("  💡 To apply on those company sites too: python main.py --ats-apply naukri "
+                 f"--profile {BaseConfig.PROFILE_NAME or 'you'} (or NAUKRI_APPLY_COMPANY_SITES=true)")
 
 
 def show_external_jobs(jobs: list[dict]) -> None:
@@ -472,6 +477,26 @@ def show_external_jobs(jobs: list[dict]) -> None:
             log.info(f"      Company site : {j['company_site_url']}")
         log.info(f"      Naukri page  : {j.get('apply_url', '')}")
     log.info("  " + "-" * 53)
+
+
+def apply_on_company_sites(dry_run: bool) -> None:
+    """NAUKRI_APPLY_COMPANY_SITES=true: apply on the company sites now, as `--ats-apply naukri` (its own run, log and
+    limits; Workday and other sites get an account with CAREER_ACCOUNT_EMAIL)."""
+    import subprocess
+    from pathlib import Path
+
+    cmd = [sys.executable, str(Path(__file__).resolve().parents[2] / "main.py"), "--ats-apply", "naukri"]
+    if BaseConfig.PROFILE_NAME and BaseConfig.PROFILE_NAME != "default":
+        cmd += ["--profile", BaseConfig.PROFILE_NAME]
+    if Config.COMPANY_SITES_LIMIT > 0:
+        cmd += ["--limit", str(Config.COMPANY_SITES_LIMIT)]
+    if dry_run:
+        cmd.append("--dry-run")
+    log.info("\n  🌐 Applying on the company sites (--ats-apply naukri)…")
+    try:
+        subprocess.run(cmd, check=False)
+    except Exception as e:
+        log.warning(f"[Naukri] ⚠️  Could not start the company-site applies: {type(e).__name__}")
 
 
 def export_external_jobs(db) -> str:

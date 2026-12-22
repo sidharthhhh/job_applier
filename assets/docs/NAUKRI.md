@@ -20,6 +20,13 @@ Requires a saved Naukri session (`python scripts/naukri_login.py --profile devop
 ```
 Every company-site job saved so far, from all runs (newest first), is also written to `exports/naukri_external_apply[_<profile>].csv`. When the company link can't be read, the Naukri page's button still leads there.
 
+**Apply on those company sites too:** `python main.py --ats-apply naukri --profile you` (add `--dry-run` first to see it fill without sending), or set `NAUKRI_APPLY_COMPANY_SITES=true` to start it automatically at the end of every Naukri run (`NAUKRI_COMPANY_SITES_LIMIT` caps it per run).
+- **Which jobs:** company-site jobs whose link was read. The title must name your role family: the strict role guardrail, plus `ATS_TITLE_KEYWORDS` / `ATS_TITLE_EXCLUDE` if set. The job must also need no more than `MAX_TARGET_EXPERIENCE` years.
+- **How:** Greenhouse / Lever forms directly. Workday and other career sites get an account when they ask for one, made with `CAREER_ACCOUNT_EMAIL` and a unique password per site. Verification emails are read from your mailbox. Passwords are kept in Windows Credential Manager. A site where the password is unknown or no longer works gets "Forgot password" and a new one. Only career platforms and the company's own domain are opened; other sites are listed for you.
+- **Left for you:** `exports/manual_apply_<you>.csv` lists every job that needs you (a question, a check, an unknown site) with why and its link.
+- **Limits and logs:** the same limits, record and export as [Apply on Greenhouse / Lever / Workday](COMPANY_INTEL.md#apply-on-company-career-sites---ats-apply), with its own log file.
+- **Old jobs:** jobs saved before the link capture existed (before Dec 20) have no company link, so they are not included.
+
 **One place per run (`--location`):**
 ```shell
 python main.py --naukri --profile devops --location Pune

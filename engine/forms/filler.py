@@ -7,7 +7,8 @@ engine/forms/filler.py — fill in an application form in a browser page.
     report.changed  fields whose value really changed (0 → a second pass has nothing new to send)
 
 Every kind of field: text boxes, rich-text boxes, dates, radios, checkboxes, dropdowns, searchable dropdowns
-(react-select and similar; country / location pickers are typed into) and resume uploads. Answers come from
+(react-select and similar; country / location pickers are typed into), button dropdowns that open a list
+(Workday's; long lists such as countries are matched to your profile without AI) and resume uploads. Answers come from
 engine/ai/form_answers.py: profile rules → one AI request for the rest → an honest fallback. AI answers to
 option questions are remembered for the run (run_memory), so repeated questions cost no AI call.
 """
@@ -112,10 +113,19 @@ def _click(el) -> None:
         pass
 
 
-def _open_menu(page, el) -> list[str]:
+def _open_menu(page, el, click: bool = False) -> list[str]:
+    """Open the dropdown (a button-style one by clicking it) and read its options."""
     try:
-        el.focus()
-        page.keyboard.press("ArrowDown")
+        if click:
+            try:
+                el.click(timeout=3000)
+            except PlaywrightError as e:
+                if is_nav_error(e):
+                    raise
+                _click(el)
+        else:
+            el.focus()
+            page.keyboard.press("ArrowDown")
         options: list[str] = []
         for _ in range(4):
             time.sleep(0.2)
@@ -145,10 +155,26 @@ def _choose(page, el, index: int) -> str:
     return shown or ("" if menu_open else label)   # no value shown but the menu closed: taken as chosen
 
 
-def _pick(page, el, choice: str) -> str:
-    options = _open_menu(page, el)
+def _close_menu(page, el, click: bool) -> None:
+    """Close a menu opened only to read it. A button-style one is clicked again (never Escape: that can close the
+    whole apply dialog); a text one loses focus."""
+    if not click:
+        _blur(el)
+        return
+    try:
+        if page.query_selector("[data-ja-ddopt]:visible"):
+            el.click(timeout=2000)
+    except PlaywrightError:
+        pass
+
+
+def _pick(page, el, choice: str, click: bool = False) -> str:
+    options = _open_menu(page, el, click)
     shown = _choose(page, el, options.index(choice)) if choice in options else ""
-    _blur(el)
+    if not shown:
+        _close_menu(page, el, click)
+    elif not click:
+        _blur(el)
     return shown
 
 
@@ -195,14 +221,16 @@ def _read_dropdowns(page, root, p: dict) -> list[dict]:
     out = []
     for d in found:
         el = root.query_selector(f'[data-ja-dd="{d["id"]}"]') if d.get("id") else None
-        if d.get("custom") or not el:
+        if not el:
             out.append({**d, "options": [], "typed": []})
             continue
-        options = _open_menu(page, el)
-        _blur(el)
+        click = bool(d.get("custom"))
+        options = _open_menu(page, el, click)
+        _close_menu(page, el, click)
         typed = typed_values(d.get("question") or "", p)
         if typed and (not options or len(options) > LISTED_OPTIONS_LIMIT):
-            out.append({**d, "options": [], "typed": typed})
+            # a button list can't be typed into: the long list (countries…) is matched to the profile here
+            out.append({**d, "options": [], "typed": typed, "all_options": options if click else []})
         else:
             out.append({**d, "options": options, "typed": []})
     return out
@@ -280,18 +308,23 @@ def fill_form(page, root, candidate: dict, job: dict | None = None, note=None, g
         label = (d.get("question") or "dropdown").strip()[:60]
         el = root.query_selector(f'[data-ja-dd="{d["id"]}"]') if d.get("id") else None
         shown = ""
-        if el and d.get("typed"):
+        if el and d.get("typed") and d.get("custom"):
+            hit = next((h for h in (best_match(v, d.get("all_options") or []) for v in d["typed"]) if h is not None), None)
+            shown = _pick(page, el, d["all_options"][hit], click=True) if hit is not None else ""
+            if shown or d.get("required"):
+                report.logs.append(f"[rule] {label} → {shown or '— (no match in the list)'}")
+        elif el and d.get("typed"):
             shown = _type_and_pick(page, el, d["typed"])
             if shown or d.get("required"):
                 report.logs.append(f"[rule] {label} → {shown or '— (no match in the list)'}")
         elif el and d.get("options"):
             choice = (answers.get(d["id"]) or {}).get("value")
             if isinstance(choice, str) and choice:
-                shown = _pick(page, el, choice)
+                shown = _pick(page, el, choice, click=bool(d.get("custom")))
                 if not shown:
                     report.logs.append(f"[missing] {label} → — (could not pick '{choice[:40]}' in the list)")
         elif d.get("required"):
-            why = "a custom picker, left for you" if d.get("custom") else "the list showed no options"
+            why = "the list showed no options"
             report.logs.append(f"[missing] {label} → — ({why})")
         if shown:
             report.changed += 1

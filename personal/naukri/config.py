@@ -69,6 +69,8 @@ class NaukriConfig:
     SEND_EMAILS: bool = True
     DRY_RUN: bool = False
     HEADLESS: bool = False  # Naukri's Akamai WAF blocks headless browsers (403)
+    APPLY_COMPANY_SITES: bool = False
+    COMPANY_SITES_LIMIT: int = 0
 
     # ── Limits ──────────────────────────────────────────────────
     PAGES_PER_SEARCH: int = 2
@@ -133,6 +135,9 @@ class NaukriConfig:
         cls.SEND_EMAILS = True
         cls.DRY_RUN = BaseConfig.DRY_RUN
         cls.HEADLESS = _bool(s("NAUKRI_HEADLESS"), False)
+        # after the run: apply on the company sites of the "Apply on company site" jobs (--ats-apply naukri)
+        cls.APPLY_COMPANY_SITES = _bool(s("NAUKRI_APPLY_COMPANY_SITES"), False)
+        cls.COMPANY_SITES_LIMIT = _int(s("NAUKRI_COMPANY_SITES_LIMIT"), 0)
 
         cls.PAGES_PER_SEARCH = _int(s("NAUKRI_PAGES_PER_SEARCH", "2"), 2)
         cls.MAX_POSTS_PER_KEYWORD = _int(s("NAUKRI_MAX_POSTS_PER_KEYWORD", "30"), 30)

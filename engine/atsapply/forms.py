@@ -24,8 +24,9 @@ from engine.forms.scripts import FORM_ERRORS_JS
 
 log = get_logger("ats_apply")
 
-BOARDS = ("greenhouse", "lever")
+BOARDS = ("greenhouse", "lever", "workday", "site")
 _GH_ID = re.compile(r"/jobs/(\d+)|[?&]gh_jid=(\d+)|[?&]token=(\d+)", re.I)
+_WD_JOB = re.compile(r"/job/[^?#]*_([A-Za-z0-9\-]+)/?$")
 _LEVER_JOB = re.compile(r"https?://jobs(?:\.eu)?\.lever\.co/[^/?#]+/[0-9a-f\-]{20,}", re.I)
 _DONE_TEXT = re.compile(r"thank you for (?:applying|your application)|thanks for applying|application (?:has been )?"
                         r"(?:received|submitted)|we(?:'ve| have) received your application|your application was sent",
@@ -44,18 +45,22 @@ _SUBMIT = ('button[type="submit"]:has-text("Submit")', 'button:has-text("Submit 
 
 # ── Which page holds the form ───────────────────────────────
 def board_of(job: dict) -> str:
-    """greenhouse | lever | '' for a job from Company Intel (its 'board') or an apply link."""
+    """greenhouse | lever | workday | site (any other company career site) | '' (no link), for a job from Company
+    Intel (its 'board'), an apply link or a Naukri "apply on company site" job."""
     board = str(job.get("board") or job.get("ats") or "").lower()
     if board in ("lever", "lever_eu"):
         return "lever"
-    if board == "greenhouse":
-        return "greenhouse"
-    host = urlparse(str(job.get("url") or "")).netloc.lower()
+    if board in ("greenhouse", "workday"):
+        return board
+    url = str(job.get("url") or "")
+    host = urlparse(url).netloc.lower()
     if host.endswith("greenhouse.io"):
         return "greenhouse"
     if host.endswith("lever.co"):
         return "lever"
-    return ""
+    if host.endswith(("myworkdayjobs.com", "myworkdaysite.com")):
+        return "workday"
+    return "site" if url.startswith("http") and host else ""
 
 
 def form_url(job: dict) -> str:
@@ -80,11 +85,22 @@ def form_url(job: dict) -> str:
 def job_key(job: dict) -> str:
     """The job's id on its board, so one job is never applied to twice whatever link it came from."""
     url = str(job.get("url") or "")
-    if board_of(job) == "lever":
+    board = board_of(job)
+    if board == "lever":
         m = _LEVER_JOB.match(url)
         return ("lever:" + m.group(0).rsplit("/", 1)[1].lower()) if m else url
-    m = _GH_ID.search(url)
-    return f"greenhouse:{next(g for g in m.groups() if g)}" if m else url
+    if board == "greenhouse":
+        m = _GH_ID.search(url)
+        return f"greenhouse:{next(g for g in m.groups() if g)}" if m else url
+    parts = urlparse(url)
+    host = parts.netloc.lower()
+    if board == "workday":
+        m = _WD_JOB.search(parts.path)
+        if m:
+            return f"workday:{host.split('.')[0]}:{m.group(1).lower()}"
+    query = "&".join(q for q in parts.query.split("&") if q and not q.lower().startswith(("utm_", "src", "source", "ref")))
+    return ("site:" + host.removeprefix("www.") + parts.path.rstrip("/") + (f"?{query}" if query else "")
+            + (f"#{parts.fragment}" if parts.fragment else ""))
 
 
 # ── Page state ──────────────────────────────────────────────
