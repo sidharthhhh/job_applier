@@ -414,15 +414,18 @@ def fill_greenhouse(page, form, questions: list[dict], candidate: dict, job: dic
 
 def alert_you(page=None) -> None:
     """A sound (Windows) and the tab brought to the front: the bot needs you in the window."""
+    import sys
+
     try:
-        import winsound
+        if sys.platform == "win32":                     # winsound exists only on Windows (mypy checks per platform)
+            import winsound
 
-        winsound.MessageBeep(winsound.MB_ICONEXCLAMATION)
+            winsound.MessageBeep(winsound.MB_ICONEXCLAMATION)
+        else:
+            sys.stdout.write("\a")                      # the terminal bell elsewhere
+            sys.stdout.flush()
     except Exception:
-        import sys
-
-        sys.stdout.write("\a")                          # the terminal bell elsewhere
-        sys.stdout.flush()
+        pass
     try:
         if page is not None:
             page.bring_to_front()
