@@ -227,6 +227,7 @@ def fill_form_fields(page: Page, candidate: dict) -> list[str]:
                 const optText = (sel.options[i].text || '').toLowerCase();
                 const locParts = String(c.current_location || '').toLowerCase()
                     .split(/[,()\/]+/).map(x => x.trim()).filter(x => x.length > 3 && x !== 'india');
+                for (const near of (c.location_nearby || [])) locParts.push(String(near).toLowerCase().trim());
                 if (locParts.some(x => x.includes('delhi'))) locParts.push('delhi');
                 const noticeHit = c.immediate_joiner ? /immediate|^0|15 days or less/.test(optText)
                                                      : (c.notice_days && optText.includes(String(c.notice_days)));

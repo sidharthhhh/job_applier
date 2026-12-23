@@ -36,6 +36,8 @@ _SKIP_LINK = re.compile(r"unsubscribe|privacy|terms|help|support|faq|facebook|tw
 _CODE = re.compile(r"(?:code|otp|pin|passcode|one[- ]time password)\D{0,40}?\b(\d{4,8})\b|"
                    r"\b(\d{4,8})\b\D{0,30}?(?:is|as) (?:your|the) (?:verification |security |one[- ]time )?(?:code|otp|pin)",
                    re.I | re.S)
+# Codes with letters too (Greenhouse's security code): "…code…: Ab3dE9fG", must hold a digit
+_CODE_ALNUM = re.compile(r"(?:code|otp|passcode)[^\n:]{0,60}:\s*([A-Za-z0-9]{6,10})\b", re.I)
 
 
 def base_domain(host: str) -> str:
@@ -75,9 +77,9 @@ def _links(text: str, html: str) -> list[str]:
     return list(dict.fromkeys(u.rstrip(".,;") for u in found))
 
 
-def find_verification(raw: bytes, domains: set[str], names: tuple[str, ...] = ()) -> dict | None:
+def find_verification(raw: bytes, domains: set[str], names: tuple[str, ...] = (), want: str = "any") -> dict | None:
     """The verify link or code in one email, when the email is from / about one of `domains` (base domains) or
-    mentions one of `names` (the company). {'link': url} | {'code': '123456'} | None."""
+    mentions one of `names` (the company). {'link': url} | {'code': '123456'} | None. want="code": codes only."""
     msg = message_from_bytes(raw)
     sender = parseaddr(_decode(msg.get("From")))[1].lower()
     subject = _decode(msg.get("Subject"))
@@ -89,12 +91,16 @@ def find_verification(raw: bytes, domains: set[str], names: tuple[str, ...] = ()
                 or any(n and n.lower() in (subject + " " + plain).lower() for n in names))
     if not about_us:
         return None
-    for u in ours:
+    for u in ours if want != "code" else []:
         if _LINK_WORDS.search(urlparse(u).path + "?" + urlparse(u).query) and not _SKIP_LINK.search(u):
             return {"link": u, "subject": subject[:120]}
     m = _CODE.search(subject + "\n" + plain)
     if m:
         return {"code": m.group(1) or m.group(2), "subject": subject[:120]}
+    if want == "code":
+        for m2 in _CODE_ALNUM.finditer(plain):
+            if re.search(r"\d", m2.group(1)):
+                return {"code": m2.group(1), "subject": subject[:120]}
     return None
 
 
@@ -120,8 +126,9 @@ class Inbox:
         return folders
 
     def wait_for(self, domains: set[str], since: datetime, names: tuple[str, ...] = (), timeout: int = 180,
-                 poll: int = 8) -> dict | None:
-        """Wait up to `timeout` s for a verify link / code from one of `domains` that arrived after `since`."""
+                 poll: int = 8, want: str = "any") -> dict | None:
+        """Wait up to `timeout` s for a verify link / code from one of `domains` that arrived after `since`
+        (want="code": a one-time code only)."""
         domains = {base_domain(d) for d in domains if d}
         end = time.time() + timeout
         try:
@@ -135,7 +142,7 @@ class Inbox:
             folders = self._folders(imap)
             while time.time() < end:
                 for folder in folders:
-                    found = self._look(imap, folder, domains, since, names)
+                    found = self._look(imap, folder, domains, since, names, want)
                     if found:
                         return found
                 time.sleep(poll)
@@ -146,7 +153,8 @@ class Inbox:
             except Exception:
                 pass
 
-    def _look(self, imap, folder: str, domains: set[str], since: datetime, names: tuple[str, ...]) -> dict | None:
+    def _look(self, imap, folder: str, domains: set[str], since: datetime, names: tuple[str, ...],
+              want: str = "any") -> dict | None:
         try:
             typ, _ = imap.select(folder, readonly=True)       # EXAMINE: nothing is changed
             if typ != "OK":
@@ -167,7 +175,7 @@ class Inbox:
                     when = None
                 if when is not None and when < since - timedelta(minutes=2):
                     break                                    # older than the sign-up: nothing newer below
-                found = find_verification(raw, domains, names)
+                found = find_verification(raw, domains, names, want)
                 if found:
                     return found
         except Exception:

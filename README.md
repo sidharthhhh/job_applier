@@ -124,7 +124,7 @@ For LinkedIn, Wellfound and Naukri, save each login once (a browser window opens
 | Apply on Naukri (up to 20 jobs) | `job-applier --naukri --profile myname --limit 20` |
 | Get worldwide remote / contract jobs as a CSV | `job-applier --remote-radar --profile myname` |
 | Research companies and their founders | `job-applier --company-intel --profile myname --source all` |
-| Apply on company career sites (Workday, Greenhouse, Lever, others) | `job-applier --ats-apply --profile myname --dry-run`, then without `--dry-run` |
+| Apply on company career sites (Workday, Greenhouse, Lever, BambooHR, Zoho Recruit, others) | `job-applier --ats-apply --profile myname --dry-run`, then without `--dry-run` |
 | Apply to one career-site job link | `job-applier --ats-apply --profile myname --job-url "<link>"` |
 | List the career-site accounts the bot made (no passwords) | `job-applier --ats-accounts --profile myname` |
 | Draft → review → send founder outreach | `--company-intel --outreach`, then `--outreach --review`, then `--outreach --send` |

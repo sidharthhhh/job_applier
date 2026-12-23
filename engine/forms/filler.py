@@ -35,7 +35,7 @@ LISTED_OPTIONS_LIMIT = 80        # a dropdown showing more than this (countries�
 _NAV_ERRORS = ("execution context was destroyed", "because of a navigation", "frame was detached",
                "cannot find context with specified id", "interrupted by another navigation")
 _COUNTRY_Q = re.compile(r"\bcountry\b|country code|dial(?:ling)? code", re.I)
-_LOCATION_Q = re.compile(r"\b(?:location|city|where (?:are|do) you (?:based|live|located)|based in|"
+_LOCATION_Q = re.compile(r"\b(?:location|city|where (?:are|do) you (?:currently |presently |now )?(?:based|live|located)|based in|"
                          r"current(?:ly)? (?:located|living|residing))\b", re.I)
 _RESUME_Q = re.compile(r"resume|résumé|\bcv\b|curriculum vitae", re.I)
 _NOT_RESUME_Q = re.compile(r"cover letter|portfolio|transcript|certificate|photo|id proof|passport", re.I)
@@ -76,7 +76,8 @@ def typed_values(question: str, p: dict) -> list[str]:
         return [country] if country else []
     if _LOCATION_Q.search(question or ""):
         parts = [s.strip() for s in re.split(r"[,()]", str(p.get("current_location") or "")) if s.strip()]
-        return list(dict.fromkeys(parts + ([country] if country else [])))
+        nearby = [str(x) for x in p.get("location_nearby") or []]
+        return list(dict.fromkeys(parts + nearby + ([country] if country else [])))
     return []
 
 

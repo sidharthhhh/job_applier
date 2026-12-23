@@ -60,6 +60,7 @@ Automation shouldn't mean spam. Job Applier includes:
 - 📉 **Daily sending caps** and spam-score checks
 - 🔒 **AI guardrails**: no invented facts, no leaked secrets, protection against prompt injection
 - 👤 **Separate profiles**: each person's data, keys and settings stay their own
+- 🧑 **You pass the checks, not the bot**: on career sites, captchas and "confirm you're human" pages are always left to you, hidden bot-trap boxes are never filled, and applying has daily and per-company limits
 
 ---
 

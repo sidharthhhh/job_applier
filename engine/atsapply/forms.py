@@ -16,6 +16,7 @@ from __future__ import annotations
 import os
 import re
 import time
+from datetime import UTC, datetime
 from urllib.parse import urlparse
 
 from engine.core.log import get_logger
@@ -24,9 +25,13 @@ from engine.forms.scripts import FORM_ERRORS_JS
 
 log = get_logger("ats_apply")
 
-BOARDS = ("greenhouse", "lever", "workday", "site")
+BOARDS = ("greenhouse", "lever", "workday", "bamboohr", "zoho", "site")
+BOARD_NAMES = {"greenhouse": "Greenhouse", "lever": "Lever", "workday": "Workday", "bamboohr": "BambooHR",
+               "zoho": "Zoho Recruit", "site": "the company site"}
 _GH_ID = re.compile(r"/jobs/(\d+)|[?&]gh_jid=(\d+)|[?&]token=(\d+)", re.I)
 _WD_JOB = re.compile(r"/job/[^?#]*_([A-Za-z0-9\-]+)/?$")
+_BAMBOO_JOB = re.compile(r"https?://([a-z0-9\-]+)\.bamboohr\.com/(?:careers/|jobs/view\.php\?id=)(\d+)", re.I)
+_ZOHO_JOB = re.compile(r"https?://([a-z0-9\-]+)\.zohorecruit\.[a-z.]+/jobs/[^/]+/(\d{6,})", re.I)
 _LEVER_JOB = re.compile(r"https?://jobs(?:\.eu)?\.lever\.co/[^/?#]+/[0-9a-f\-]{20,}", re.I)
 _DONE_TEXT = re.compile(r"thank you for (?:applying|your application)|thanks for applying|application (?:has been )?"
                         r"(?:received|submitted)|we(?:'ve| have) received your application|your application was sent",
@@ -45,12 +50,12 @@ _SUBMIT = ('button[type="submit"]:has-text("Submit")', 'button:has-text("Submit 
 
 # ── Which page holds the form ───────────────────────────────
 def board_of(job: dict) -> str:
-    """greenhouse | lever | workday | site (any other company career site) | '' (no link), for a job from Company
-    Intel (its 'board'), an apply link or a Naukri "apply on company site" job."""
+    """greenhouse | lever | workday | bamboohr | zoho | site (any other company career site) | '' (no link), for a
+    job from Company Intel (its 'board'), an apply link or a Naukri "apply on company site" job."""
     board = str(job.get("board") or job.get("ats") or "").lower()
     if board in ("lever", "lever_eu"):
         return "lever"
-    if board in ("greenhouse", "workday"):
+    if board in ("greenhouse", "workday", "bamboohr", "zoho"):
         return board
     url = str(job.get("url") or "")
     host = urlparse(url).netloc.lower()
@@ -60,6 +65,10 @@ def board_of(job: dict) -> str:
         return "lever"
     if host.endswith(("myworkdayjobs.com", "myworkdaysite.com")):
         return "workday"
+    if _BAMBOO_JOB.match(url):                      # a BambooHR job page (not the list of openings)
+        return "bamboohr"
+    if _ZOHO_JOB.match(url):                        # a Zoho Recruit job page
+        return "zoho"
     return "site" if url.startswith("http") and host else ""
 
 
@@ -98,6 +107,10 @@ def job_key(job: dict) -> str:
         m = _WD_JOB.search(parts.path)
         if m:
             return f"workday:{host.split('.')[0]}:{m.group(1).lower()}"
+    if board in ("bamboohr", "zoho"):
+        m = (_BAMBOO_JOB if board == "bamboohr" else _ZOHO_JOB).match(url)
+        if m:
+            return f"{board}:{m.group(1).lower()}:{m.group(2)}"
     query = "&".join(q for q in parts.query.split("&") if q and not q.lower().startswith(("utm_", "src", "source", "ref")))
     return ("site:" + host.removeprefix("www.") + parts.path.rstrip("/") + (f"?{query}" if query else "")
             + (f"#{parts.fragment}" if parts.fragment else ""))
@@ -267,7 +280,7 @@ def greenhouse_questions(job: dict, data: dict | None = None) -> list[dict] | No
     if not isinstance(data, dict):
         return None
     blocks = list(data.get("questions") or [])
-    for c in data.get("compliance") or []:          # EEO: answered "prefer not to say" by the rules
+    for c in data.get("compliance") or []:          # EEO: your GENDER / ETHNICITY / ... settings, else "prefer not to say"
         blocks += c.get("questions") or []
     out = []
     for q in blocks:
@@ -399,23 +412,69 @@ def fill_greenhouse(page, form, questions: list[dict], candidate: dict, job: dic
     return report
 
 
+def alert_you(page=None) -> None:
+    """A sound (Windows) and the tab brought to the front: the bot needs you in the window."""
+    try:
+        import winsound
+
+        winsound.MessageBeep(winsound.MB_ICONEXCLAMATION)
+    except Exception:
+        import sys
+
+        sys.stdout.write("\a")                          # the terminal bell elsewhere
+        sys.stdout.flush()
+    try:
+        if page is not None:
+            page.bring_to_front()
+    except Exception:
+        pass
+
+
 def wait_for_you(page, why: str, seconds: int) -> bool:
-    """A visible window: show what is needed and wait until the application is sent (True) or time is up."""
+    """A visible window: show what is needed and wait until the application is sent (True), the tab is closed
+    or time is up (False)."""
     from engine.browser import show_banner
 
+    alert_you(page)
     show_banner(page, f"🙋 Job Applier: {why}, then press Submit. Waiting {seconds // 60} min…", "#b35900")
     log.info(f"[ATS Apply]   🙋 {why}: finish it in the browser window and press Submit (waiting up to {seconds}s)")
     end = time.time() + seconds
     while time.time() < end:
         time.sleep(2)
+        try:
+            if page.is_closed():
+                return False
+        except Exception:
+            return False
         if is_done(page):
             return True
     return False
 
 
 # ── One application ─────────────────────────────────────────
+def _enter_email_code(page, form, inbox, candidate: dict, job: dict, since: datetime) -> bool:
+    """Greenhouse's "enter the security code we emailed you": the code is read from your mailbox (only when the
+    form's email is that mailbox), typed in, and the form sent again. True once the thank-you page shows."""
+    from engine.atsapply.otp import fill_email_code
+
+    if inbox is None or str(candidate.get("email") or "").strip().lower() != str(getattr(inbox, "user", "")).lower():
+        return False
+    domains = {urlparse(page.url).netloc, urlparse(str(job.get("url") or "")).netloc, "greenhouse.io",
+               "greenhouse-mail.io", "lever.co", str(job.get("domain") or "")}
+    if not fill_email_code(page, inbox, {d for d in domains if d}, since, names=(str(job.get("company") or ""),)):
+        return False
+    button = _submit_button(form)
+    if button is not None:
+        button.click()
+    for _ in range(25):
+        time.sleep(1)
+        if is_done(page):
+            return True
+    return False
+
+
 def apply_to_job(page, job: dict, candidate: dict, note=None, dry_run: bool = False, wait_s: int = 0,
-                 generate=None) -> dict:
+                 generate=None, inbox=None) -> dict:
     """Open the job's form, answer it and send it (see the module docstring for the statuses)."""
     from engine.browser import resilient_goto
     from engine.browser.chrome import show_status
@@ -435,6 +494,8 @@ def apply_to_job(page, job: dict, candidate: dict, note=None, dry_run: bool = Fa
             result.update(status="failed", message="the form did not load")
             return result
         show_status(page, f"Applying: {result['title'][:60]} — {result['company'][:40]}")
+        from engine.atsapply.popups import tidy
+        tidy(page)                                # a cookie banner over the form
         time.sleep(2)
         form = _form(page, result["board"])
         if form is None or not form.query_selector("input, textarea, select"):
@@ -487,6 +548,7 @@ def apply_to_job(page, job: dict, candidate: dict, note=None, dry_run: bool = Fa
         if button is None:
             result.update(status="needs_you", message="no Submit button found: open the form to send it")
             return result
+        submitted_at = datetime.now(UTC)
         button.click()
         for _ in range(20):                    # up to ~20 s for the thank-you page, a check, or errors
             time.sleep(1)
@@ -496,6 +558,9 @@ def apply_to_job(page, job: dict, candidate: dict, note=None, dry_run: bool = Fa
             gate = blocked_by(page)
             if gate:
                 break
+        if gate == "an email code" and _enter_email_code(page, form, inbox, candidate, job, submitted_at):
+            result.update(status="applied", message="sent (security code read from your email)")
+            return result
         if gate:
             if wait_s and wait_for_you(page, f"Pass {gate}", wait_s):
                 result.update(status="applied", message=f"sent after you passed {gate}")

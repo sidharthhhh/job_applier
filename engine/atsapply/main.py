@@ -10,9 +10,13 @@ ones; strict for Naukri, so a title must name your role family) and your countri
 whatever link it came from.
 
 How: Greenhouse / Lever with their public forms (forms.py), Workday with an account on the company's site
-(workday.py), any other site step by step (career_site.py). Accounts use CAREER_ACCOUNT_EMAIL with a unique password per
+(workday.py), BambooHR (bamboohr.py) and Zoho Recruit (zoho.py) job pages with their own handlers, any other site
+step by step (career_site.py). Accounts use CAREER_ACCOUNT_EMAIL with a unique password per
 site (accounts.py), and "verify your email" messages are read from your mailbox (inbox.py). A browser window is
-visible by default, so a captcha or a question your profile can't answer can be finished by you.
+visible by default, so a captcha or a question your profile can't answer can be finished by you. A company page
+that leads to Workday / Greenhouse / Lever is handed to that platform's handler. Jobs that need you are left
+open and brought back one by one after the automatic ones (ATS_HUMAN_LAST), with a sound. For every job not
+applied, the page is saved under exports/ats_debug/ (evidence.py; ATS_SAVE_EVIDENCE).
 Limits: ATS_MAX_APPLIES_PER_DAY (15), ATS_MAX_PER_COMPANY (2 within 30 days), ATS_MAX_NEW_ACCOUNTS_PER_DAY (10).
 --dry-run fills forms without sending and creates no account.
 
@@ -27,6 +31,7 @@ import re
 from collections import Counter
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from typing import Any
 from urllib.parse import urlparse
 
 from engine.core.log import get_logger
@@ -37,7 +42,8 @@ log = get_logger("ats_apply")
 COLLECTION = "ats_applications"
 EXPORT_DIR = Path(data_path("exports"))
 COMPANY_WINDOW_DAYS = 30
-FIELDS = ["when", "status", "company", "title", "location", "board", "message", "missing", "form_url", "job_url"]
+FIELDS = ["when", "status", "company", "title", "location", "board", "via", "message", "missing", "form_url", "job_url",
+          "evidence"]
 # Big Indian cities, so "Bengaluru" counts as India without the place lookup (the GeoNames copy, when downloaded,
 # answers for every other city)
 _IN_CITIES = {"bengaluru", "bangalore", "hyderabad", "pune", "mumbai", "navi mumbai", "thane", "chennai", "delhi",
@@ -108,6 +114,35 @@ def site_trust(url: str, company: str, trusted: list[str], skip: list[str]) -> s
 
 
 # ── The browser ─────────────────────────────────────────────
+def live_page(context, page):
+    """The tab for the next job: `page`, or a new tab when a site (or you) closed it. None when the browser itself
+    is gone (you closed the window)."""
+    try:
+        if page is not None and not page.is_closed():
+            return page
+        return context.new_page()
+    except Exception:
+        return None
+
+
+def close_other_tabs(context, keep) -> None:
+    """Close the tabs a career site opened, keeping `keep` (a tab, or several: the next job's and those waiting
+    for you)."""
+    kept = keep if isinstance(keep, (list, tuple, set)) else [keep]
+    for extra in list(getattr(context, "pages", []) or []):
+        if not any(extra is k for k in kept):
+            try:
+                extra.close()
+            except Exception:
+                pass
+
+
+def job_tab(context, before: list, page):
+    """The tab a job ended on: the newest tab it opened that is still open, else `page`."""
+    opened = [t for t in list(getattr(context, "pages", []) or []) if not any(t is b for b in before) and not t.is_closed()]
+    return opened[-1] if opened else page
+
+
 def browser_profile_dir(cfg) -> str:
     """The bot's own browser profile: ATS_BROWSER_PROFILE, else profiles/<profile>/ats_browser (never committed)."""
     from engine.core.config import PROFILES_DIR
@@ -491,7 +526,10 @@ def run_ats_apply(args) -> dict:
     per_company = int(s("ATS_MAX_PER_COMPANY", "2") or 2)
     wait_s = int(s("ATS_WAIT_FOR_YOU_SECONDS", "180") or 0)
     max_new_accounts = int(s("ATS_MAX_NEW_ACCOUNTS_PER_DAY", "10") or 0)
-    boards = {b.strip().lower() for b in str(s("ATS_BOARDS", "greenhouse,lever,workday,site")).split(",") if b.strip()}
+    boards = {b.strip().lower() for b in str(s("ATS_BOARDS", "greenhouse,lever,workday,bamboohr,zoho,site")).split(",")
+              if b.strip()}
+    if "site" in boards:                     # BambooHR / Zoho Recruit jobs counted as "site" before they had handlers
+        boards |= {"bamboohr", "zoho"}
     skip_sites = [d.strip().lower().removeprefix("www.") for d in str(s("ATS_SKIP_DOMAINS", "")).split(",") if d.strip()]
     trusted_sites = [d.strip().lower().removeprefix("www.") for d in str(s("ATS_TRUSTED_DOMAINS", "")).split(",") if d.strip()]
     any_site = str(s("ATS_SITE_TRUST", "known")).strip().lower() == "all"
@@ -502,6 +540,11 @@ def run_ats_apply(args) -> dict:
         headless = False
     if headless:
         wait_s = 0                           # nobody to finish a captcha in a hidden window
+    # jobs that need you are kept open and brought back one by one after the automatic ones
+    human_last = bool(wait_s) and not dry_run and \
+        str(s("ATS_HUMAN_LAST", "true")).strip().lower() not in ("0", "false", "no")
+    max_waiting = int(s("ATS_HUMAN_LAST_MAX", "10") or 10)
+    keep_evidence = str(s("ATS_SAVE_EVIDENCE", "true")).strip().lower() not in ("0", "false", "no")
 
     candidate = dict(Config.screening_profile())
     # a person can finish the form in the window: a vague answer waits for them instead of being sent
@@ -608,10 +651,12 @@ def run_ats_apply(args) -> dict:
     from playwright.sync_api import sync_playwright
 
     from engine.atsapply.accounts import Accounts
-    from engine.atsapply.career_site import apply_site
-    from engine.atsapply.forms import apply_to_job
+    from engine.atsapply.bamboohr import apply_bamboohr
+    from engine.atsapply.career_site import _form_root, apply_site, submit_after_captcha
+    from engine.atsapply.forms import BOARD_NAMES, apply_to_job, wait_for_you
     from engine.atsapply.inbox import inbox_for
     from engine.atsapply.workday import apply_workday
+    from engine.atsapply.zoho import apply_zoho
     from engine.browser import human_pause
     from engine.forms.filler import forget_answers
 
@@ -633,9 +678,68 @@ def run_ats_apply(args) -> dict:
     with sync_playwright() as pw:
         context, page, browser = open_browser(pw, browser_profile_dir(Config) if saved else "", headless,
                                               browser_timezone(candidate.get("timezone")))
+        from engine.atsapply.popups import block_ads
+        block_ads(context)                           # ad networks dropped: fewer pop-ups and ad tabs
+        waiting: list[tuple[dict, dict, Any]] = []     # (job, result, its tab): left for you, done at the end
+
+        def run(tab, job: dict, wait: int, cand: dict, note) -> dict:
+            """One job on `tab` with its platform's handler; a company page that leads to Workday / Greenhouse /
+            Lever is handed over to that handler."""
+            can_create = accounts.created_last_day() < max_new_accounts
+            if job["board"] == "bamboohr":
+                return apply_bamboohr(tab, job, cand, note=note, dry_run=dry_run, wait_s=wait)
+            if job["board"] == "zoho":
+                return apply_zoho(tab, job, cand, note=note, dry_run=dry_run, wait_s=wait)
+            if job["board"] == "workday":
+                return apply_workday(tab, job, cand, accounts, inbox, note=note, dry_run=dry_run, wait_s=wait,
+                                     can_create=can_create)
+            if job["board"] != "site":
+                return apply_to_job(tab, job, cand, note=note, dry_run=dry_run, wait_s=wait, inbox=inbox)
+            result = apply_site(tab, job, cand, accounts, inbox, note=note, dry_run=dry_run, wait_s=wait,
+                                can_create=can_create)
+            if result["status"] != "handoff":
+                return result
+            target = result.get("handoff") or {}
+            board = str(target.get("board") or "")
+            if board not in boards:
+                return {**result, "status": "needs_you",
+                        "message": f"the application continues on {BOARD_NAMES.get(board, board)}, which ATS_BOARDS switches off"}
+            handed = {**job, "board": board, "url": target.get("url", ""), "token": ""}
+            done = run(tab, handed, wait, cand, note)
+            return {**done, "key": job["key"], "platform_key": done.get("key", ""), "job_url": job.get("url", ""),
+                    "via": "company site",
+                    "message": f"{done.get('message', '')} (on {BOARD_NAMES.get(board, board)}, from the company page)"}
+
+        def record(job: dict, result: dict, tab) -> None:
+            icon = {"applied": "✅", "dry_run": "📝", "needs_you": "🙋", "closed": "🚫",
+                    "already_applied": "☑️ "}.get(result["status"], "⚠️ ")
+            log.info(f"[ATS Apply]   {icon} {result['status']}: {result['message']}")
+            if keep_evidence and result["status"] in ("needs_you", "failed"):
+                from engine.atsapply.evidence import save_evidence
+                folder = save_evidence(tab, job, result, Config.PROFILE_NAME)
+                if folder:
+                    result["evidence"] = str(folder)
+                    log.info(f"[ATS Apply]     🔎 Page saved for a closer look: {folder}")
+            counts[result["status"]] = counts.get(result["status"], 0) + 1
+            rows.append({**result, "when": datetime.now().strftime("%Y-%m-%d %H:%M"), "location": job.get("location") or ""})
+            if not dry_run and result["status"] not in ("failed", "stopped"):
+                store.save(job, result)
+                platform_key = str(result.get("platform_key") or "")
+                if platform_key and platform_key != result["key"] and result["status"] in ("applied", "already_applied"):
+                    store.save(job, {**result, "key": platform_key})   # the same job found on its platform later
+            if result["status"] == "applied":
+                company = str(job.get("company") or "").lower()
+                by_company[company] = by_company.get(company, 0) + 1
+                if job.get("link"):
+                    try:
+                        from engine.applylinks.main import ApplyLinkStore
+                        ApplyLinkStore(mongo_db).set_status(job["link"], "applied")
+                    except Exception:
+                        pass
+
         try:
             for job in todo:
-                if counts.get("applied", 0) + counts.get("dry_run", 0) >= limit:
+                if counts.get("applied", 0) + counts.get("dry_run", 0) + len(waiting) >= limit:
                     break
                 company = str(job.get("company") or "").lower()
                 if by_company.get(company, 0) >= per_company:
@@ -650,39 +754,78 @@ def run_ats_apply(args) -> dict:
                         note_text["t"] = intro_note(job, cand)
                     return note_text["t"]
 
-                can_create = accounts.created_last_day() < max_new_accounts
-                if job["board"] == "workday":
-                    result = apply_workday(page, job, cand, accounts, inbox, note=note, dry_run=dry_run, wait_s=wait_s,
-                                           can_create=can_create)
-                elif job["board"] == "site":
-                    result = apply_site(page, job, cand, accounts, inbox, note=note, dry_run=dry_run, wait_s=wait_s,
-                                        can_create=can_create)
+                later = human_last and len(waiting) < max_waiting     # don't wait now: come back at the end
+                tab = None
+                for attempt in range(2):             # once more in a new tab when only the tab was closed
+                    page = live_page(context, page)
+                    if page is None:
+                        result = {"key": job.get("key", ""), "title": job.get("title", ""), "company": job.get("company", ""),
+                                  "board": job.get("board", ""), "job_url": job.get("url", ""), "form_url": job.get("url", ""),
+                                  "status": "stopped", "message": "the browser was closed", "missing": []}
+                        break
+                    before = list(context.pages)
+                    result = run(page, job, 0 if later else wait_s, cand, note)
+                    page = live_page(context, page)  # the job's tab may have been closed by the site or by you
+                    tab = job_tab(context, before, page) if page is not None else None
+                    if result["status"] != "stopped" or page is None or attempt:
+                        break
+                    log.info("[ATS Apply]   ↻ The tab was closed, not the browser: trying this job again in a new tab")
+                if page is None:
+                    result["status"] = "stopped"
+                elif result["status"] == "stopped":     # tab closed twice: skip the job, keep going
+                    result.update(status="failed", message="its tab was closed twice: " + str(result.get("message", ""))[:120])
+                if later and result["status"] == "needs_you" and tab is not None and not tab.is_closed() \
+                        and "limit" not in str(result.get("message", "")):
+                    waiting.append((job, result, tab))
+                    log.info(f"[ATS Apply]   ⏸  Left open for you at the end: {result['message']}")
+                    if tab is page:
+                        page = None                  # the next job gets a new tab
                 else:
-                    result = apply_to_job(page, job, cand, note=note, dry_run=dry_run, wait_s=wait_s)
-                for extra in context.pages[1:]:      # tabs a career site opened
-                    try:
-                        extra.close()
-                    except Exception:
-                        pass
-                icon = {"applied": "✅", "dry_run": "📝", "needs_you": "🙋", "closed": "🚫",
-                        "already_applied": "☑️ "}.get(result["status"], "⚠️ ")
-                log.info(f"[ATS Apply]   {icon} {result['status']}: {result['message']}")
-                counts[result["status"]] = counts.get(result["status"], 0) + 1
-                rows.append({**result, "when": datetime.now().strftime("%Y-%m-%d %H:%M"), "location": job.get("location") or ""})
-                if result["status"] == "stopped":
+                    record(job, result, tab)
+                    if result["status"] == "stopped":
+                        log.info("[ATS Apply] The browser window was closed: stopping.")
+                        break
+                page = live_page(context, page)
+                if page is None:
                     log.info("[ATS Apply] The browser window was closed: stopping.")
                     break
-                if not dry_run and result["status"] != "failed":
-                    store.save(job, result)
-                if result["status"] == "applied":
-                    by_company[company] = by_company.get(company, 0) + 1
-                    if job.get("link"):
-                        try:
-                            from engine.applylinks.main import ApplyLinkStore
-                            ApplyLinkStore(mongo_db).set_status(job["link"], "applied")
-                        except Exception:
-                            pass
+                close_other_tabs(context, [page] + [t for _j, _r, t in waiting])
                 human_pause(3, 7)
+
+            # ── the jobs that need you, one by one ──
+            if waiting and live_page(context, page) is not None:
+                log.info(f"[ATS Apply] 🙋 {len(waiting)} job(s) need you now, one at a time "
+                         f"(up to {wait_s // 60} min each; close a tab to skip it)")
+                for i, (job, result, tab) in enumerate(waiting, 1):
+                    log.info(f"[ATS Apply] ▶ ({i}/{len(waiting)}) {job.get('title')} — {job.get('company')}: {result['message']}")
+                    if tab.is_closed():
+                        record(job, {**result, "message": result["message"] + " (tab closed)"}, None)
+                        continue
+                    try:
+                        tab.bring_to_front()
+                    except Exception:
+                        pass
+                    cand = {**candidate}
+                    if "security check" in str(result.get("message", "")):
+                        final = run(tab, job, wait_s, cand, None)      # pass the check; the bot carries on
+                    elif result.get("resume") == "captcha_submit":     # you tick the captcha; the bot sends
+                        root, _n, frame = _form_root(tab)
+                        status, message = submit_after_captcha(tab, root, wait_s, frame) if root is not None else \
+                            ("needs_you", result["message"])
+                        final = {**result, "status": status, "message": message}
+                    else:
+                        why = str(result.get("message", "")).split(":")[0].strip() or "Finish this application"
+                        final = {**result, "status": "applied", "message": "sent by you"} \
+                            if wait_for_you(tab, why[:1].upper() + why[1:], wait_s) else result
+                    record(job, final, tab)
+                    try:
+                        if not tab.is_closed() and len(context.pages) > 1:
+                            tab.close()
+                    except Exception:
+                        pass
+            elif waiting:
+                for job, result, tab in waiting:
+                    record(job, result, tab)
         finally:
             try:
                 context.close()

@@ -166,6 +166,10 @@ class CandidateProfile:
             "graduation_year": cls.GRADUATION_YEAR,
             "current_location": cls.CURRENT_LOCATION,
             "location": cls.CURRENT_LOCATION,
+            # tried only in a location list that has neither your city nor your state (e.g. "Delhi NCR")
+            "preferred_locations": cls.profile_setting("PREFERRED_LOCATIONS") or "",
+            "location_nearby": [x.strip() for x in str(cls.profile_setting("LOCATION_NEARBY") or "").split(",")
+                                if x.strip()],
             "offers_in_hand": cls.OFFERS_IN_HAND,
             "has_pf": cls.HAS_PF,
             "willing_to_relocate": cls.WILLING_TO_RELOCATE,
@@ -182,6 +186,13 @@ class CandidateProfile:
             "degree": cls.profile_setting("DEGREE") or "",
             "discipline": cls.profile_setting("DISCIPLINE") or "",
             "degree_result": cls.profile_setting("DEGREE_RESULT") or "",
+            "class_10_result": cls.profile_setting("CLASS_10_RESULT") or "",
+            "class_12_result": cls.profile_setting("CLASS_12_RESULT") or "",
+            # diversity questions: answered only when set, else "prefer not to say"
+            "gender": cls.profile_setting("GENDER") or "",
+            "ethnicity": cls.profile_setting("ETHNICITY") or "",
+            "disabled": _yes_no(cls.profile_setting("DISABILITY")),
+            "veteran": _yes_no(cls.profile_setting("VETERAN")),
             "nationality": cls.profile_setting("NATIONALITY")
                            or ("Indian" if cls.candidate_country() == "India" else ""),
             "how_heard": cls.profile_setting("HOW_HEARD") or "",

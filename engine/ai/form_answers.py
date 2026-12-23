@@ -3,7 +3,8 @@ engine/ai/form_answers.py
 Answer job-application form questions (Wellfound and other ATS forms) from the ACTIVE candidate profile.
 
   1. Rules    — contact details, social links (from the profile), salary, notice period, experience,
-                work authorization / sponsorship, relocation, consent, EEO (always "prefer not to say").
+                work authorization / sponsorship, relocation, consent, school / degree marks, and EEO
+                (your GENDER / ETHNICITY / DISABILITY / VETERAN settings, else "prefer not to say").
   2. AI       — every remaining question in ONE request per form; option questions must use an offered option.
   3. Fallback — a sensible generic answer; a text box never gets a bare "Yes", and an unknown yes/no question
                 is left unanswered rather than guessed (claiming skills or rights you don't have is worse
@@ -195,8 +196,113 @@ def sponsorship_answer(text: str, authorized: bool) -> bool:
 
 
 # ── 1. Rules ────────────────────────────────────────────────
-EEO_RE = (r"\bgender\b|\bethnicit|\brace\b|\bracial\b|\bveteran status\b|protected veteran|\bdisabilit"
+EEO_RE = (r"\bgender\b|\bsex\b|\bethnicit|\brace\b|\bracial\b|\bveteran status\b|protected veteran|\bdisabilit"
           r"|sexual orientation|\bpronouns?\b|\bhispanic\b|\blatino\b")
+_NO_ANSWER = r"prefer|wish|want|decline|disclose|rather not|\banswer\b"
+
+
+def _whole(value: str) -> str:
+    """A pattern for `value` as whole words: 'male' must not match 'female', 'asian' not 'caucasian'."""
+    return r"(?<![a-z])" + r"\s+".join(re.escape(w) for w in _norm(value).split()) + r"(?![a-z])"
+
+
+def _pick(options: list[str], pattern: str) -> str | None:
+    """The first option matching `pattern` that isn't a "prefer not to answer" one."""
+    return next((o for o in options if re.search(pattern, _norm(o)) and not re.search(_NO_ANSWER, _norm(o))), None)
+
+
+def eeo_answer(q: dict, text: str, p: dict) -> tuple[object, str] | None:
+    """Your own answer to a diversity question, from GENDER / ETHNICITY / DISABILITY / VETERAN, or None
+    ("prefer not to say" is used then). Sexual orientation and pronouns are never answered."""
+    kind, options = q["kind"], q.get("options") or []
+    if re.search(r"sexual orientation|\bpronouns?\b|transgender|\blgbt", text):
+        return None
+    gender, ethnicity = _norm(p.get("gender")), _norm(p.get("ethnicity"))
+    disabled, veteran = p.get("disabled"), p.get("veteran")
+    if re.search(r"\bgender\b|\bsex\b", text) and gender:
+        if kind in OPTION_KINDS:
+            word = {"male": "male|man", "female": "female|woman"}.get(gender, re.escape(gender))
+            opt = _pick(options, rf"(?<![a-z])(?:{word})(?![a-z])")
+            return (opt, "rule") if opt else None
+        return (p["gender"], "rule") if kind in TEXT_KINDS else None
+    if re.search(r"\bhispanic\b|\blatin[oax]", text) and ethnicity and not re.search(r"ethnicit|\brace\b|racial", text):
+        latin = bool(re.search(r"hispanic|latin", ethnicity))
+        if kind in OPTION_KINDS:
+            opt = yes_option(options) if latin else no_option(options)
+            return (opt, "rule") if opt and not re.search(_NO_ANSWER, _norm(opt)) else None
+        return ("Yes" if latin else "No", "rule") if kind in TEXT_KINDS else None
+    if re.search(r"ethnicit|\brace\b|racial", text) and ethnicity:
+        if kind in OPTION_KINDS:
+            hits = [o for o in options if re.search(_whole(ethnicity), _norm(o)) and not re.search(_NO_ANSWER, _norm(o))]
+            if len(hits) > 1 and _norm(p.get("country")) == "india":     # "East Asian" / "South Asian" → South Asian
+                hits = [o for o in hits if re.search(r"south asian|indian", _norm(o))] or hits
+            hits.sort(key=lambda o: len(_norm(o)))
+            return (hits[0], "rule") if hits else None
+        return (p["ethnicity"], "rule") if kind in TEXT_KINDS else None
+    if re.search(r"disabilit", text) and disabled is not None:
+        has = r"^yes\b|\bi have a disability|\bi am disabled"
+        has_not = r"^no\b|do not have|don'?t have|not disabled|no disability|\bnone\b"
+        if kind == "checkbox":                 # Workday-style: one box per answer
+            if re.search(_NO_ANSWER, text):
+                return False, "rule"
+            return bool(re.search(has if disabled else has_not, text)), "rule"
+        if kind in OPTION_KINDS:
+            opt = _pick(options, has if disabled else has_not)
+            return (opt, "rule") if opt else None
+        return ("Yes" if disabled else "No", "rule") if kind in TEXT_KINDS else None
+    if re.search(r"veteran", text) and veteran is False:
+        not_vet = r"not a (?:protected )?veteran|^no\b|^i am not\b|not (?:a )?(?:protected )?veteran"
+        if kind == "checkbox":
+            return (bool(re.search(not_vet, text)) and not re.search(_NO_ANSWER, text)), "rule"
+        if kind in OPTION_KINDS:
+            opt = _pick(options, not_vet)
+            return (opt, "rule") if opt else None
+        return ("No", "rule") if kind in TEXT_KINDS else None
+    return None
+
+
+# School and degree marks (CLASS_10_RESULT, CLASS_12_RESULT, DEGREE_RESULT)
+_SCORE_WORDS = r"percent|%|\bmarks?\b|\bscore\b|\bgrades?\b|\bc?gpa\b|\bresult\b|aggregate|\bdivision\b|\bcpi\b"
+_CLASS_12 = (r"\b12 ?th\b|\btwelfth\b|\bxii(?: ?th)?\b|class (?:12|xii)\b|higher secondary|senior secondary|\bhs?sc\b|"
+             r"\bintermediate\b|\bpuc\b|pre.?university|\bplus two\b|\+ ?2\b")
+_CLASS_10 = (r"\b10 ?th\b|\btenth\b|\bx ?th\b|class (?:10|x)\b|\bssc\b|\bsslc\b|\bmatric|"
+             r"(?<!higher )(?<!senior )secondary school")
+_DEGREE_SCORE = (r"degree (?:result|grade|class|classification)|university (?:result|grade)|\bc?gpa\b|\bcpi\b|"
+                 r"(?:degree|graduation|graduate|undergraduate|\bug\b|bachelor'?s?|b\.? ?tech|\bb\.? ?e\b|college|"
+                 r"engineering|university) (?:percentage|score|marks|c?gpa|grades?|aggregate|result)")
+
+
+def score_answer(q: dict, text: str, p: dict) -> tuple[object, str] | None:
+    """10th / 12th / degree marks from the profile, shaped to the box: a number box gets the number, a list the
+    range holding it. A percentage box never gets a CGPA number (only a text box, with "CGPA" written)."""
+    kind, options = q["kind"], q.get("options") or []
+    if not re.search(_SCORE_WORDS, text) or re.search(r"year|passing|board|school name|institut|why|explain", text):
+        return None
+    hits = []
+    if re.search(_CLASS_12, text) and p.get("class_12_result"):
+        hits.append(("12th", str(p["class_12_result"])))
+    if re.search(_CLASS_10, text) and p.get("class_10_result"):
+        hits.append(("10th", str(p["class_10_result"])))
+    if not hits and not re.search(_CLASS_12 + "|" + _CLASS_10 + r"|high school|diploma|master|\bpg\b|post.?grad", text) \
+            and re.search(_DEGREE_SCORE, text) and p.get("degree_result"):
+        hits.append(("degree", str(p["degree_result"])))
+    if not hits:
+        return None
+    if len(hits) > 1:
+        return (", ".join(f"{k}: {v}" for k, v in reversed(hits)), "rule") if kind in ("text", "textarea") else None
+    value = hits[0][1]
+    n = _num(value)
+    if re.search(r"percent|%", text) and n is not None and n <= 10 and "%" not in value:
+        return (value, "rule") if kind in ("text", "textarea") else None     # a CGPA where a percentage is asked
+    if kind == "number":
+        return (f"{n:g}", "rule") if n is not None else None
+    if kind in OPTION_KINDS:
+        opt = next((o for o in options if n is not None and _range_contains(o, n)), None) or closest_option(value, options)
+        return (opt, "rule") if opt else None
+    if kind in ("text", "textarea"):
+        limit = q.get("maxlength") or 0
+        return (f"{n:g}" if limit and len(value) > limit and n is not None else value), "rule"
+    return None
 CONSENT_RE = (r"consent|\bagree\b|terms|privacy|acknowledge|certify|confirm (?:that )?(?:the )?(?:information|details)"
               r"|accurate and complete|i understand")
 
@@ -205,8 +311,16 @@ def rule_answer(q: dict, p: dict, job: dict) -> tuple[object, str] | None:
     kind, options = q["kind"], q.get("options") or []
     text = _norm(q.get("question")) + " " + _norm(q.get("placeholder"))
 
-    # EEO: never answered on the candidate's behalf beyond "prefer not to say"
+    # a bot trap labelled for people to skip ("Please leave this field blank"): never filled
+    if re.search(r"leave (?:this |it )?(?:field |box |input )?(?:blank|empty)|do not (?:fill|enter|type)|"
+                 r"don'?t (?:fill|enter|type) (?:this|anything)|if you are (?:a )?human", text):
+        return "", "rule"
+
+    # EEO: only what you set (GENDER, ETHNICITY, DISABILITY, VETERAN), else "prefer not to say"
     if re.search(EEO_RE, text):
+        mine = eeo_answer(q, text, p)
+        if mine is not None:
+            return mine
         if kind in OPTION_KINDS:
             opt = find_option(options, r"prefer not|decline|don'?t (?:wish|want)|do not (?:wish|want)|"
                                        r"not to (?:say|disclose|answer)|rather not")
@@ -215,6 +329,10 @@ def rule_answer(q: dict, p: dict, job: dict) -> tuple[object, str] | None:
 
     if kind == "checkbox":
         return (True, "rule") if re.search(CONSENT_RE, text) else None
+
+    score = score_answer(q, text, p)
+    if score is not None:
+        return score
 
     if kind == "date":
         if re.search(r"start|join|available|availability|notice|earliest", text):
@@ -246,9 +364,6 @@ def rule_answer(q: dict, p: dict, job: dict) -> tuple[object, str] | None:
             return p["university"], "rule"
         if re.search(r"discipline|field of study|\bmajor\b|speciali[sz]ation", text) and p.get("discipline"):
             return p["discipline"], "rule"
-        if re.search(r"degree (?:result|grade|class|classification)|\bcgpa\b|\bgpa\b|university (?:result|grade)|"
-                     r"(?:degree|graduation) (?:percentage|score|marks)", text) and p.get("degree_result"):
-            return p["degree_result"], "rule"
         if re.search(r"nationality|citizenship", text) and p.get("nationality"):
             return p["nationality"], "rule"
         if re.search(r"how did you (?:hear|find|learn|get to know)", text) and p.get("how_heard"):
@@ -289,7 +404,15 @@ def rule_answer(q: dict, p: dict, job: dict) -> tuple[object, str] | None:
             return p["city"], "rule"
         if re.search(r"^(?:state|province|region)\b", text) and p.get("state"):
             return p["state"], "rule"
-        if re.search(r"where are you (?:based|located)|current (?:city|location)|^location|^city", text):
+        if re.search(r"^(?:home ?town|native (?:place|city|town)|place of origin)\b", text) and p.get("city"):
+            return p["city"], "rule"
+        if re.search(r"^preferred (?:job |work )?locations?\b|location preference", text):
+            preferred = str(p.get("preferred_locations") or "")
+            if not preferred and p.get("willing_to_relocate") and job.get("location"):
+                preferred = str(job["location"])          # open to relocating: the job's own place
+            return (preferred or p.get("current_location") or ""), "rule"
+        if re.search(r"where (?:are|do) you (?:currently |presently |now )?(?:based|located|live|living|reside)|"
+                     r"current (?:city|location|residence)|^(?:your )?location\b|^city", text):
             return p.get("current_location") or "", "rule"
         if re.search(r"highest (?:degree|qualification|education)|education", text) and p.get("highest_qualification"):
             return p["highest_qualification"], "rule"
@@ -435,7 +558,7 @@ def prompt_options(options: list[str], p: dict, limit: int = PROMPT_OPTION_LIMIT
     country or places, or "other" / "prefer not", then the first ones, in the list's own order."""
     if len(options) <= limit:
         return options
-    places = [p.get("country"), *re.split(r"[,()]", str(p.get("current_location") or ""))]
+    places = [p.get("country"), *re.split(r"[,()]", str(p.get("current_location") or "")), *(p.get("location_nearby") or [])]
     facts = [_norm(f) for f in places if f and len(_norm(f)) >= 3] + ["other", "prefer not", "not listed", "none"]
     keep = [o for o in options if any(f in _norm(o) for f in facts)][:limit]
     chosen = set(keep + [o for o in options if o not in keep][: limit - len(keep)])
@@ -567,7 +690,11 @@ SETTING_HINTS = [                     # facts first; links come from the profile
     (r"\be-?mail\b", "SMTP_EMAIL"),
     (r"phone|mobile|contact number|whatsapp", "YOUR_MOBILE"),
     (r"notice|start date|when can you (?:start|join)|joining", "NOTICE_PERIOD"),
-    (r"where are you (?:based|located)|current (?:city|location)|^location|^city", "CURRENT_LOCATION"),
+    (r"where (?:are|do) you (?:currently |presently |now )?(?:based|located|live)|current (?:city|location)|^location|^city",
+     "CURRENT_LOCATION"),
+    (_CLASS_12, "CLASS_12_RESULT"),
+    (_CLASS_10, "CLASS_10_RESULT"),
+    (r"c?gpa|degree (?:result|grade|percentage|marks)", "DEGREE_RESULT"),
     (r"education|degree|qualification", "HIGHEST_QUALIFICATION"),
     (r"time ?zone", "YOUR_TIMEZONE"),
 ]

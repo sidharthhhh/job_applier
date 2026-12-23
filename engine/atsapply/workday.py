@@ -463,7 +463,9 @@ def apply_workday(page, job: dict, candidate: dict, accounts, inbox, note=None, 
         memory = run_memory(cand)
         resume = str(cand.get("resume_path") or "")
         asked: list[dict] = []
+        from engine.atsapply.popups import tidy
         for _ in range(14):
+            tidy(page)                                # cookie banner / pop-up over the step
             if not _wait_for(page, lambda: _step(page) or _done(page), 20):
                 break
             if _done(page):
