@@ -170,7 +170,7 @@ class FakeDB:
         self.posts.append(post)
         return True
 
-    def save_email(self, record):
+    def save_email(self, record, waiting=False):
         self.emails.append(record["email"])
         return True
 

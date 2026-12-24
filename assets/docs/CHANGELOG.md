@@ -126,6 +126,7 @@ Recent features and fixes that change behaviour.
 
 ## 🛠️ Fixes that change behaviour
 
+- **LinkedIn: emails from a stopped run are sent by the next run.** A run stopped during scraping had already saved its emails. The next run skipped those queries, since they were finished, and sent only the emails it found itself, so the earlier ones were never emailed. Saved emails are now marked as waiting to be sent per profile and mode, and the next run sends them with its own (guardrail, duplicate check and daily limit as usual). Unsent emails found again in a new post are queued too, and the older backlog still waits for `--email-only`. `--status` shows `Waiting to send`. See [LinkedIn](LINKEDIN.md#stop-anytime--resume-no-repeated-searches).
 - **Wellfound applying, more forms filled and sent right:**
   - **Wrong answers in custom questions:** when a company's own questions had no proper `<label>`, a box was labelled with another question's text, so for example the LinkedIn box was read as "Email*" and two questions as "Full Name*". Radio options came out as the whole question block. Each question is now read from the text right above its own box, and each option from its own text.
   - "Are you authorized to work in the US **without** sponsorship?" was answered as if it asked "do you need sponsorship?". It is now answered **No** unless you are authorized there. A hint after the question ("answer No if you can work without sponsorship") no longer flips the answer.

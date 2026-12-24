@@ -127,18 +127,33 @@ class MongoHandler:
         return list(self.posts.find({}, {"_id": 0}))
 
     # ─── EMAILS ─────────────────────────────────────────────
-    def save_email(self, email_data: dict) -> bool:
-        """Save extracted email. Returns True if new, False if already exists."""
+    def save_email(self, email_data: dict, waiting: bool = False) -> bool:
+        """Save extracted email. Returns True if new, False if already exists.
+
+        waiting=True (a scraping run): the email is marked as waiting to be sent by this profile/mode, also when it
+        was saved before and is still unsent (found again in a new post). A run stopped before its send step leaves
+        the mark, so the next run sends these too instead of treating them as old backlog."""
         doc = dict(email_data)
         doc["email"] = doc["email"].lower().strip()
         doc["extracted_at"] = datetime.utcnow()
         if "status" not in doc:
             doc["status"] = "pending"
+        if waiting:
+            doc["awaiting_send"] = [self._query_scope()]
         try:
             self.emails.insert_one(doc)
             return True
         except DuplicateKeyError:
+            if waiting:
+                self.emails.update_one({"email": doc["email"], "status": "pending"},
+                                       {"$addToSet": {"awaiting_send": self._query_scope()}})
             return False
+
+    def done_waiting(self, emails) -> None:
+        """These emails got their final decision in this run (skipped for good): no longer waiting to be sent."""
+        normalized = [e.lower().strip() for e in emails if e]
+        if normalized:
+            self.emails.update_many({"email": {"$in": normalized}}, {"$pull": {"awaiting_send": self._query_scope()}})
 
     def is_email_on_cooldown(self, email: str) -> bool:
         """
@@ -159,12 +174,15 @@ class MongoHandler:
             {"$set": {"status": "invalid", "invalid_reason": reason, "updated_at": datetime.utcnow()}}
         )
 
-    def get_pending_emails(self, only_emails: set[str] | None = None) -> list:
+    def get_pending_emails(self, only_emails: set[str] | None = None, waiting: bool = False) -> list:
         """
         Get unsent pending emails, excluding already sent/invalid/bounced/replied ones.
         If only_emails is provided, restrict strictly to those newly scraped addresses.
+        waiting=True: only those a scraping run of this profile/mode saved and no run has finished with yet.
         """
         query: dict = {"status": "pending"}
+        if waiting:
+            query["awaiting_send"] = self._query_scope()
         if only_emails is not None:
             normalized = [e.lower().strip() for e in only_emails if e]
             if not normalized:

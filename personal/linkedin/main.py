@@ -244,7 +244,7 @@ def run_pipeline(scrape_only: bool = False):
             scrape_stats["emails_found"] += len(found)
             new_here = 0
             for record in found:
-                if db.save_email(record):
+                if db.save_email(record, waiting=True):     # waiting to be sent: kept even if this run stops
                     new_here += 1
                     newly_saved_emails.add(record["email"].lower().strip())
             scrape_stats["new_emails"] += new_here
@@ -263,7 +263,8 @@ def run_pipeline(scrape_only: bool = False):
         except (KeyboardInterrupt, BrowserClosedError) as stop:
             how = "the browser window was closed" if isinstance(stop, BrowserClosedError) else "by you"
             log.warning(f"\n[Pipeline] ⚠️  Stopped ({how}) — everything from completed queries is already saved "
-                  f"({scrape_stats['posts']} posts, {scrape_stats['new_emails']} new emails).")
+                  f"({scrape_stats['posts']} posts, {scrape_stats['new_emails']} new emails). The next run sends "
+                  "these emails too.")
             raise
         finally:
             try:
@@ -318,7 +319,7 @@ def run_pipeline(scrape_only: bool = False):
 ║  Total Emails in DB     : {stats['total_emails_extracted']:<30}║
 ║  Time Taken             : {f"{elapsed}s":<30}║
 ╚══════════════════════════════════════════════════════════╝
-ℹ️  Emails saved as pending. To send later (once SMTP is set):
+ℹ️  Emails saved as pending: the next normal run sends them. Or send every saved pending email (once SMTP is set):
    python main.py{profile_flag} --email-only
 """)
             db.close()
@@ -336,27 +337,43 @@ def run_pipeline(scrape_only: bool = False):
     # ─────────────────────────────────────────────────────────
     print_step(4, "FILTER NEWLY SCRAPED / PENDING EMAILS")
 
+    def settle(before: list[dict], after: list[dict]) -> None:
+        """Emails dropped for good (other roles, emailed already, personal address) stop waiting to be sent."""
+        if Config.DRY_RUN:
+            return
+        kept = {str(r.get("email", "")).lower().strip() for r in after}
+        db.done_waiting([r.get("email", "") for r in before if str(r.get("email", "")).lower().strip() not in kept])
+
     if Config.SCRAPE_MODE:
-        if not newly_saved_emails:
+        # this run's new emails, plus the unsent ones a run left waiting when it stopped before sending (and unsent
+        # ones found again in a new post); the older saved backlog stays for --email-only
+        pending_emails = db.get_pending_emails(waiting=True)
+        if not pending_emails:
             log.info("[Pipeline] ℹ️  No new emails scraped in this run (skipping already-saved emails in DB).")
             log.info("[Pipeline]    Run with --email-only if you want to send unsent pending backlog.")
             db.close()
             return
-        pending_emails = db.get_pending_emails(only_emails=newly_saved_emails)
-        log.info(f"[Pipeline] 🆕 {len(pending_emails)} newly scraped email(s) queued (saved DB backlog skipped)")
+        earlier = sum(1 for r in pending_emails if str(r.get("email", "")).lower().strip() not in newly_saved_emails)
+        log.info(f"[Pipeline] 🆕 {len(pending_emails) - earlier} newly scraped email(s) queued"
+                 + (f" + {earlier} saved earlier and not sent yet (a run stopped before sending, or found again)"
+                    if earlier else "") + " (older saved backlog skipped)")
     else:
         pending_emails = db.get_pending_emails()
 
     if pending_emails:
+        before = pending_emails
         pending_emails = relevant_pending(pending_emails)
+        settle(before, pending_emails)
 
     # Never email an address that was already emailed by ANY platform/profile (before spending AI calls)
     if pending_emails:
         from engine.mail.sent_registry import SentRegistry
         registry = SentRegistry(Config.MONGO_URI, [Config.MONGO_DB])
         repaired = registry.mark_extracted_as_sent()
+        before = pending_emails
         pending_emails, dup_count = registry.filter_unsent(pending_emails)
         registry.close()
+        settle(before, pending_emails)
         if dup_count or repaired:
             log.info(f"[Pipeline] 🛡️  Skipped {dup_count} already-emailed address(es) "
                   f"(marked {repaired} stale record(s) as sent)")
@@ -379,11 +396,13 @@ def run_pipeline(scrape_only: bool = False):
         return
 
     verified_emails = []
+    personal: list[dict] = []
     for record in pending_emails:
         target_email = record.get("email", "")
 
         if Config.SKIP_PERSONAL_EMAILS and is_personal_email(target_email):
             log.info(f"[Verifier] ⏭️  Skipping personal email (SKIP_PERSONAL_EMAILS=true): {target_email}")
+            personal.append(record)
             continue
 
         is_valid, reason = verify_email(target_email)
@@ -396,6 +415,7 @@ def run_pipeline(scrape_only: bool = False):
             log.warning(f"[Verifier] ⚠️  Skipping {target_email}: {reason}")
             db.mark_email_invalid(target_email, reason)
 
+    settle(personal, [])
     if not verified_emails:
         log.warning("[Pipeline] ⚠️  No valid emails with active mail servers found. Stopping.")
         db.close()
@@ -541,6 +561,7 @@ def run(args: argparse.Namespace) -> None:
         pending = len(db.get_pending_emails())
         if args.kubernetes:
             Config.enable_kubernetes_mode()
+        waiting = len(db.get_pending_emails(waiting=True))       # per profile and mode, like the search checkpoints
         queries = {db.query_key(q) for q in Config.LINKEDIN_HASHTAGS if q.strip()}
         recent = db.recently_searched(Config.LINKEDIN_QUERY_COOLDOWN_HOURS) & queries
         db.close()
@@ -552,6 +573,8 @@ def run(args: argparse.Namespace) -> None:
         log.info(f"  Posts scraped      : {stats['total_posts_scraped']}")
         log.info(f"  Emails extracted   : {stats['total_emails_extracted']}")
         log.info(f"  Pending (sendable) : {pending}")
+        log.info(f"  Waiting to send    : {waiting} (scraped but not sent yet, e.g. a run stopped early: the next run "
+                 "sends them)")
         log.info(f"  Sent total / today : {stats['total_sent']} / {stats['sent_today']} (max {Config.MAX_EMAILS_PER_DAY}/day)")
         log.info(f"  Replied / bounced  : {stats['replied']} / {stats['bounced']} (reply rate {stats['reply_rate']})")
         sys.exit(0)

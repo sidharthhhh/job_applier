@@ -139,9 +139,12 @@ def test_end_to_end_default_pipeline_logs_saves_db_and_csv_before_emailing(monke
             self.saved_leads.append(dict(lead))
             return True
 
-        def save_email(self, rec):
+        def save_email(self, rec, waiting=False):
             self.saved_emails.append(dict(rec))
             return True
+
+        def done_waiting(self, emails):
+            pass
 
         def recently_searched(self, hours):
             return set()
@@ -152,7 +155,7 @@ def test_end_to_end_default_pipeline_logs_saves_db_and_csv_before_emailing(monke
         def mark_query_done(self, q, count):
             pass
 
-        def get_pending_emails(self, only_emails=None):
+        def get_pending_emails(self, only_emails=None, waiting=False):
             return list(self.saved_emails)
 
         def get_sent_count_today(self):
