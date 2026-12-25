@@ -494,9 +494,19 @@ def apply_on_company_sites(dry_run: bool) -> None:
         cmd.append("--dry-run")
     log.info("\n  🌐 Applying on the company sites (--ats-apply naukri)…")
     try:
-        subprocess.run(cmd, check=False)
+        proc = subprocess.Popen(cmd)
     except Exception as e:
         log.warning(f"[Naukri] ⚠️  Could not start the company-site applies: {type(e).__name__}")
+        return
+    try:
+        proc.wait()
+    except KeyboardInterrupt:
+        # Ctrl+C reaches both runs: give the company-site run time to stop cleanly (it saves as it goes)
+        try:
+            proc.wait(timeout=60)
+        except (KeyboardInterrupt, subprocess.TimeoutExpired):
+            proc.kill()
+        log.info("  ⏹  Company-site applies stopped (Ctrl+C): the jobs handled so far are saved.")
 
 
 def export_external_jobs(db) -> str:

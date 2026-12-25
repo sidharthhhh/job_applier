@@ -650,7 +650,7 @@ def run_ats_apply(args) -> dict:
 
     from playwright.sync_api import sync_playwright
 
-    from engine.atsapply.accounts import Accounts
+    from engine.atsapply.accounts import Accounts, site_key
     from engine.atsapply.bamboohr import apply_bamboohr
     from engine.atsapply.career_site import _form_root, apply_site, submit_after_captcha
     from engine.atsapply.forms import BOARD_NAMES, apply_to_job, wait_for_you
@@ -681,6 +681,8 @@ def run_ats_apply(args) -> dict:
         from engine.atsapply.popups import block_ads
         block_ads(context)                           # ad networks dropped: fewer pop-ups and ad tabs
         waiting: list[tuple[dict, dict, Any]] = []     # (job, result, its tab): left for you, done at the end
+        checked_sites: set[str] = set()                # a security check not passed there: skipped this run
+        checked_companies: set[str] = set()
 
         def run(tab, job: dict, wait: int, cand: dict, note) -> dict:
             """One job on `tab` with its platform's handler; a company page that leads to Workday / Greenhouse /
@@ -744,6 +746,11 @@ def run_ats_apply(args) -> dict:
                 company = str(job.get("company") or "").lower()
                 if by_company.get(company, 0) >= per_company:
                     continue
+                if (company and company in checked_companies) or site_key(str(job.get("url") or "")) in checked_sites:
+                    log.info(f"[ATS Apply] ⏭  {job.get('title')} — {job.get('company')}: skipped, its site showed a "
+                             "security check earlier this run (tried again next run)")
+                    counts["skipped (security check)"] = counts.get("skipped (security check)", 0) + 1
+                    continue
                 where = job.get("location") or "location not listed"
                 log.info(f"[ATS Apply] ▶ {job.get('title')} — {job.get('company')} ({job['board']}, {where})")
                 cand = {**candidate}
@@ -774,10 +781,19 @@ def run_ats_apply(args) -> dict:
                     result["status"] = "stopped"
                 elif result["status"] == "stopped":     # tab closed twice: skip the job, keep going
                     result.update(status="failed", message="its tab was closed twice: " + str(result.get("message", ""))[:120])
+                # a security check you didn't pass: one try, then the next company, in a new tab
+                checked = result["status"] == "needs_you" and "security check" in str(result.get("message", ""))
+                if checked:
+                    if company:
+                        checked_companies.add(company)
+                    if result.get("check_site"):
+                        checked_sites.add(str(result["check_site"]))
                 if later and result["status"] == "needs_you" and tab is not None and not tab.is_closed() \
                         and "limit" not in str(result.get("message", "")):
                     waiting.append((job, result, tab))
                     log.info(f"[ATS Apply]   ⏸  Left open for you at the end: {result['message']}")
+                    # saved now, so a run stopped before the end never opens it again (the end saves the outcome)
+                    store.save(job, result)
                     if tab is page:
                         page = None                  # the next job gets a new tab
                 else:
@@ -785,6 +801,10 @@ def run_ats_apply(args) -> dict:
                     if result["status"] == "stopped":
                         log.info("[ATS Apply] The browser window was closed: stopping.")
                         break
+                    if checked:
+                        log.info(f"[ATS Apply]   ↪ Moving on to the next company in a new tab (other "
+                                 f"{job.get('company') or 'jobs on this site'} jobs are skipped this run)")
+                        page = None                  # its tab is closed below
                 page = live_page(context, page)
                 if page is None:
                     log.info("[ATS Apply] The browser window was closed: stopping.")
@@ -826,6 +846,15 @@ def run_ats_apply(args) -> dict:
             elif waiting:
                 for job, result, tab in waiting:
                     record(job, result, tab)
+        except KeyboardInterrupt:                    # Ctrl+C: stop here; every job so far is saved already
+            log.info("[ATS Apply] ⏹  Stopped (Ctrl+C). Every job so far is saved and won't be opened again; the ones "
+                     "left for you are in the manual file.")
+            done = {r["key"] for r in rows}
+            for job, result, _tab in waiting:
+                if result["key"] not in done:
+                    counts[result["status"]] = counts.get(result["status"], 0) + 1
+                    rows.append({**result, "when": datetime.now().strftime("%Y-%m-%d %H:%M"),
+                                 "location": job.get("location") or ""})
         finally:
             try:
                 context.close()

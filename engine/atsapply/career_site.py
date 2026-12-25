@@ -541,11 +541,22 @@ def _wait_human_check(page, seconds: int) -> bool:
                 "#b35900")
     log.info(f"[ATS Apply]   🙋 The site shows a security check: pass it in the window (waiting up to {seconds}s)")
     end = time.time() + seconds
+    clear = 0
     while time.time() < end:
         time.sleep(2)
-        if not _HUMAN_CHECK.search(_text(page)[:3000]) and not blocked_by(page, codes=False):
-            time.sleep(2)
-            return True
+        try:
+            if page.is_closed():
+                return False
+        except Exception:
+            return False
+        text = _text(page)[:3000]
+        # gone for two looks in a row on a page with text: a page reloading (no text yet) is not "passed"
+        if text.strip() and not _HUMAN_CHECK.search(text) and not blocked_by(page, codes=False):
+            clear += 1
+            if clear >= 2:
+                return True
+        else:
+            clear = 0
     return False
 
 
@@ -608,6 +619,7 @@ def apply_site(page, job: dict, candidate: dict, accounts, inbox, note=None, dry
     filled_once = False
     frame = None
     code_tries = 0
+    check_tries = 0                       # "confirm you're human" pages met on this job
     acted_at = datetime.now(UTC)          # an emailed code must be newer than this
     try:
         page.goto(url, wait_until="domcontentloaded", timeout=45000)
@@ -631,13 +643,16 @@ def apply_site(page, job: dict, candidate: dict, accounts, inbox, note=None, dry
                 result.update(status="closed", message="the job is no longer open")
                 return result
             if _HUMAN_CHECK.search(_text(page)[:3000]):
-                if wait_s and _wait_human_check(page, wait_s):
+                check_tries += 1              # one try per job: a check that comes back doesn't hold up the run
+                if wait_s and check_tries == 1 and _wait_human_check(page, wait_s):
                     try:
                         page.wait_for_load_state("networkidle", timeout=12000)
                     except Exception:
                         pass
                     continue
-                result.update(status="needs_you", message="the site shows a security check only you can pass: open the link")
+                again = "kept showing" if check_tries > 1 else "shows"
+                result.update(status="needs_you", check_site=site_key(page.url),
+                              message=f"the site {again} a security check only you can pass: open the link")
                 return result
             how = asks_for_code(page) if code_tries < 2 else ""
             if how:                           # a one-time code: from your email, or you type it (SMS)
