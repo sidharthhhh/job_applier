@@ -142,8 +142,9 @@ def print_step(step: int, title: str):
     log.info(f"{'='*55}")
 
 
-def run_pipeline(scrape_only: bool = False):
-    """Main pipeline execution"""
+def run_pipeline(scrape_only: bool = False) -> bool:
+    """Main pipeline execution. True when it ended with the final summary (which shows the replies), False when it
+    stopped early (nothing to send, daily limit, ...): then run() shows the replies on their own."""
     print_banner()
     print_mode_banner(Config.SCRAPE_MODE, scrape_only=scrape_only)
     if Config.DRY_RUN:
@@ -323,7 +324,7 @@ def run_pipeline(scrape_only: bool = False):
    python main.py{profile_flag} --email-only
 """)
             db.close()
-            return
+            return False
 
     else:
         # ─────────────────────────────────────────────────────────
@@ -352,7 +353,7 @@ def run_pipeline(scrape_only: bool = False):
             log.info("[Pipeline] ℹ️  No new emails scraped in this run (skipping already-saved emails in DB).")
             log.info("[Pipeline]    Run with --email-only if you want to send unsent pending backlog.")
             db.close()
-            return
+            return False
         earlier = sum(1 for r in pending_emails if str(r.get("email", "")).lower().strip() not in newly_saved_emails)
         log.info(f"[Pipeline] 🆕 {len(pending_emails) - earlier} newly scraped email(s) queued"
                  + (f" + {earlier} saved earlier and not sent yet (a run stopped before sending, or found again)"
@@ -381,7 +382,7 @@ def run_pipeline(scrape_only: bool = False):
     if not pending_emails:
         log.info("[Pipeline] ✅ No unsent pending emails to process.")
         db.close()
-        return
+        return False
 
     # ─────────────────────────────────────────────────────────
     # STEP 5: Validate Email Addresses (DNS MX & Anti-Bounce Check)
@@ -393,7 +394,7 @@ def run_pipeline(scrape_only: bool = False):
     if remaining_quota == 0:
         log.warning(f"[Pipeline] ⚠️  Daily limit already reached ({sent_today}/{Config.MAX_EMAILS_PER_DAY} sent today). Stopping.")
         db.close()
-        return
+        return False
 
     verified_emails = []
     personal: list[dict] = []
@@ -419,7 +420,7 @@ def run_pipeline(scrape_only: bool = False):
     if not verified_emails:
         log.warning("[Pipeline] ⚠️  No valid emails with active mail servers found. Stopping.")
         db.close()
-        return
+        return False
 
     log.info(f"[Pipeline] 🎯 {len(verified_emails)} verified emails ready to send (remaining daily quota: {remaining_quota})")
 
@@ -469,13 +470,13 @@ def run_pipeline(scrape_only: bool = False):
         if mailer.registry is None:
             log.warning("[Pipeline] ❌ Duplicate guard unavailable (MongoDB) — not sending to avoid repeat emails.")
             db.close()
-            return
+            return False
 
         # Test connection first
         if not mailer.test_connection():
             log.warning("[Pipeline] ❌ SMTP connection failed. Check your .env SMTP settings.")
             db.close()
-            return
+            return False
 
         results = []
 
@@ -488,6 +489,7 @@ def run_pipeline(scrape_only: bool = False):
                     body=item.get("body", ""),
                     post_url=result.get("post_url", ""),
                     company=result.get("company", ""),
+                    message_id=result.get("message_id", ""),
                 )
             elif result["status"] == "drafted":
                 # Saved to your Drafts folder (EMAIL_DELIVERY=drafts): not sent yet, but no longer pending
@@ -515,7 +517,14 @@ def run_pipeline(scrape_only: bool = False):
     # FINAL SUMMARY
     # ─────────────────────────────────────────────────────────
     elapsed = int((datetime.now() - start_time).total_seconds())
+    replies = gather_replies_safely(db)            # read the mailbox first, so the reply numbers below are current
     stats = db.get_stats()
+    replied = stats["replied"]                     # emails that got a reply (a person counts once per email)
+    new_people = len({str(r.get("sent_id")) for r in replies["new"]}) if replies else 0
+    reply_line = str(replied)
+    if replies and replies.get("checked"):
+        reply_line += f" (+{new_people} found, not saved)" if Config.DRY_RUN else f" ({new_people} new)"
+    reply_rate = f"{replied / stats['total_sent'] * 100:.1f}%" if stats["total_sent"] else "0%"
 
     mode_str = "🟢 FULL PIPELINE" if Config.SCRAPE_MODE else "🟡 EMAIL-ONLY MODE"
     posts_scraped_display = scrape_stats["posts"] if Config.SCRAPE_MODE else "(skipped)"
@@ -535,14 +544,57 @@ def run_pipeline(scrape_only: bool = False):
 ║  Total Posts in DB      : {stats['total_posts_scraped']:<30}║
 ║  Total Emails in DB     : {stats['total_emails_extracted']:<30}║
 ║  Total Sent             : {stats['total_sent']:<30}║
-║  Replies Received       : {stats['replied']:<30}║
-║  Reply Rate             : {stats['reply_rate']:<30}║
+║  Replies Received       : {reply_line:<30}║
+║  Reply Rate             : {reply_rate:<30}║
 ╠══════════════════════════════════════════════════════════╣
 ║  Time Taken             : {f"{elapsed}s":<30}║
 ╚══════════════════════════════════════════════════════════╝
     """)
+    if replies is not None:
+        try:
+            from engine.linkedin.replies import show_replies
+            show_replies(db, replies, save=not Config.DRY_RUN)       # who replied, under the summary
+        except Exception as err:
+            log.warning(f"[Replies] ⚠️  Couldn't list the replies: {type(err).__name__}: {err}")
 
     db.close()
+    return True
+
+
+def gather_replies_safely(db) -> dict | None:
+    """New replies from your mailbox for the final summary; None when CHECK_REPLIES=false or the check failed."""
+    from engine.linkedin.replies import gather_replies, replies_enabled
+
+    if not replies_enabled():
+        return None
+    try:
+        return gather_replies(db, save=not Config.DRY_RUN)
+    except KeyboardInterrupt:                # the emails are sent and saved: skip only the check, keep the summary
+        log.info("\n[Replies] ⏭️  Reply check skipped (Ctrl+C). The next run checks again.")
+        return None
+    except Exception as err:                 # never let the report turn a finished run into a failed one
+        log.warning(f"[Replies] ⚠️  Couldn't check replies: {type(err).__name__}: {err}")
+        return None
+
+
+def report_replies(force: bool = False) -> None:
+    """Who replied to your emails: reads your mailbox (read-only) and lists them. For a run that stopped before the
+    final summary (CHECK_REPLIES=false turns it off; --check-replies runs it on its own). A dry run saves nothing."""
+    from engine.linkedin.replies import replies_enabled, run_reply_check
+
+    if not (force or replies_enabled()):
+        return
+    try:
+        db = MongoHandler()
+    except Exception as err:
+        log.warning(f"[Replies] ⚠️  Couldn't check replies: MongoDB isn't reachable ({type(err).__name__})")
+        return
+    try:
+        run_reply_check(db, save=not Config.DRY_RUN)
+    except Exception as err:                 # never let the report turn a finished run into a failed one
+        log.warning(f"[Replies] ⚠️  Couldn't check replies: {type(err).__name__}: {err}")
+    finally:
+        db.close()
 
 
 def run(args: argparse.Namespace) -> None:
@@ -564,6 +616,8 @@ def run(args: argparse.Namespace) -> None:
         waiting = len(db.get_pending_emails(waiting=True))       # per profile and mode, like the search checkpoints
         queries = {db.query_key(q) for q in Config.LINKEDIN_HASHTAGS if q.strip()}
         recent = db.recently_searched(Config.LINKEDIN_QUERY_COOLDOWN_HOURS) & queries
+        from engine.linkedin.replies import status_lines
+        latest = status_lines(db)
         db.close()
         log.info(f"\n📊 LINKEDIN STATUS (profile: {Config.PROFILE_NAME} | DB: {Config.MONGO_DB})")
         log.info(f"  Queries searched   : {len(recent)}/{len(queries)} in the last {Config.LINKEDIN_QUERY_COOLDOWN_HOURS:g}h"
@@ -577,6 +631,9 @@ def run(args: argparse.Namespace) -> None:
                  "sends them)")
         log.info(f"  Sent total / today : {stats['total_sent']} / {stats['sent_today']} (max {Config.MAX_EMAILS_PER_DAY}/day)")
         log.info(f"  Replied / bounced  : {stats['replied']} / {stats['bounced']} (reply rate {stats['reply_rate']})")
+        for i, line in enumerate(latest):
+            log.info(f"  {'Latest replies' if i == 0 else '':<19}: {line}")
+        log.info("  (each run checks your mailbox for replies at the end; --check-replies checks it now)")
         sys.exit(0)
 
     if args.test_smtp:
@@ -589,6 +646,13 @@ def run(args: argparse.Namespace) -> None:
         sys.exit(0 if ok else 1)
     if args.dry_run:
         Config.DRY_RUN = True
+    if getattr(args, "check_replies", False):
+        try:
+            report_replies(force=True)
+        except KeyboardInterrupt:
+            log.info("\n[Replies] ⏹️  Stopped.")
+            sys.exit(130)
+        sys.exit(0)
     rescrape = getattr(args, "rescrape", None)
     if rescrape is not None and rescrape is not False:
         Config.LINKEDIN_QUERY_COOLDOWN_HOURS = 0
@@ -604,7 +668,8 @@ def run(args: argparse.Namespace) -> None:
     if Config.SCRAPE_MODE:
         add_trend_queries()
     try:
-        run_pipeline(scrape_only=args.scrape_only)
+        if not run_pipeline(scrape_only=args.scrape_only):
+            report_replies()                 # no final summary (the run ended early): the replies on their own
     except KeyboardInterrupt:
         # completed queries are already saved; a restart resumes with the remaining ones
         log.info("\n[Pipeline] ⏹️  Stopped. Run the same command again to continue where you left off.")

@@ -346,6 +346,12 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         help="Display MongoDB statistics (scraped, applied, pending unapplied) and exit",
     )
     parser.add_argument(
+        "--check-replies",
+        action="store_true",
+        help="LinkedIn: read your mailbox now for replies to the emails you sent and list who replied (sends "
+             "nothing, changes nothing in the mailbox). Every LinkedIn run also does this at the end",
+    )
+    parser.add_argument(
         "--limit", "--max",
         type=int,
         default=None,

@@ -164,7 +164,7 @@ def test_end_to_end_default_pipeline_logs_saves_db_and_csv_before_emailing(monke
         def mark_email_invalid(self, email, reason):
             pass
 
-        def log_sent_email(self, email, subject, body, post_url, company=""):
+        def log_sent_email(self, email, subject, body, post_url, company="", message_id=""):
             self.sent_logs.append({"email": email, "subject": subject, "post_url": post_url, "company": company})
 
         def update_email_status(self, email, status):
