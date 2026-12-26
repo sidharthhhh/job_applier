@@ -1,0 +1,16 @@
+# Referral Radar: people you know that LinkedIn doesn't mark (ex-colleagues, college alumni, friends).
+# Copy to profiles/<you>/contacts.txt (never committed). It's read again on every --referrals run.
+#
+# name | company | how you know them | job title (optional) | LinkedIn link or email (optional)
+#
+# "How you know them" starts with colleague, alumni or friend (anything else counts as someone you know).
+# What follows it goes into the message, so keep it short: "colleague, Infosys" → "since we worked together at
+# Infosys"; "alumni, NIT Kurukshetra" → "We're both NIT Kurukshetra alumni".
+# 2nd-degree: someone LinkedIn shows you share a connection with. Write "via" and that mutual connection's name (as
+# in your LinkedIn export) or LinkedIn link; the message then goes to them, asking for an intro.
+# The examples below are made up.
+
+Asha Verma | Example Cloud Pvt Ltd | colleague, Infosys | Senior SRE | https://www.linkedin.com/in/asha-verma-example
+Rohan Mehta | Demo Payments | alumni, NIT Kurukshetra | Engineering Manager
+Neel Kapoor | Sample Labs | friend | Platform Engineer | neel@example.invalid
+Kiran Shah | Demo Payments | via Asha Verma | Senior SRE | https://www.linkedin.com/in/kiran-shah-example
