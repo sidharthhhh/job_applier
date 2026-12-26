@@ -118,7 +118,8 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument(
         "--open",
         action="store_true",
-        help="Remote Radar: open every matched job link in your browser",
+        help="Remote Radar: open every matched job link in your browser. --referrals: open LinkedIn people "
+             "searches (2nd-degree) for companies where you know nobody",
     )
     # ── Tech Trends ────────────────────────────────────────
     parser.add_argument("--tech-trends", dest="tech_trends", action="store_true",
@@ -257,7 +258,8 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--outreach", action="store_true",
                         help="Company Intel: AI-draft emails to researched companies for YOUR review "
                              "(never sent without approval; then --review, then --send)")
-    parser.add_argument("--redraft", action="store_true", help="Company Intel outreach: rewrite saved dry-run drafts")
+    parser.add_argument("--redraft", action="store_true",
+                        help="Company Intel outreach: rewrite saved dry-run drafts. --referrals: rewrite unsent asks")
     parser.add_argument("--review", action="store_true",
                         help="Company Intel outreach: approve / edit / reject drafts (nothing is sent without approval)")
     parser.add_argument("--send", action="store_true",
@@ -309,6 +311,21 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
                         help="Apply links: you applied through this link (repeatable)")
     parser.add_argument("--skip-link", action="append", default=None, metavar="URL",
                         help="Apply links: not interested, hide this link (repeatable)")
+    # ── Referral Radar: who you know at the companies hiring for you ──
+    parser.add_argument("--referrals", nargs="?", const="all", default=None, metavar="COMPANY",
+                        help="Match the saved openings that fit you (Company Intel, apply links, Naukri company-site "
+                             "jobs) with the people you know (your LinkedIn connections export, your own list in "
+                             "profiles/<you>/contacts.txt, authors of hiring posts the LinkedIn bot saved, your GitHub "
+                             "network): the best people to ask at each company, scored, with a short message you "
+                             "review and send yourself → exports/referrals_<profile>.csv. "
+                             "Give a company name for just that one. --status shows the funnel, --redraft rewrites "
+                             "unsent messages, --dry-run saves nothing")
+    parser.add_argument("--import-connections", dest="import_connections", default=None, metavar="FILE",
+                        help="Import LinkedIn's export of your connections (Settings → Data privacy → Get a copy of "
+                             "your data → Connections) for --referrals. Nothing is scraped")
+    parser.add_argument("--mark", nargs=2, action="append", default=None, metavar=("ID", "STATUS"),
+                        help="With --referrals: what happened to an ask, e.g. --mark 12 sent (sent, followed_up, "
+                             "replied, referred, interview, declined, skip). Repeatable")
     # ── Do-not-contact list (every platform) ───────────────
     parser.add_argument("--do-not-contact", action="append", default=None, metavar="EMAIL_OR_DOMAIN",
                         help="Never email this address (or every address at this domain) again, on any platform. "
@@ -512,6 +529,23 @@ def _route(args: argparse.Namespace) -> None:
         setup_logging("apply_links", args.profile, to_file=not (args.applied or args.skip_link))
         from engine.applylinks.main import run_apply_links
         run_apply_links(args)
+        sys.exit(0)
+    if args.referrals or args.import_connections or args.mark:
+        if platforms:
+            log.error("[CLI ERROR] --referrals / --import-connections read saved openings and your connections: run "
+                      "them without a platform flag")
+            sys.exit(2)
+        if args.mark and not args.referrals:
+            log.error("[CLI ERROR] --mark is for referral asks: add --referrals, e.g. --referrals --mark 12 sent")
+            sys.exit(2)
+        read_only = (args.status and not args.import_connections) or args.dry_run
+        setup_logging("referrals", args.profile, to_file=not read_only)
+        if not read_only:
+            from engine.core.run_lock import hold_run_lock
+            if not hold_run_lock("referrals", args.profile):
+                sys.exit(0)
+        from engine.referrals.main import run_referrals
+        run_referrals(args)
         sys.exit(0)
     if args.ats_accounts:
         setup_logging("ats_apply", args.profile, to_file=False)

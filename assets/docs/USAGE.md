@@ -107,6 +107,11 @@ Good to know:
 | LinkedIn — remove repeat copies of saved posts (backup first) | `python main.py --profile devops --dedupe-posts` (`--dry-run` to count) |
 | LinkedIn — sharper search (opt-in) | `LINKEDIN_SMART_QUERY=true`, `LINKEDIN_SCRAPE_DAYS=1`; newest posts first is the default (`LINKEDIN_SORT=relevance` for LinkedIn's ranking) ([details](LINKEDIN.md#-sharper-search-opt-in)) |
 | LinkedIn — apply links (job boards, forms, careers pages) from saved posts, checked ➜ CSV | `python main.py --profile devops --apply-links` (`--open`, `--applied URL`) |
+| **Referral Radar**: import LinkedIn's export of your connections | `python main.py --import-connections Connections.csv --profile devops` |
+| Referral Radar: people LinkedIn doesn't mark (alumni, ex-colleagues) | one per line in `profiles/devops/contacts.txt`: `name \| company \| colleague, Infosys` ([details](REFERRALS.md#your-own-list)) |
+| Referral Radar: who to ask at companies hiring for you, with drafted messages ➜ CSV | `python main.py --referrals --profile devops` (`--dry-run`, `"Company"`, `--redraft`) |
+| Referral Radar: companies where you know nobody → LinkedIn 2nd-degree searches; intro via a mutual | `python main.py --referrals --open --profile devops`, then `name \| company \| via Priya Sharma \| title` in your `contacts.txt` ([details](REFERRALS.md#3-2nd-degree-an-intro-through-someone-you-know)) |
+| Referral Radar: mark what happened / see the funnel | `python main.py --referrals --mark 12 sent --profile devops` · `--referrals --status` |
 | LinkedIn — the email a person shows on their profile, one profile at a time | `python main.py --profile devops --find-email https://www.linkedin.com/in/jane-doe` (`--find-email-file people.txt`) ([details](LINKEDIN.md#-a-persons-email-from-their-profile---find-email)) |
 | Any platform — save emails to Gmail Drafts instead of sending | add `--gmail-drafts` (or `EMAIL_DELIVERY=drafts`) |
 | See the drafts waiting in Gmail | `python main.py --profile devops --drafts` |
@@ -186,4 +191,7 @@ python main.py --profile devops --email-only
 
 # Company research for outreach (weekly)
 python main.py --company-intel --profile devops --source all --limit 50
+
+# Referral Radar — who can refer you at the companies hiring for you (weekly, after the runs above)
+python main.py --referrals --profile devops           # then send the asks you like and --mark them
 ```

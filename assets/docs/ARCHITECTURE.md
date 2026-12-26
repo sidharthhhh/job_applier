@@ -72,6 +72,10 @@ How the pieces fit together, where the code lives, and how runs stay reliable.
 │   ├── browser/                # Shared by the logged-in bots (LinkedIn, X): persistent Chrome profile,
 │   │                           # navigation that survives slow pages, human pauses, banners
 │   ├── discovery/              # Remote Radar: public job-board feeds, filters, CSV export
+│   ├── referrals/              # Referral Radar: people from your LinkedIn export, your own list, saved hiring
+│   │                           # posts and your GitHub network, joined; company-name matching, title seniority /
+│   │                           # field, scoring, drafted asks and 2nd-degree intros, store + CSV (nothing
+│   │                           # scraped or sent)
 │   └── trends/                 # Tech Trends: public sources (HN, GitHub, dev.to, Lobsters, RSS), trend ranking,
 │                               # companies behind the news, report; feeds X Radar, LinkedIn and Company Intel.
 │                               # x_patterns + x_report: X Trends' engagement patterns (no browsing here)

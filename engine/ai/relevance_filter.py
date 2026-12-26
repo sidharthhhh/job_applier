@@ -273,6 +273,27 @@ def _guardrail_on() -> bool:
     return (Config.setting("ROLE_GUARDRAIL", "true") or "true").strip().lower() not in ("false", "0", "no", "off")
 
 
+_RECRUITING = ("recruiter", "recruiting", "recruitment", "talent acquisition", "talent partner", "talent sourcer",
+               "sourcer", "hr", "hrbp", "human resources", "people partner", "people operations")
+_TECH_WORDS = ("engineer", "engineering", "developer", "architect", "programmer", "scientist", "technical",
+               "technology", "cto", "it")
+
+
+def person_role_fit(title: str) -> str:
+    """Where someone's job title sits against your roles (referral matching): "same" (your role or a related
+    family), "recruiting" (recruiters, talent acquisition, HR), "engineering" (another tech role) or "other".
+    Unlike role_title_check, ROLE_GUARDRAIL doesn't switch it off."""
+    w = _words(title)
+    if _has(w, _RECRUITING):
+        return "recruiting"
+    titles, fams, own_words = _profile_scope()
+    if (titles or fams) and _title_fits(title or "", titles, fams, own_words, unknown_ok=False):
+        return "same"
+    if _families(title) or _has(w, _GENERIC_SOFTWARE) or _has(w, _TECH_WORDS):
+        return "engineering"
+    return "other"
+
+
 def role_title_check(title: str, extra_titles: list[str] | None = None, unknown_ok: bool = True) -> tuple[bool, str]:
     """
     Is this job title one of your roles or a similar one? For boards with a real job title (Wellfound).
