@@ -113,6 +113,7 @@ def read_top(searches: list[dict], cfg=XConfig, rescrape: bool = False, reader=N
     from engine.trends.store import TrendStore
     from personal.x.database.mongo_handler import XStore
     from personal.x.scraper.x_scraper import read_search
+    from personal.x.trial import note_current, note_error, track_run
 
     reader = reader or read_search
     hold_run_lock("x", Config.PROFILE_NAME)
@@ -121,71 +122,79 @@ def read_top(searches: list[dict], cfg=XConfig, rescrape: bool = False, reader=N
     playwright = context = None
     summary: dict = {"searched": 0, "read": 0, "saved": 0, "new": 0, "skipped": 0, "stopped": ""}
     try:
-        used = int(xstore.usage_today().get("trend_read") or 0)
-        left = max(0, cfg.TRENDS_POSTS_PER_DAY - used)
-        if left <= 0:
-            log.info(f"{TAG} {cfg.TRENDS_POSTS_PER_DAY} posts read today (X_TRENDS_POSTS_PER_DAY): the rest tomorrow. "
-                     "--x-trends --status shows the patterns of what was read.")
-            return summary
-        recent = set() if rescrape else xstore.recently_searched(cfg.TRENDS_COOLDOWN_HOURS)
-        todo = [s for s in searches if search_key(TAB, s["base"]) not in recent]
-        last = xstore.last_runs()                       # the keys take turns: never searched / longest ago first
-        todo.sort(key=lambda s: last.get(search_key(TAB, s["base"])) or datetime.min)
-        summary["skipped"] = len(searches) - len(todo)
-        if summary["skipped"]:
-            log.info(f"{TAG} ⏭️  {summary['skipped']} keys searched in the last {cfg.TRENDS_COOLDOWN_HOURS:g}h skipped "
-                     "(--rescrape searches them again)")
-        todo = todo[:cfg.TRENDS_SEARCHES]
-        if not todo:
-            return summary
-        if page is None:
-            from personal.x.scraper.session_manager import get_authenticated_browser
-            from personal.x.scraper.x_scraper import warm_up
-            playwright, context, page = get_authenticated_browser(headless=cfg.HEADLESS)
-            if cfg.SKIP_MEDIA:
-                from personal.x.scraper.session_manager import skip_media
-                skip_media(context)
-            warm_up(page, cfg.WARMUP_SCROLLS)
-        log.info(f"{TAG} 🔭 Reading X's Top posts (popular first) for {len(todo)} keys, one per search, up to "
-                 f"{cfg.TRENDS_POSTS_PER_SEARCH} each; it only reads")
-        blank = 0
-        for s in todo:
-            limit = min(cfg.TRENDS_POSTS_PER_SEARCH, left)
-            if limit <= 0:
-                summary["stopped"] = f"{cfg.TRENDS_POSTS_PER_DAY} posts read today (X_TRENDS_POSTS_PER_DAY)"
-                break
-            log.info(f"{TAG} 🔎 {s['base']}  [{s['label']}] (up to {limit})")
-            res = reader(page, s["query"], tab=TAB, limit=limit, known=set(), since_id=0,
-                         stop_after_known=10**6, delay=(cfg.DELAY_MIN, cfg.DELAY_MAX))
-            summary["searched"] += 1
-            if getattr(res, "blank", False) and not res.read:
-                log.info(f"{TAG}    0 read — {res.stopped}")
-                blank += 1
-                if blank >= BLANK_STOP:
-                    summary["stopped"] = (f"{BLANK_STOP} searches in a row showed nothing. Look at the bot's window "
-                                          "with python scripts/x_login.py --open, then run again.")
-                    log.warning(f"{TAG} 🛑 {summary['stopped']}")
-                    break
-                continue
-            blank = 0
-            items = [it for it in (x_patterns.x_item(p, s["name"], s["label"], s["base"]) for p in res.items) if it]
-            new = tstore.save_items(items)
-            with_numbers = sum(1 for it in items if it["score"] or it["extra"]["metrics"]["views"])
-            summary["read"] += res.read
-            summary["saved"] += len(items)
-            summary["new"] += new
-            left -= res.read
-            xstore.add_usage(trend_read=res.read, trend_searches=1)
-            xstore.mark_search(TAB, s["base"], 0, res.read, new)
-            log.info(f"{TAG}    {res.read} read, {len(items)} saved ({new} new, {with_numbers} with numbers) — "
-                     f"{res.stopped or 'done'}")
-            if res.error is not None:
-                summary["stopped"] = str(res.error)
-                log.warning(f"{TAG} 🛑 {res.error}")
-                break
-        log.info(f"{TAG} ✅ {summary['searched']} searches, {summary['read']} posts read, {summary['new']} new"
-                 + (f" — stopped: {summary['stopped']}" if summary["stopped"] else ""))
-        return summary
+        with track_run("trends", xstore) as rec:        # x_runs: the live trial's record of this run
+            try:
+                used = int(xstore.usage_today().get("trend_read") or 0)
+                left = max(0, cfg.TRENDS_POSTS_PER_DAY - used)
+                if left <= 0:
+                    log.info(f"{TAG} {cfg.TRENDS_POSTS_PER_DAY} posts read today (X_TRENDS_POSTS_PER_DAY): the rest tomorrow. "
+                             "--x-trends --status shows the patterns of what was read.")
+                    return summary
+                recent = set() if rescrape else xstore.recently_searched(cfg.TRENDS_COOLDOWN_HOURS)
+                todo = [s for s in searches if search_key(TAB, s["base"]) not in recent]
+                last = xstore.last_runs()                       # the keys take turns: never searched / longest ago first
+                todo.sort(key=lambda s: last.get(search_key(TAB, s["base"])) or datetime.min)
+                summary["skipped"] = len(searches) - len(todo)
+                if summary["skipped"]:
+                    log.info(f"{TAG} ⏭️  {summary['skipped']} keys searched in the last {cfg.TRENDS_COOLDOWN_HOURS:g}h skipped "
+                             "(--rescrape searches them again)")
+                todo = todo[:cfg.TRENDS_SEARCHES]
+                if not todo:
+                    return summary
+                if page is None:
+                    from personal.x.scraper.session_manager import get_authenticated_browser
+                    from personal.x.scraper.x_scraper import warm_up
+                    playwright, context, page = get_authenticated_browser(headless=cfg.HEADLESS)
+                    if cfg.SKIP_MEDIA:
+                        from personal.x.scraper.session_manager import skip_media
+                        skip_media(context)
+                    warm_up(page, cfg.WARMUP_SCROLLS)
+                log.info(f"{TAG} 🔭 Reading X's Top posts (popular first) for {len(todo)} keys, one per search, up to "
+                         f"{cfg.TRENDS_POSTS_PER_SEARCH} each; it only reads")
+                blank = 0
+                for s in todo:
+                    limit = min(cfg.TRENDS_POSTS_PER_SEARCH, left)
+                    if limit <= 0:
+                        summary["stopped"] = f"{cfg.TRENDS_POSTS_PER_DAY} posts read today (X_TRENDS_POSTS_PER_DAY)"
+                        break
+                    log.info(f"{TAG} 🔎 {s['base']}  [{s['label']}] (up to {limit})")
+                    res = reader(page, s["query"], tab=TAB, limit=limit, known=set(), since_id=0,
+                                 stop_after_known=10**6, delay=(cfg.DELAY_MIN, cfg.DELAY_MAX))
+                    summary["searched"] += 1
+                    if getattr(res, "blank", False) and not res.read:
+                        log.info(f"{TAG}    0 read — {res.stopped}")
+                        blank += 1
+                        if blank >= BLANK_STOP:
+                            summary["stopped"] = (f"{BLANK_STOP} searches in a row showed nothing. Look at the bot's window "
+                                                  "with python scripts/x_login.py --open, then run again.")
+                            log.warning(f"{TAG} 🛑 {summary['stopped']}")
+                            note_current(check=f"X showed nothing for {BLANK_STOP} searches in a row")
+                            break
+                        continue
+                    blank = 0
+                    items = [it for it in (x_patterns.x_item(p, s["name"], s["label"], s["base"]) for p in res.items) if it]
+                    new = tstore.save_items(items)
+                    with_numbers = sum(1 for it in items if it["score"] or it["extra"]["metrics"]["views"])
+                    summary["read"] += res.read
+                    summary["saved"] += len(items)
+                    summary["new"] += new
+                    left -= res.read
+                    xstore.add_usage(trend_read=res.read, trend_searches=1)
+                    xstore.mark_search(TAB, s["base"], 0, res.read, new)
+                    log.info(f"{TAG}    {res.read} read, {len(items)} saved ({new} new, {with_numbers} with numbers) — "
+                             f"{res.stopped or 'done'}")
+                    if res.error is not None:
+                        summary["stopped"] = str(res.error)
+                        note_error(rec, res.error)
+                        log.warning(f"{TAG} 🛑 {res.error}")
+                        break
+                log.info(f"{TAG} ✅ {summary['searched']} searches, {summary['read']} posts read, {summary['new']} new"
+                         + (f" — stopped: {summary['stopped']}" if summary["stopped"] else ""))
+                return summary
+            finally:
+                rec.update(searched=summary["searched"], read=summary["read"], new_posts=summary["new"],
+                           stopped=rec.get("stopped") or summary["stopped"],
+                           touched=context is not None or summary["searched"] > 0)   # else X was never opened
     finally:
         if context is not None:
             from personal.x.scraper.session_manager import close_browser

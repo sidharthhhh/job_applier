@@ -64,6 +64,7 @@ class XStore:
         self.settings = self.db["x_settings"]
         self.engagement = self.db["x_engagement"]
         self.forgotten = self.db["x_forgotten"]
+        self.runs = self.db["x_runs"]             # one record per run on the X account (the live trial, trial.py)
         self._forgotten_cache: set[str] | None = None
         self.profile = (Config.PROFILE_NAME or "default").lower()
         self._create_indexes()
@@ -82,6 +83,7 @@ class XStore:
         self.engagement.create_index([("profile", ASCENDING), ("post_id", ASCENDING)], unique=True)
         self.engagement.create_index([("profile", ASCENDING), ("status", ASCENDING)])
         self.engagement.create_index([("posted_at", DESCENDING)])
+        self.runs.create_index([("profile", ASCENDING), ("started_at", DESCENDING)])
 
     # ── posts and people ──────────────────────────────────────
     def known_post_ids(self, ids: list[str] | None = None) -> set[str]:
@@ -376,8 +378,16 @@ class XStore:
     def save_scores(self, scored: list[tuple[str, dict]]) -> int:
         if not scored:
             return 0
+        from personal.x.trial import USEFUL_BUCKETS
+
         ops = [UpdateOne({"post_id": pid}, {"$set": {"scores": sc, "bucket": sc["bucket"]}}) for pid, sc in scored]
-        return self.posts.bulk_write(ops, ordered=False).matched_count
+        matched = self.posts.bulk_write(ops, ordered=False).matched_count
+        # the first time a post reaches a useful bucket (the live trial counts it then, even if it drops later)
+        useful = [UpdateOne({"post_id": pid, "useful_at": {"$exists": False}}, {"$set": {"useful_at": _utcnow()}})
+                  for pid, sc in scored if sc.get("bucket") in USEFUL_BUCKETS]
+        if useful:
+            self.posts.bulk_write(useful, ordered=False)
+        return matched
 
     def in_bucket(self, bucket: str, limit: int) -> list[dict]:
         """A bucket's discoveries, highest priority first."""
@@ -536,6 +546,30 @@ class XStore:
         first = self.engagement.find_one(flt, {"posted_at": 1}, sort=[("posted_at", ASCENDING)])
         last = self.engagement.find_one(flt, {"posted_at": 1}, sort=[("posted_at", DESCENDING)])
         return (first or {}).get("posted_at"), (last or {}).get("posted_at")
+
+    # ── the live trial (personal/x/trial.py) ───────────────────
+    def save_run(self, rec: dict) -> None:
+        self.runs.insert_one({k: v for k, v in rec.items() if k != "_id"})
+
+    def all_runs(self) -> list[dict]:
+        return list(self.runs.find({"profile": self.profile}, {"_id": 0}).sort("started_at", ASCENDING))
+
+    def read_by_day(self, since: datetime) -> dict[str, dict]:
+        """Posts read per UTC day: X Radar's (the daily cap's own count) and X Trends' own."""
+        return {d["day"]: {"read": int(d.get("read") or 0), "trend_read": int(d.get("trend_read") or 0)}
+                for d in self.usage.find({"profile": self.profile, "day": {"$gte": since.strftime("%Y-%m-%d")}},
+                                         {"_id": 0, "day": 1, "read": 1, "trend_read": 1})}
+
+    def useful_by_day(self, since: datetime, buckets: tuple[str, ...] = ()) -> dict[str, int]:
+        """Posts first seen per UTC day that ever reached a useful bucket (useful_at, stamped by save_scores)."""
+        pipe: list[dict[str, Any]] = [
+            {"$match": {"first_seen": {"$gte": since}, "useful_at": {"$exists": True}}},
+            {"$group": {"_id": {"$dateToString": {"format": "%Y-%m-%d", "date": "$first_seen"}}, "n": {"$sum": 1}}}]
+        return {str(d["_id"]): d["n"] for d in self.posts.aggregate(pipe)}
+
+    def replies_since(self, since: datetime) -> list[dict]:
+        return list(self.engagement.find({"profile": self.profile, "created_at": {"$gte": since}},
+                                         {"_id": 0, "status": 1, "approved_by": 1, "created_at": 1}))
 
     def reply_counts(self) -> dict:
         pipe: list[dict[str, Any]] = [{"$match": {"profile": self.profile}},

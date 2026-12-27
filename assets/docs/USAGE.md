@@ -102,6 +102,7 @@ Good to know:
 | LinkedIn — test SMTP login and exit | `python main.py --profile devops --test-smtp` |
 | LinkedIn — DB stats (queries searched, posts, pending, sent today, latest replies) and exit | `python main.py --profile devops --status` |
 | LinkedIn — who replied to your emails (reads your mailbox, sends nothing; every run also shows this at the end) | `python main.py --profile devops --check-replies` |
+| X Radar — the one-week live trial scorecard before auto replies (reads the database only) | `python main.py --profile devops --x-radar --trial` |
 | LinkedIn — search every query again, reading only the top 10 newest posts of each (`--rescrape 5` = top 5; default `LINKEDIN_RESCRAPE_MAX_POSTS`) | `python main.py --profile devops --rescrape` |
 | LinkedIn — show what each query searches, with its URL (no browser) | `python main.py --profile devops --preview-search` |
 | LinkedIn — which queries find posts that fit you and emails | `python main.py --profile devops --query-report` |
