@@ -16,6 +16,7 @@ import argparse
 import importlib.util
 import os
 import sys
+from collections.abc import Callable
 
 # UTF-8 output so emoji logs don't crash when piped / redirected to a file (Windows cp1252)
 if hasattr(sys.stdout, "reconfigure"):
@@ -315,7 +316,8 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
                              "older jobs wait for a normal run")
     parser.add_argument("--job-url", dest="job_url", default=None, metavar="URL",
                         help="With --ats-apply: apply to this one job link (any career site), e.g. "
-                             "--ats-apply --job-url \"https://careers.example.com/jobs/42\"")
+                             "--ats-apply --job-url \"https://careers.example.com/jobs/42\". With --find-people: "
+                             "the job's link in the asks")
     parser.add_argument("--applied", action="append", default=None, metavar="URL",
                         help="Apply links: you applied through this link (repeatable)")
     parser.add_argument("--skip-link", action="append", default=None, metavar="URL",
@@ -329,6 +331,13 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
                              "review and send yourself → exports/referrals_<profile>.csv. "
                              "Give a company name for just that one. --status shows the funnel, --redraft rewrites "
                              "unsent messages, --dry-run saves nothing")
+    parser.add_argument("--find-people", dest="find_people", default=None, metavar="COMPANY",
+                        help="Referral Radar: the bot finds people at ONE company on LinkedIn (its People tab, your "
+                             "field, one results page; your logged-in LinkedIn bot), scores them and drafts asks you "
+                             "send yourself. A company name, or its LinkedIn link "
+                             "(https://www.linkedin.com/company/<name>). At most REFERRAL_FIND_PER_DAY a day, "
+                             "REFERRAL_FIND_GAP_MINUTES apart; a company searched in the last 30 days uses the people "
+                             "saved then (--refresh searches again). --job-url adds the job's link to the asks")
     parser.add_argument("--import-connections", dest="import_connections", default=None, metavar="FILE",
                         help="Import LinkedIn's export of your connections (Settings → Data privacy → Get a copy of "
                              "your data → Connections) for --referrals. Nothing is scraped")
@@ -554,7 +563,7 @@ def _route(args: argparse.Namespace) -> None:
         from engine.applylinks.main import run_apply_links
         run_apply_links(args)
         sys.exit(0)
-    if args.referrals or args.import_connections or args.mark:
+    if args.referrals or args.import_connections or args.mark or args.find_people:
         if platforms:
             log.error("[CLI ERROR] --referrals / --import-connections read saved openings and your connections: run "
                       "them without a platform flag")
@@ -568,8 +577,13 @@ def _route(args: argparse.Namespace) -> None:
             from engine.core.run_lock import hold_run_lock
             if not hold_run_lock("referrals", args.profile):
                 sys.exit(0)
+        searcher: Callable[..., dict] | None = None
+        if args.find_people and not args.dry_run:           # the bot reads LinkedIn: the LinkedIn bot's own reader
+            _require_personal("LinkedIn")
+            from personal.linkedin.people_search import search_company_people
+            searcher = search_company_people
         from engine.referrals.main import run_referrals
-        run_referrals(args)
+        run_referrals(args, people_searcher=searcher)
         sys.exit(0)
     if args.ats_accounts:
         setup_logging("ats_apply", args.profile, to_file=False)
