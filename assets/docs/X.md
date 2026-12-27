@@ -28,6 +28,7 @@ python main.py --profile myname --x-radar --eval-analysis    # how well your AI 
 python main.py --profile myname --x-radar --list             # act_now discoveries, best first, with every reason
 python main.py --profile myname --x-radar --list watch       # another bucket (worth_a_look, watch, archived, all)
 python main.py --profile myname --x-radar --calibrate        # mark 20 discoveries 👍 / 👎; the weights follow you
+python main.py --profile myname --x-radar --trial            # the one-week live trial scorecard (opens nothing)
 python main.py --profile myname --x-radar --digest           # today's digest + trends: HTML and CSV in exports/
 python main.py --profile myname --x-radar --trends           # rising topics and technologies, companies seen most
 python main.py --profile myname --x-radar --entity acme.dev  # everything about a company (or @handle for a person)
@@ -40,6 +41,41 @@ python main.py --profile myname --x-engage --reject ID       # drop a drafted re
 ```
 
 Check the searches with `--preview-search` first. One X run per profile at a time; a second one waits for the first.
+
+## Your first week: the live trial (`--trial`)
+
+Before replies may post without asking (`X_COMMENT_MODE=auto`), run X Radar for a week at low volume and check it against a bar. Every run on the X account is recorded (searches, X Trends and reply posting): when it ran, how long it took, searches, posts read, new posts, why it stopped, and any check page. The scorecard reads only the database and never opens X.
+
+**Each day of the week:**
+```shell
+python main.py --profile myname --x-radar                # once: up to 10 searches, never more than 150 posts a day
+python main.py --profile myname --x-engage               # reply drafts for the posts it saved
+python main.py --profile myname --x-engage --approve ID  # post the ones you'd post exactly as written; --reject the rest
+python main.py --profile myname --x-radar --trial        # how the week is going
+```
+Keep the bot's window visible (`X_HEADLESS=false`). If X shows a captcha or "unusual activity" page, solve it in the window. The run stops by itself and the trial counts it.
+
+**The bar** (all of them, over the last 7 days):
+
+| Check | Passes when |
+|---|---|
+| Length | 7 days since the first recorded run, with a run on at least 5 of them |
+| Caps | Posts read never above `X_MAX_POSTS_PER_DAY` on a day, searches never above `X_MAX_SEARCHES_PER_RUN` in a run |
+| Useful finds | 10 or more a day on average: posts first seen that day that reached `act_now` or `worth_a_look`. A post counts once, even if its score drops later as it ages |
+| No checks | No run stopped by a captcha, "unusual activity", login wall or limit page (also on an author's profile page), and no run where X showed nothing for 3 searches in a row. A change in X's page layout counts as an error, not a check |
+| Replies | At least 10 drafted replies you reviewed, with 80% or more approved as written |
+
+```text
+[X Trial] One-week live trial — profile myname, first recorded run 04 Jan 2027 (day 7)
+  day (UTC)   runs  searches  read/150  useful  checks  errors  replies drafted/posted
+  Mon 04 Jan     2        10       150      12       0       0                   4 / 2
+  ...
+  ✅ length     day 7 of 7, runs on 7 day(s) (needs 5)
+  ✅ caps       at most 150 posts a day and 10 searches a run
+  ❌ useful     7.5 useful finds a day on average (needs 10)
+               → too few finds: run --x-radar --preview-search and sharpen X_KEYWORDS / X_HASHTAGS, ...
+```
+Days are UTC days, like the daily caps. In the `read` column, `150+40` means 150 posts read by X Radar (what the cap counts) plus 40 read by X Trends on the same account. A failed check comes with what to change. When everything passes, set `X_COMMENT_MODE=auto` in your `profile.env`. Auto mode still waits until a week after your first posted reply, and goes back to review for a week after any X check. Runs are kept in `x_runs` in your database.
 
 ## What it searches
 

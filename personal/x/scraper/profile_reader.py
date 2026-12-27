@@ -128,6 +128,8 @@ def read_profiles(page: Page, handles: list[str], limit: int, delay: tuple[float
         try:
             rec = reader(page, handle, delay=delay)
         except XSessionError as err:                     # check page / rate limit: stop, keep what was read
+            from personal.x.trial import note_current
+            note_current(err)                            # the live trial counts it for this run
             return out, str(err)
         out.append(rec)
         log.info(f"{TAG}    👤 @{handle}: " + (f"skipped ({rec['missing']})" if rec.get("missing") else

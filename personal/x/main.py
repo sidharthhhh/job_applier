@@ -108,6 +108,8 @@ def run_searches(page, searches: list[tuple], store, rescrape=None,
                                    f"Look at the bot's window with {_login_command()} --open: X may want something "
                                    "from the account first. Then run again.")
                 log.warning(f"{TAG} 🛑 {summary.stopped}")
+                from personal.x.trial import note_current
+                note_current(check=f"X showed nothing for {BLANK_STOP} searches in a row")
                 break
             continue
         blank_in_a_row = 0
@@ -145,24 +147,30 @@ def run(searches: list[tuple], rescrape=None, max_per_tab: dict[str, int] | None
     from engine.core.run_lock import hold_run_lock
     from personal.x.database.mongo_handler import XStore
     from personal.x.scraper.session_manager import close_browser, get_authenticated_browser
+    from personal.x.trial import note_error, track_run
 
     hold_run_lock("x", Config.PROFILE_NAME)
     store = XStore()
     playwright = context = None
     try:
-        playwright, context, page = get_authenticated_browser(headless=XConfig.HEADLESS)
-        if XConfig.SKIP_MEDIA:
-            from personal.x.scraper.session_manager import skip_media
-            skip_media(context)
-            log.info(f"{TAG} 🖼️  Pictures and videos are not loaded (X_SKIP_MEDIA=false loads them)")
-        from personal.x.scraper.x_scraper import warm_up
-        warm_up(page, XConfig.WARMUP_SCROLLS)
-        summary = run_searches(page, searches, store, rescrape=rescrape, max_per_tab=max_per_tab, prepare=prepare)
-        log.info(f"{TAG} ✅ {summary.searched} searches, {summary.read} read, {summary.new_posts} new posts, "
-                 f"{summary.new_people} new people" + (f" — stopped: {summary.stopped}" if summary.stopped else ""))
-        if after is not None:
-            after(page, store, summary)
-        return summary
+        with track_run("radar", store) as rec:          # x_runs: the live trial's record of this run
+            playwright, context, page = get_authenticated_browser(headless=XConfig.HEADLESS)
+            if XConfig.SKIP_MEDIA:
+                from personal.x.scraper.session_manager import skip_media
+                skip_media(context)
+                log.info(f"{TAG} 🖼️  Pictures and videos are not loaded (X_SKIP_MEDIA=false loads them)")
+            from personal.x.scraper.x_scraper import warm_up
+            warm_up(page, XConfig.WARMUP_SCROLLS)
+            summary = run_searches(page, searches, store, rescrape=rescrape, max_per_tab=max_per_tab,
+                                   prepare=prepare)
+            rec.update(searched=summary.searched, read=summary.read, new_posts=summary.new_posts,
+                       new_people=summary.new_people, stopped=summary.stopped)
+            note_error(rec, next((r.error for r in summary.results if r.error is not None), None))
+            log.info(f"{TAG} ✅ {summary.searched} searches, {summary.read} read, {summary.new_posts} new posts, "
+                     f"{summary.new_people} new people" + (f" — stopped: {summary.stopped}" if summary.stopped else ""))
+            if after is not None:
+                after(page, store, summary)
+            return summary
     finally:
         close_browser(playwright, context)
         store.close()
@@ -730,6 +738,10 @@ def run_x_radar(args) -> RunSummary | None:
         Config.load(args.profile)                 # this profile's login folder, database and settings
     if getattr(args, "preview_search", False):
         preview(args)
+        return None
+    if getattr(args, "trial", False):                 # the live trial scorecard: reads the database only
+        from personal.x.trial import trial_command
+        trial_command()
         return None
     from personal.x.config import use_assisted_for_radar
     if use_assisted_for_radar():

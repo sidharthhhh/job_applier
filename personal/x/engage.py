@@ -131,6 +131,7 @@ def post_approved(store, cfg, dry_run: bool = False, browser=None, sleep: Callab
     """Post the approved replies within the caps, spaced out. Returns counts."""
     from engine.radar import engage as en
     from personal.x.scraper.session_manager import XBlockedError
+    from personal.x.trial import note_error, track_run
 
     stats = {"posted": 0, "failed": 0, "expired": 0, "waiting": 0}
     posted_authors = store.posted_authors(cfg.ENGAGE_AUTHOR_DAYS)
@@ -160,7 +161,7 @@ def post_approved(store, cfg, dry_run: bool = False, browser=None, sleep: Callab
                  f"{len(ready)} approved ones wait for the next run.")
         return stats
 
-    with (browser() if browser else _x_browser()) as (post, own):
+    with track_run("engage", store) as rec, (browser() if browser else _x_browser()) as (post, own):
         if own:
             store.set_setting("own_handle", own)
         for i, it in enumerate(ready):
@@ -183,9 +184,11 @@ def post_approved(store, cfg, dry_run: bool = False, browser=None, sleep: Callab
             try:
                 res = post(it["post_url"], it["text"])
             except XBlockedError as err:
+                note_error(rec, err)                     # the live trial counts it as a check
                 store.set_reply(it["post_id"], status="failed", error=str(err)[:300])
                 store.set_setting("forced_review", True, reason=str(err)[:300])
                 stats["failed"] += 1
+                rec["failed"] = stats["failed"]
                 stats["waiting"] = len(ready) - i - 1
                 log.warning(f"{TAG} 🛑 {err} Replies are back in review mode for {en.TRIAL_DAYS} days; nothing more "
                             "is posted this run.")
@@ -193,10 +196,12 @@ def post_approved(store, cfg, dry_run: bool = False, browser=None, sleep: Callab
             if res.get("status") == "posted":
                 store.set_reply(it["post_id"], status="posted", posted_at=_utcnow(), comment_url=res.get("comment_url"))
                 stats["posted"] += 1
+                rec["posted"] = stats["posted"]
                 log.info(f"{TAG} ✅ Posted: {res.get('comment_url')}")
             else:
                 store.set_reply(it["post_id"], status="failed", error=str(res.get("error") or "")[:300])
                 stats["failed"] += 1
+                rec["failed"] = stats["failed"]
                 log.info(f"{TAG} ❌ Not posted: {res.get('error')}")
     return stats
 
