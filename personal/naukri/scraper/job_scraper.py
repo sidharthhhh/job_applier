@@ -122,10 +122,13 @@ def scrape_naukri_jobs(
     max_per_keyword: int = 30,
     pages_per_search: int = 2,
     sort: str = DEFAULT_SORT,
+    max_age_hours: float | None = None,
 ) -> list[dict]:
     """
     Search and scrape jobs on Naukri across keywords and locations (sort=latest: newest jobs first).
     Returns list of parsed job dictionaries; each has posted_at when its "posted" label could be read.
+    max_age_hours (--latest): cards whose "posted" label is older are left out; a card without a readable label
+    stays (the search itself asks Naukri for the last day only).
     """
     all_jobs = []
     seen_ids = set()
@@ -139,7 +142,8 @@ def scrape_naukri_jobs(
     for kw in keywords:
         for loc in active_locations:
             loc_label = loc if loc else "Global / Worldwide"
-            fresh_label = f"freshness: {freshness_days}d" if freshness_days > 0 else "all time"
+            fresh_label = (f"posted in the last {max_age_hours:g}h" if max_age_hours is not None
+                           else f"freshness: {freshness_days}d" if freshness_days > 0 else "all time")
             order = "newest first" if sort == "latest" else "Naukri relevance"
             log.info(f"\n[Naukri Scraper] 🔍 Searching: '{kw}' in [{loc_label}] ({order}, {fresh_label}, "
                      f"exp <= {max_target_exp}y)")
@@ -178,7 +182,8 @@ def scrape_naukri_jobs(
                         log.info(f"[Naukri Scraper]   No job cards found on page {page_no}")
                         break
 
-                    page_jobs_count = 0
+                    page_jobs_count = too_old = over_exp = repeats = undated = 0
+                    page_ids: set[str] = set()       # Naukri nests elements: one job can match twice on a page
                     for card in card_elements:
                         try:
                             # Extract job_id
@@ -198,7 +203,11 @@ def scrape_naukri_jobs(
                                 # Fallback hash
                                 job_id = str(abs(hash(f"{title}_{apply_url}")))[:10]
 
+                            if job_id in page_ids:
+                                continue
+                            page_ids.add(job_id)
                             if job_id in seen_ids:
+                                repeats += 1            # found earlier in this run (another search or page)
                                 continue
 
                             # Company
@@ -226,9 +235,15 @@ def scrape_naukri_jobs(
                             date_el = card.query_selector(".styles_job-post-day__d20jp, [class*='post-day'], [class*='date']")
                             posted_date = date_el.inner_text().strip() if date_el else "Recent"
                             age_hours = posted_age_hours(posted_date)
+                            if max_age_hours is not None and age_hours is not None and age_hours > max_age_hours:
+                                too_old += 1            # --latest: posted before the window
+                                continue
+                            if max_age_hours is not None and age_hours is None:
+                                undated += 1            # kept: the search itself asked for the window
 
                             # Filter by max experience
                             if min_exp > max_target_exp:
+                                over_exp += 1
                                 continue
 
                             # Detect if card already shows "Applied" badge on search results page
@@ -267,7 +282,19 @@ def scrape_naukri_jobs(
                         except Exception:
                             continue
 
-                    log.info(f"[Naukri Scraper]   Page {page_no}: extracted {page_jobs_count} matching jobs")
+                    skipped = [f"{too_old} posted more than {max_age_hours:g}h ago" if too_old else "",
+                               f"{over_exp} need more than {max_target_exp:g} yrs" if over_exp else "",
+                               f"{repeats} already found earlier in this run" if repeats else ""]
+                    skipped = [x for x in skipped if x]
+                    log.info(f"[Naukri Scraper]   Page {page_no}: extracted {page_jobs_count} matching jobs"
+                             + (f" (left out: {', '.join(skipped)})" if skipped else "")
+                             + (f" — {undated} with no readable posted date kept" if undated else ""))
+                    if undated and undated == len(page_ids) - repeats:
+                        log.warning("[Naukri Scraper]   ⚠️  No card on this page showed a posted date: Naukri may have "
+                                    "changed its page, so --latest can't check the age (only Naukri's own filter does)")
+                    if too_old and not page_jobs_count and sort == "latest":
+                        log.info("[Naukri Scraper]   Only older jobs from here on (newest first) — next keyword")
+                        break
 
                     # Check if Next page exists
                     next_btn = page.query_selector("a:has-text('Next'), .styles_btn-secondary__25a_E:has-text('Next')")

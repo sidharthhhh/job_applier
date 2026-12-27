@@ -58,6 +58,7 @@ class NaukriConfig:
     KEYWORDS: list[str] = []
     LOCATIONS: list[str] = []
     FRESHNESS_DAYS: int = 15
+    LATEST_DAYS: int = 0            # --latest [DAYS]: only jobs posted in the last DAYS days (this run; 0 = off)
     SORT: str = DEFAULT_SORT        # latest: search by date + apply newest first | relevance: Naukri's ranking
     MAX_TARGET_EXPERIENCE: float = 3.0
     TARGET_ROLE_KEYWORDS: list[str] = []
@@ -123,6 +124,7 @@ class NaukriConfig:
             cls.KEYWORDS = _list(ps("NAUKRI_KEYWORDS", ",".join(BaseConfig.search_terms(10))))
         cls.LOCATIONS = _list(ps("NAUKRI_LOCATIONS", ""))
         cls.FRESHNESS_DAYS = _int(s("NAUKRI_FRESHNESS_DAYS", "15"), 15)
+        cls.LATEST_DAYS = 0
         cls.SORT = sort_setting(s("NAUKRI_SORT", DEFAULT_SORT))
         cls.MAX_TARGET_EXPERIENCE = float(
             s("NAUKRI_MAX_TARGET_EXPERIENCE", str(BaseConfig.MAX_TARGET_EXPERIENCE))
@@ -173,7 +175,10 @@ class NaukriConfig:
             if (not cls.LOCATIONS or "all" in [x.lower() for x in cls.LOCATIONS])
             else ", ".join(cls.LOCATIONS)
         )
-        fresh_display = f"Last {cls.FRESHNESS_DAYS} days" if cls.FRESHNESS_DAYS > 0 else "All Time"
+        from engine.core.recency import latest_flag, latest_span
+        fresh_display = (f"Last {latest_span(cls.LATEST_DAYS)} only ({latest_flag(cls.LATEST_DAYS)})"
+                         if cls.LATEST_DAYS else f"Last {cls.FRESHNESS_DAYS} days" if cls.FRESHNESS_DAYS > 0
+                         else "All Time")
 
         log.info("=" * 55)
         log.info("📋 NAUKRI CONFIGURATION")

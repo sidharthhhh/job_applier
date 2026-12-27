@@ -16,9 +16,12 @@ import re
 from datetime import UTC, datetime, timedelta
 
 from engine.core import recency as _core
-from engine.core.recency import DEFAULT_SORT, sort_setting
+from engine.core.recency import DEFAULT_SORT, LATEST_HOURS, sort_setting
 
-__all__ = ["DEFAULT_SORT", "SORT_PARAM", "ago", "newest_first", "posted_age_hours", "posted_at", "sort_setting"]
+NAUKRI_JOB_AGES = (1, 3, 7, 15, 30)                  # the "posted within" choices Naukri's search offers (days)
+
+__all__ = ["DEFAULT_SORT", "LATEST_HOURS", "NAUKRI_JOB_AGES", "SORT_PARAM", "ago", "job_age_for", "newest_first",
+           "posted_age_hours", "posted_at", "posted_within", "sort_setting"]
 
 SORT_PARAM = {"latest": "f", "relevance": "r"}      # Naukri's search URL: sort=f (date), sort=r (relevance)
 
@@ -59,6 +62,18 @@ def posted_at(job: dict, now: datetime | None = None) -> datetime | None:
     if not isinstance(seen, datetime):
         seen = now or datetime.now(UTC)
     return _core.aware(seen) - timedelta(hours=age)
+
+
+def job_age_for(days: int) -> int:
+    """Naukri's smallest "posted within" choice that covers `days` (2 → 3); each card's label then keeps the exact
+    window."""
+    return next((a for a in NAUKRI_JOB_AGES if a >= days), NAUKRI_JOB_AGES[-1])
+
+
+def posted_within(job: dict, hours: float = LATEST_HOURS, now: datetime | None = None,
+                  keep_unknown: bool = False) -> bool:
+    """--latest: was the job posted in the last `hours`? A job with no readable posting time → keep_unknown."""
+    return _core.within_hours(posted_at(job, now), hours, now, keep_unknown)
 
 
 def newest_first(jobs: list[dict], now: datetime | None = None) -> list[dict]:
