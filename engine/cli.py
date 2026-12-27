@@ -309,9 +309,10 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
                         help="List the career-site accounts --ats-apply made or reset for this profile (sites, status; "
                              "never the passwords, which are in Windows Credential Manager)")
     parser.add_argument("--latest", nargs="?", const=1, default=None, type=latest_days_arg, metavar="DAYS",
-                        help="Naukri / --ats-apply: only jobs posted in the last DAYS days this run (default 1 = the "
-                             "last 24 hours, up to 30; e.g. --latest 2). Naukri searches its 'posted within' jobs, "
-                             "newest first, and checks each card; saved older jobs wait for a normal run")
+                        help="Naukri / Wellfound / --ats-apply: only jobs posted in the last DAYS days this run "
+                             "(default 1 = the last 24 hours, up to 30; e.g. --latest 2). Naukri searches its 'posted "
+                             "within' jobs and checks each card; Wellfound uses each listing's posting time; saved "
+                             "older jobs wait for a normal run")
     parser.add_argument("--job-url", dest="job_url", default=None, metavar="URL",
                         help="With --ats-apply: apply to this one job link (any career site), e.g. "
                              "--ats-apply --job-url \"https://careers.example.com/jobs/42\"")
@@ -493,8 +494,8 @@ def _route(args: argparse.Namespace) -> None:
                   "--trends / --entity / --export / --forget are for X Radar: add --x-radar "
                   "(--location works with --x-radar or --naukri)")
         sys.exit(2)
-    if args.latest and not (args.naukri or args.ats_apply):
-        log.error("[CLI ERROR] --latest is for Naukri or --ats-apply: add --naukri (or --ats-apply)")
+    if args.latest and not (args.naukri or args.wellfound or args.apply_only or args.ats_apply):
+        log.error("[CLI ERROR] --latest is for Naukri, Wellfound or --ats-apply: add --naukri or --wellfound")
         sys.exit(2)
     if (args.approve is not None or args.reject) and not args.x_engage:
         log.error("[CLI ERROR] --approve / --reject are for X replies: add --x-engage")

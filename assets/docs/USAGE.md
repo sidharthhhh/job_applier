@@ -127,6 +127,7 @@ Good to know:
 | LinkedIn — Kubernetes only, scrape & save | `python main.py --profile devops --k8s --scrape-only` |
 | **Wellfound** — full run (scrape ➜ apply ➜ cold email) | `python main.py --wellfound --profile devops` |
 | Wellfound — apply to saved jobs only | `python main.py --wellfound --profile devops --apply-only` |
+| Wellfound — only jobs posted in the last 24 hours (or the last N days: `--latest 2`) | `python main.py --wellfound --profile devops --latest` |
 | Wellfound — queue / DB stats | `python main.py --wellfound --profile devops --status` |
 | **Naukri** — full run (scrape ➜ auto-apply ➜ recruiter email) | `python main.py --naukri --profile devops` |
 | Naukri — preview (no applying, no sending) | `python main.py --naukri --profile devops --dry-run` |

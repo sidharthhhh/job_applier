@@ -28,11 +28,22 @@ Applying goes newest first: the jobs posted most recently are applied to before 
 - `WF_SORT=relevance` switches back to the old order: the order jobs were saved in, oldest first.
 
 **Only the latest jobs are scraped (`WF_MAX_JOB_AGE_DAYS`, default 7).** Runs are shorter and see only fresh jobs:
-- **Old listings:** a listing posted more than `WF_MAX_JOB_AGE_DAYS` days ago is dropped while scraping. Saved jobs that old aren't applied to either (`posted 10 days ago (WF_MAX_JOB_AGE_DAYS=7)`). A listing without a date is kept while scraping. A saved job without a date counts from when it was saved, so the backlog and `--apply-only` runs skip jobs saved more than `WF_MAX_JOB_AGE_DAYS` days ago (`saved 12 days ago (…)`).
+- **Old listings:** a listing posted more than `WF_MAX_JOB_AGE_DAYS` days ago is dropped while scraping. Saved jobs that old aren't applied to either (`posted more than 7 days ago (WF_MAX_JOB_AGE_DAYS=7)`). A listing without a date is kept while scraping. A saved job without a date counts from when it was saved, so the backlog and `--apply-only` runs skip jobs saved more than `WF_MAX_JOB_AGE_DAYS` days ago (`saved more than 7 days ago (…)`).
 - **Already saved:** jobs your profile saved on earlier runs are skipped. A job Wellfound re-posts with a newer date counts as new again.
 - **Stopping early:** role pages can't be sorted by date, so the scraper stops a role's feed at a page with nothing new and recent. A page of old jobs stops it at once; a page of already-saved jobs gets one more page first. The log ends with what was skipped: `🆕 Latest only: 31 listings older than 7 days and 12 already saved were skipped; 9 feeds stopped early`.
 - **Empty remote feed:** with a worldwide location, the extra remote page (`/role/l/remote/<role>`) is dropped for the rest of the run once it has come back empty twice. The worldwide feed already lists remote jobs.
 - `WF_MAX_JOB_AGE_DAYS=0` allows any age. `--wellfound --rescrape` reads every page again, saved jobs included.
+
+**Only the newest jobs, this run (`--latest [DAYS]`):**
+```shell
+python main.py --wellfound --profile devops --latest                # jobs posted in the last 24 hours
+python main.py --wellfound --profile devops --latest 2              # the last 2 days (48 hours); any number 1-30
+python main.py --wellfound --profile devops --latest 3 --apply-only # saved jobs posted in the last 3 days
+python main.py --wellfound --profile devops --latest --status       # what would be applied to, with that window
+```
+- **One run's window instead of `WF_MAX_JOB_AGE_DAYS`** (which isn't changed): listings are dropped while scraping when their posting time (Wellfound's `liveStartAt`) is older than the window, to the hour, and a role's feed stops at a page of older jobs.
+- **Applying:** only jobs posted inside the window, newest first (`posted more than 24 hours ago (--latest)` for the others). Like a normal run, a full `--latest` run applies to the new jobs it just found; window jobs an earlier run saved are applied to with `--latest --apply-only`. A job without a posting date counts from when it was saved, as above.
+- Works with `--apply-only`, `--limit`, `--dry-run` and `--status`.
 
 ## Only your roles are scraped and applied to
 Nothing about any field is built in. Each profile answers a few questions in its `profile.env`; unanswered ones use the defaults below.

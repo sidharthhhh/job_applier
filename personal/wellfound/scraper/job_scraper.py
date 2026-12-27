@@ -168,6 +168,10 @@ def _new_stats() -> dict:
             "remote_empty": 0, "remote_found": 0, "skipped": Counter()}
 
 
+def _window(days: int) -> str:
+    return "24 hours" if days == 1 else f"{days} days"
+
+
 def _age_days(job: dict, now: datetime) -> float | None:
     p = job.get("posted_at")
     return (now - aware(p)).total_seconds() / 86400 if isinstance(p, datetime) else None
@@ -268,7 +272,7 @@ def _scrape_role_pages(
                 stats["kept"] += len(kept)
                 all_jobs.extend(kept)
                 skipped_txt = ", ".join(t for t in (
-                    f"{len(old)} older than {max_age_days} days" if old else "",
+                    f"{len(old)} older than {_window(max_age_days)}" if old else "",
                     f"{len(saved)} already saved" if saved else "") if t)
                 log.info(f"[WF Scraper]   → {len(new)} listings on page {pg}"
                          + (f" ({skipped_txt})" if skipped_txt else "")
@@ -340,9 +344,9 @@ def scrape_wellfound_jobs(
     else:
         log.info(f"\n[WF Scraper] Total: {len(all_jobs)} jobs across {len(role_slugs)} roles")
     if stats["old"] or stats["known"]:
-        log.info(f"[WF Scraper] 🆕 Latest only: {stats['old']} listings older than {max_age_days} days and "
+        log.info(f"[WF Scraper] 🆕 Latest only: {stats['old']} listings older than {_window(max_age_days)} and "
                  f"{stats['known']} already saved were skipped; {stats['stopped_early']} feeds stopped early "
-                 "(WF_MAX_JOB_AGE_DAYS; --rescrape reads everything again)")
+                 "(WF_MAX_JOB_AGE_DAYS or --latest; --rescrape reads everything again)")
     _log_posting_dates(stats)
     return all_jobs
 
