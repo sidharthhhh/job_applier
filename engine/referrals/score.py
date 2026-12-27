@@ -3,7 +3,8 @@ engine/referrals/score.py — how likely someone is to refer you for a job, 0-10
 
     connection  how you know them (the best tie): LinkedIn 1st-degree 40 · ex-colleague or friend 30 ·
                 2nd-degree via a mutual connection 25 (the ask goes to the mutual) · alumni 20 · posted that
-                they're hiring 20 · follow each other on GitHub 20 · know them 15 · GitHub, one way 10   up to 40
+                they're hiring 20 · follow each other on GitHub 20 · know them 15 · GitHub, one way 10 ·
+                found by --find-people, not connected 10                                                up to 40
     field       your role family 25 · another engineering role 15 · hiring for your kind of role 15 ·
                 recruiter 10 · other 3                                                                  up to 25
     seniority   senior / lead / manager 20 · mid 12 · director and above 10 · junior 5                 up to 20
@@ -18,7 +19,7 @@ import re
 from engine.referrals.people import LEVEL_NAMES, person_ties, seniority
 
 CONNECTION_POINTS = {"1st": 40, "colleague": 30, "friend": 30, "alumni": 20, "hiring_post": 20, "github_mutual": 20,
-                     "2nd": 25, "known": 15, "github": 10}
+                     "2nd": 25, "known": 15, "github": 10, "search": 10}
 FIT_POINTS = {"same": 25, "engineering": 15, "hiring": 15, "recruiting": 10, "other": 3}
 FIT_NAMES = {"same": "works in your field", "engineering": "engineer on another team",
              "hiring": "hiring for your kind of role", "recruiting": "recruiter / HR", "other": "works there"}
@@ -57,6 +58,8 @@ def describe(tie: dict) -> str:
         return "follows you on GitHub" if detail == "follows_you" else "you follow them on GitHub"
     if kind == "github_mutual":
         return "you follow each other on GitHub"
+    if kind == "search":
+        return "found on LinkedIn at the company" + (f" ({detail}, not connected)" if detail else " (not connected)")
     if kind == "2nd":
         via = str(tie.get("via_name") or detail)
         return f"2nd-degree, via {via}" + ("" if tie.get("via_found", True) else " (not in your saved connections)")

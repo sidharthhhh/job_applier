@@ -62,7 +62,12 @@ def person_ties(person: dict) -> list[dict]:
     return ties or [{"kind": str(person.get("degree") or "1st"), "since": str(person.get("connected_on") or "")[:4]}]
 
 
-_SOURCE_ORDER = {"linkedin export": 0, "your list": 1, "hiring post": 2, "github": 3}
+_SOURCE_ORDER = {"linkedin export": 0, "your list": 1, "hiring post": 2, "github": 3, "linkedin search": 4}
+
+
+def _li_key(key: str) -> str:
+    """A LinkedIn search's key ("lis:<slug>") joins like the export's ("li:<slug>")."""
+    return "li:" + key[4:] if key.startswith("lis:") else key
 
 
 def _full_name(p: dict) -> str:
@@ -73,13 +78,13 @@ def merge_people(people: list[dict]) -> list[dict]:
     """One entry per person and company, from every source. Joined by LinkedIn profile link; an entry without one
     (your list, GitHub) joins the one person with the same full name at the same company (two such people: none).
     The most trusted source's name, title and link win; every tie and every key is kept (`keys`)."""
-    ordered = sorted(people, key=lambda p: (not str(p.get("key", "")).startswith("li:"),
+    ordered = sorted(people, key=lambda p: (not _li_key(str(p.get("key", ""))).startswith("li:"),
                                             _SOURCE_ORDER.get(str(p.get("source") or "linkedin export"), 9)))
     groups: dict[tuple[str, str], list[dict]] = {}
     by_name: dict[tuple[str, str], set[tuple[str, str]]] = {}
     for p in ordered:
         ck = str(p.get("company_key") or "")
-        key = str(p.get("key") or "")
+        key = _li_key(str(p.get("key") or ""))
         gid = (key, ck)
         named = (_full_name(p), ck)
         if not key.startswith("li:") and gid not in groups and named[0] and len(by_name.get(named, ())) == 1:

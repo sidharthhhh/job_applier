@@ -9,6 +9,7 @@ engine/referrals/main.py — Referral Radar: who you know at the companies with 
     python main.py --referrals --status               # people, asks by status, follow-ups due
     python main.py --referrals --open                 # also open LinkedIn people searches (2nd-degree) in your
                                                       # browser for companies where you know nobody
+    python main.py --referrals --find-people "Razorpay"   # the bot finds people at ONE company on LinkedIn (find.py)
 
 Openings: the jobs already saved by Company Intel, --apply-links and Naukri (company-site jobs), re-checked for your
 role, experience and countries as --ats-apply does; closed ones and those older than REFERRAL_MAX_JOB_AGE_DAYS are
@@ -19,8 +20,9 @@ own list (contacts.py), the authors of hiring posts the LinkedIn bot saved (hiri
 for REFERRAL_COOLDOWN_DAYS, and nobody on your do-not-contact list is suggested.
 
 2nd-degree, with you in the loop: for companies where you know nobody, the run lists LinkedIn people searches
-(2nd-degree, your field; --open opens them in your browser). The bot never reads LinkedIn: you look, and add the
-people you like to your list with "via <mutual connection>". Their ask is written to that mutual connection, asking
+(2nd-degree, your field; --open opens them in your browser). A normal run never reads LinkedIn: you look, and add the
+people you like to your list with "via <mutual connection>". Only --find-people COMPANY has the bot read LinkedIn,
+one company per run, capped (find.py). Their ask is written to that mutual connection, asking
 for an intro, and counts as an ask of the mutual for the cooldown.
 """
 
@@ -46,8 +48,8 @@ from engine.referrals.store import ASKED, EXPIRED, OPEN, STATUSES, ReferralStore
 log = get_logger("referrals")
 
 EXPORT_DIR = Path(data_path("exports"))
-FIELDS = ["id", "status", "score", "name", "title", "company", "via", "via_url", "why", "roles", "follow_up",
-          "profile_url", "email", "message", "written_by", "updated"]
+FIELDS = ["id", "status", "score", "name", "title", "company", "via", "via_url", "send_as", "why", "roles",
+          "follow_up", "profile_url", "email", "message", "written_by", "updated"]
 SEARCH_FIELDS = ["company", "openings", "roles", "search"]
 _STATUS_WORDS = {"skip": "skipped", "followup": "followed_up", "followed-up": "followed_up", "follow_up": "followed_up",
                  "interviewing": "interview", "decline": "declined", "no": "declined", "introduced": "referred"}
@@ -133,7 +135,7 @@ def import_connections(store: ReferralStore, path: str, dry_run: bool = False) -
 
 # ── People, from every source ───────────────────────────────
 SOURCE_NAMES = {"linkedin export": "connections", "your list": "from your list", "hiring post": "hiring-post authors",
-                "github": "from GitHub"}
+                "github": "from GitHub", "linkedin search": "found with --find-people"}
 
 
 def _do_not_contact(mongo_db):
@@ -171,6 +173,8 @@ def gather_people(store: ReferralStore, mongo_db, config) -> tuple[list[dict], C
 
     blocked = _do_not_contact(mongo_db)
     people = store.all_people()
+    keep = _int(config, "REFERRAL_FIND_KEEP_DAYS", 120)      # people found by a search: they may move on
+    people = [p for p in people if p.get("source") != "linkedin search" or (_days_ago(p.get("searched_at")) or 0) <= keep]
     path = contacts_path(config)
     listed, problems = read_contacts(path)
     for problem in problems[:5]:
@@ -413,7 +417,8 @@ def search_links(unreached: list[dict], config, candidate: dict, dry_run: bool =
 
 # ── Run ─────────────────────────────────────────────────────
 def build(store: ReferralStore, intel, mongo_db, cfg, config, only: str = "", limit: int | None = None,
-          dry_run: bool = False, redraft: bool = False, open_links: bool = False) -> dict:
+          dry_run: bool = False, redraft: bool = False, open_links: bool = False,
+          fallback_openings: list[dict] | None = None, show_searches: bool = True) -> dict:
     from engine.referrals.draft import draft_ask
 
     login, github_on = github_settings(config)
@@ -438,6 +443,15 @@ def build(store: ReferralStore, intel, mongo_db, cfg, config, only: str = "", li
     found = match(people, openings, store.all_asks(), matcher, per_company=_int(config, "REFERRAL_PEOPLE_PER_COMPANY", 2),
                   min_score=_int(config, "REFERRAL_MIN_SCORE", 50), cooldown_days=_int(config, "REFERRAL_COOLDOWN_DAYS", 90),
                   only=only)
+    if only and not found["companies"] and fallback_openings:
+        # --find-people: no saved opening of ours fits there; your saved jobs there, or your own role, instead
+        log.info(f"[Referrals] No saved opening that fits you at \"{only}\": asking about "
+                 + ", ".join(f"\"{j.get('title')}\"" for j in fallback_openings[:3]))
+        openings = [{**j, "company": j.get("company") or only} for j in fallback_openings]
+        found = match(people, openings, store.all_asks(), matcher,
+                      per_company=_int(config, "REFERRAL_PEOPLE_PER_COMPANY", 2),
+                      min_score=_int(config, "REFERRAL_MIN_SCORE", 50),
+                      cooldown_days=_int(config, "REFERRAL_COOLDOWN_DAYS", 90), only=only)
     if only and not found["companies"]:
         log.info(f"[Referrals] No saved opening that fits you at \"{only}\" right now (closed, too old, or not your role). "
                  "Run Company Intel, Naukri or --apply-links to find more")
@@ -462,7 +476,8 @@ def build(store: ReferralStore, intel, mongo_db, cfg, config, only: str = "", li
         if not ask_id:
             ask_id, next_id = next_id, next_id + 1
         via = (p.get("via") or {}) if best_tie(p).get("kind") == "2nd" else {}
-        ask = {"id": ask_id, "person_key": p["key"], "company_key": item["company_key"],
+        send_as = "connection note" if best_tie(p).get("kind") == "search" else "message"
+        ask = {"id": ask_id, "send_as": send_as, "person_key": p["key"], "company_key": item["company_key"],
                "company": item["company"], "name": p.get("name", ""), "first_name": p.get("first_name", ""),
                "title": p.get("title", ""), "url": p.get("url", ""),
                # an intro goes to the mutual connection: their name, link and email (when shared) are what you need
@@ -477,7 +492,8 @@ def build(store: ReferralStore, intel, mongo_db, cfg, config, only: str = "", li
         roles = " · ".join(j["title"] + (" (applied)" if j["applied"] else "") for j in item["jobs"][:2])
         log.info(f"[Referrals] {'📝' if not dry_run else '👀'} #{ask['id']} · {item['score']} · {ask['name']} — "
                  f"{ask['title'] or 'title not listed'} @ {item['company']}"
-                 + (f" · intro asked of {via.get('name') or 'your mutual connection'}" if via else ""))
+                 + (f" · intro asked of {via.get('name') or 'your mutual connection'}" if via else "")
+                 + (" · not connected: send it as a connection request note" if send_as == "connection note" else ""))
         log.info(f"[Referrals]      {' · '.join(item['why'])}")
         log.info(f"[Referrals]      for: {roles}" + (f" (+{len(item['jobs']) - 2} more)" if len(item["jobs"]) > 2 else ""))
     refreshed = 0
@@ -506,7 +522,8 @@ def build(store: ReferralStore, intel, mongo_db, cfg, config, only: str = "", li
     if len(found["new"]) > cap:
         log.info(f"[Referrals] {len(found['new']) - cap} more people to ask: run again later (REFERRAL_MAX_NEW_ASKS={cap}, "
                  "or --limit N)")
-    searches = search_links(found["unreached"], config, candidate, dry_run=dry_run, open_links=open_links)
+    searches = search_links(found["unreached"], config, candidate, dry_run=dry_run, open_links=open_links) \
+        if show_searches else []                     # --find-people: the bot just looked there itself
     for company, hints in found["near"][:8]:
         log.info(f"[Referrals] ❔ Same company? opening at \"{company}\" ~ your contacts at "
                  + ", ".join(f'"{h}"' for h in hints[:3]) + f": if so, add \"{company} = {hints[0]}\" to "
@@ -560,7 +577,8 @@ def export(store: ReferralStore, config) -> Path:
             updated = _aware(a.get("updated_at"))
             row = {"id": a.get("id"), "status": a.get("status"), "score": a.get("score"), "name": a.get("name"),
                    "title": a.get("title"), "company": a.get("company"), "via": a.get("via"),
-                   "via_url": a.get("via_url"), "why": " · ".join(a.get("why") or []),
+                   "via_url": a.get("via_url"), "send_as": a.get("send_as") or "message",
+                   "why": " · ".join(a.get("why") or []),
                    "roles": "\n".join(f"{j.get('title')} — {j.get('url')}" for j in a.get("jobs") or []),
                    "follow_up": _follow_up(a, days), "profile_url": a.get("url"), "email": a.get("email"),
                    "message": a.get("message"), "written_by": a.get("written_by"),
@@ -629,8 +647,9 @@ def show_status(store: ReferralStore, config, mongo_db=None) -> dict:
     return {"people": len(people), **{s: by_status[s] for s in STATUSES}}
 
 
-def run_referrals(args) -> dict:
-    """--referrals [COMPANY] / --import-connections FILE / --referrals --mark ID STATUS / --referrals --status."""
+def run_referrals(args, people_searcher=None) -> dict:
+    """--referrals [COMPANY] / --import-connections FILE / --referrals --mark ID STATUS / --referrals --status /
+    --find-people COMPANY (people_searcher: the LinkedIn bot's reader, handed in by engine/cli.py)."""
     from engine.core.config import Config
     from engine.research.config import CompanyIntelConfig as CI
     from engine.research.database import CompanyIntelDB
@@ -654,6 +673,14 @@ def run_referrals(args) -> dict:
             return out
         if getattr(args, "status", False):
             out["status"] = show_status(store, Config, intel.client[CI.MONGO_DB])
+            return out
+        if getattr(args, "find_people", None):
+            from engine.referrals.find import find_people_command
+
+            out.update(find_people_command(store, intel, intel.client[CI.MONGO_DB], CI, Config, args.find_people,
+                                           refresh=bool(getattr(args, "refresh", False)), dry_run=dry_run,
+                                           job_url=str(getattr(args, "job_url", None) or ""),
+                                           searcher=people_searcher))
             return out
         chosen = getattr(args, "referrals", None)
         if chosen:

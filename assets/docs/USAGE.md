@@ -113,6 +113,7 @@ Good to know:
 | Referral Radar: people LinkedIn doesn't mark (alumni, ex-colleagues) | one per line in `profiles/devops/contacts.txt`: `name \| company \| colleague, Infosys` ([details](REFERRALS.md#your-own-list)) |
 | Referral Radar: who to ask at companies hiring for you, with drafted messages ➜ CSV | `python main.py --referrals --profile devops` (`--dry-run`, `"Company"`, `--redraft`) |
 | Referral Radar: companies where you know nobody → LinkedIn 2nd-degree searches; intro via a mutual | `python main.py --referrals --open --profile devops`, then `name \| company \| via Priya Sharma \| title` in your `contacts.txt` ([details](REFERRALS.md#3-2nd-degree-an-intro-through-someone-you-know)) |
+| Referral Radar: the bot finds people at one company on LinkedIn, then drafts asks (one company per run, capped) | `python main.py --referrals --find-people "Razorpay" --profile devops` |
 | Referral Radar: mark what happened / see the funnel | `python main.py --referrals --mark 12 sent --profile devops` · `--referrals --status` |
 | LinkedIn — the email a person shows on their profile, one profile at a time | `python main.py --profile devops --find-email https://www.linkedin.com/in/jane-doe` (`--find-email-file people.txt`) ([details](LINKEDIN.md#-a-persons-email-from-their-profile---find-email)) |
 | Any platform — save emails to Gmail Drafts instead of sending | add `--gmail-drafts` (or `EMAIL_DELIVERY=drafts`) |

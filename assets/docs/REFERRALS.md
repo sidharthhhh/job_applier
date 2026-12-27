@@ -72,7 +72,7 @@ Nobody whose email (or its domain) is on your do-not-contact list (`--do-not-con
 
 ## 3. 2nd-degree: an intro through someone you know
 
-At most companies hiring for you, you won't know anyone yet. Someone you know often does, and an intro from them is the warmest way in. LinkedIn's rules forbid scraping its people search, so this part keeps you in the loop: the bot never opens or reads a LinkedIn page itself.
+At most companies hiring for you, you won't know anyone yet. Someone you know often does, and an intro from them is the warmest way in. LinkedIn's rules forbid scraping its people search, so a normal run keeps you in the loop: it never opens or reads a LinkedIn page itself. To have the bot look at one company for you instead, see [Let the bot look at one company](#let-the-bot-look-at-one-company---find-people) below.
 
 1. **Search:** for each company with openings for you but nobody to ask, the run lists a LinkedIn people search for 2nd-degree people in your field there, best first. The top 5 are shown and all of them go to `exports/referrals_search_<you>.csv`:
    ```text
@@ -92,6 +92,35 @@ What's checked:
 - **Finding the mutual:** they're looked up among the people you can write to (your export and your list), by LinkedIn link or by a name only one of them has. When they aren't found, the ask is still drafted and the run says so.
 - **Not pestering them:** an intro is an ask of the mutual connection too. One intro waits per mutual at a time, and none while you've asked them anything else in the last 90 days.
 - **Score:** a 2nd-degree person scores 25 for the connection plus field and seniority, so add their job title.
+
+### Let the bot look at one company (`--find-people`)
+
+You found a job you want. Give the company, and the bot looks at its people on LinkedIn for you, with your LinkedIn bot's saved login, then drafts the asks:
+
+```shell
+python main.py --referrals --find-people "Razorpay" --profile you
+python main.py --referrals --find-people https://www.linkedin.com/company/razorpay --profile you   # the exact page
+python main.py --referrals --find-people "Razorpay" --job-url "https://…/jobs/123"   # the job's link in the asks
+python main.py --referrals --find-people "Razorpay" --dry-run    # what it would open; LinkedIn isn't opened
+```
+
+1. **One company per run.** It finds the company's LinkedIn page (from its link, or LinkedIn's company search; when no result is named exactly like the company, the candidates are listed for you to run again with the right link). Then it opens that company's **People** tab with your field's word (`/company/razorpay/people/?keywords=devops`): people who work there now.
+2. **One results page, read only.** About 12 people, with what each card shows: name, headline, connection degree and the mutual connection LinkedIn names. No profile is opened, nothing is clicked, no connection request or message is sent.
+3. **Each person, by how you're connected:**
+   - **1st-degree:** a direct ask, as for your connections.
+   - **2nd-degree with a mutual connection shown:** the intro ask goes to that mutual connection (found among your saved connections or your list), as above.
+   - **3rd-degree, or no mutual shown:** a short **connection request note** (at most 200 characters, no link) that you send with Connect. The CSV's `send_as` column says `connection note`.
+4. **Scored and drafted as usual**, for that company only. When no saved opening of Referral Radar's fits there, your saved Naukri or Wellfound jobs at that company are used, else one opening in your own role (add `--job-url` for its link).
+
+The limits, because LinkedIn's people pages are its most watched pages and free accounts have a monthly search limit:
+
+- **At most 10 companies a day** (`REFERRAL_FIND_PER_DAY`), **at least 3 minutes apart** (`REFERRAL_FIND_GAP_MINUTES`; run it sooner and it tells you when). The run says how many searches you've done this month.
+- **The same company within 30 days** is answered from the people saved then, without opening LinkedIn (`REFERRAL_FIND_CACHE_DAYS`; `--refresh` searches again), whether you type the name you used or LinkedIn's name for it ("TCS" / "Tata Consultancy Services"). A search that found nobody isn't remembered: try another word with `REFERRAL_FIND_WORDS`.
+- **Stops at once** on a login, checkpoint or captcha page, or LinkedIn's "you've reached the search limit" notice. It's never worked around.
+- **Never at the same time as a LinkedIn run** on that profile: it uses the same browser profile, and waits for it.
+- People found this way are kept for 120 days (`REFERRAL_FIND_KEEP_DAYS`), then left out: people move on.
+
+> ⚠️ This reads LinkedIn with your account, which LinkedIn's terms don't allow; it's the same trade-off as the LinkedIn bot. Keep it to the companies you really want.
 
 ## 4. Who gets asked
 
@@ -163,6 +192,12 @@ REFERRAL_GITHUB_REFRESH_DAYS=30 # look a GitHub profile up again after this many
 REFERRAL_SEARCH_LINKS=10        # LinkedIn searches listed for companies where you know nobody (0 = none)
 REFERRAL_SEARCH_WORDS=          # what the searches look for besides the company (default: YOUR_ROLE's first word)
 REFERRAL_OPEN_MAX=5             # searches --open opens in your browser
+REFERRAL_FIND_PER_DAY=10        # --find-people: companies searched on LinkedIn per day
+REFERRAL_FIND_GAP_MINUTES=3     # --find-people: minutes between two searches
+REFERRAL_FIND_CACHE_DAYS=30     # --find-people: a company searched this recently uses the people saved then
+REFERRAL_FIND_MAX_PEOPLE=12     # --find-people: people kept from the one results page
+REFERRAL_FIND_WORDS=            # --find-people: the People tab's search word (default: YOUR_ROLE's first word)
+REFERRAL_FIND_KEEP_DAYS=120     # --find-people: people found this way are used for this long
 ```
 
 ## Privacy
@@ -170,4 +205,4 @@ REFERRAL_OPEN_MAX=5             # searches --open opens in your browser
 - **Where it's kept:** your connections' data stays on your computer, in your MongoDB (`referral_people`, `referral_asks`), in `exports/` and in `profiles/<you>/contacts.txt`, none of which is ever committed.
 - **What leaves:** only a first name, job title, company and how you know them go to your AI provider, and only when it drafts a message. Your GitHub login goes to GitHub's public API to list your followers and the people you follow; nothing else is sent anywhere.
 - **Safe to open:** names and titles are other people's text, so a CSV cell starting with `=`, `+`, `-` or `@` gets a leading `'` and a spreadsheet won't run it as a formula.
-- **Nothing automatic:** the bot never opens or reads a LinkedIn page itself, makes no connection request and sends no message. `--open` only hands search links to your own browser. Automating LinkedIn is how accounts get restricted, and a personal message from you works better anyway.
+- **Nothing automatic:** a normal run never opens or reads a LinkedIn page, makes no connection request and sends no message; `--open` only hands search links to your own browser. Only `--find-people COMPANY` has the bot read LinkedIn: one company's People page per run, capped, read only (no profile opened, nothing clicked or sent). Automating LinkedIn is how accounts get restricted, and a personal message from you works better anyway.

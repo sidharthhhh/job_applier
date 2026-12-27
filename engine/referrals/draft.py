@@ -17,6 +17,7 @@ from engine.referrals.people import first_name, person_ties
 from engine.referrals.score import best_tie
 
 MAX_WORDS = 120
+NOTE_CHARS = 200                     # LinkedIn's connection-request note (free accounts: 200 characters)
 
 
 def _skills(candidate: dict, n: int = 3) -> str:
@@ -66,11 +67,13 @@ def _opening(person: dict) -> str:
 
 
 def _asks_for(person: dict) -> str:
-    """intro (2nd-degree: ask the mutual connection) | recruiter | hiring (a stranger who posted that they're
-    hiring) | referral."""
+    """intro (2nd-degree: ask the mutual connection) | connect (found by --find-people, not connected: a short
+    connection note) | recruiter | hiring (a stranger who posted that they're hiring) | referral."""
     kind = best_tie(person).get("kind")
     if kind == "2nd":
         return "intro"
+    if kind == "search":
+        return "connect"
     if person.get("fit") == "recruiting":
         return "recruiter"
     return "hiring" if kind == "hiring_post" else "referral"
@@ -112,6 +115,21 @@ def _prompt_intro(person: dict, company: str, jobs: list[dict], candidate: dict)
             f"history, and never suggest you already know {target}.")
 
 
+def template_connect(person: dict, company: str, jobs: list[dict], candidate: dict) -> str:
+    """A connection-request note (at most NOTE_CHARS) to someone at the company you aren't connected to: who you
+    are, the role, and a light ask. No link fits; the role links stay in the ask's record and the CSV."""
+    title = " ".join(str((jobs[0].get("title") if jobs else "") or "open role").split())
+    role, me = _role(candidate), (str(candidate.get("first_name") or candidate.get("name") or "").split() or [""])[0]
+    hi = f"Hi {first_name(person)}, I'm {_a(role)} {role}"
+    for t, ask in ((title, " Would you be open to connecting? A referral would mean a lot if my profile fits."),
+                   (title, " Open to connecting, and maybe a referral if I fit?"),
+                   (title[:40], " Open to connecting?")):
+        note = f"{hi} interested in the {t} role at {company}.{ask} Thanks, {me}".strip()
+        if len(note) <= NOTE_CHARS:
+            return note
+    return f"{hi} interested in a role at {company[:40]}. Open to connecting? Thanks, {me}"[:NOTE_CHARS]
+
+
 def template_ask(person: dict, company: str, jobs: list[dict], candidate: dict) -> str:
     """The message without AI: who you are, the role, and an easy-to-refuse ask."""
     title = (jobs[0].get("title") or "an open role") if jobs else "an open role"
@@ -143,7 +161,8 @@ _TIE_FACTS = {"1st": "they are a 1st-degree LinkedIn connection of yours",
               "hiring_post": "they recently posted on LinkedIn that their company is hiring (you may not be "
                              "connected)",
               "github_mutual": "you follow each other on GitHub", "github": "one of you follows the other on GitHub",
-              "2nd": "you share a mutual LinkedIn connection"}
+              "2nd": "you share a mutual LinkedIn connection",
+              "search": "you found them on LinkedIn; you are not connected and don't know each other"}
 
 
 def _ties_prompt(person: dict) -> str:
@@ -200,6 +219,8 @@ def _clean(text: str | None) -> str:
 
 def draft_ask(person: dict, company: str, jobs: list[dict], candidate: dict, use_ai: bool = True) -> tuple[str, str]:
     """(message, written by: an AI provider's name or "template")."""
+    if _asks_for(person) == "connect":          # short and plain: written here, never by the AI
+        return template_connect(person, company, jobs, candidate), "template"
     body, by = "", "template"
     intro = _asks_for(person) == "intro"
     if use_ai:
