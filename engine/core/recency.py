@@ -8,11 +8,14 @@ liveStartAt) and passes it in. Its *_SORT setting picks latest (the default) or 
 
 from __future__ import annotations
 
+import argparse
 from collections.abc import Callable
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 SORTS = ("latest", "relevance")
 DEFAULT_SORT = "latest"
+LATEST_HOURS = 24                   # --latest: only jobs posted in the last day (--latest 2: the last 2 days)
+MAX_LATEST_DAYS = 30
 _ALIASES = {"newest": "latest", "date": "latest", "recent": "latest", "fresh": "latest", "freshness": "latest",
             "relevant": "relevance", "best": "relevance"}
 
@@ -26,6 +29,56 @@ def sort_setting(raw: str | None) -> str:
 
 def aware(dt: datetime) -> datetime:
     return dt if dt.tzinfo else dt.replace(tzinfo=UTC)   # MongoDB hands back naive UTC datetimes
+
+
+def latest_days_arg(text: str) -> int:
+    """argparse type for --latest DAYS: a whole number of days, 1 to 30."""
+    try:
+        days = int(str(text).strip())
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"use a number of days from 1 to {MAX_LATEST_DAYS} (not {text!r})") from None
+    if not 1 <= days <= MAX_LATEST_DAYS:
+        raise argparse.ArgumentTypeError(f"use a number of days from 1 to {MAX_LATEST_DAYS} (not {days})")
+    return days
+
+
+def latest_days(value) -> int:
+    """The --latest value → days: no number (True) = 1, a number = that many, off (None / False / 0) = 0."""
+    if value is True:
+        return 1
+    if not value:
+        return 0
+    return max(1, min(MAX_LATEST_DAYS, int(value)))
+
+
+def latest_span(days: int) -> str:
+    """'24 hours' for 1 day, else '2 days (48 hours)'."""
+    return "24 hours" if days == 1 else f"{days} days ({days * LATEST_HOURS} hours)"
+
+
+def latest_flag(days: int) -> str:
+    return "--latest" if days == 1 else f"--latest {days}"
+
+
+def as_datetime(value) -> datetime | None:
+    """A saved posting time (a datetime, or ISO text like '2026-12-27T10:00:00Z') → aware datetime, else None."""
+    if isinstance(value, datetime):
+        return aware(value)
+    if isinstance(value, str) and value.strip():
+        try:
+            return aware(datetime.fromisoformat(value.strip().replace("Z", "+00:00")))
+        except ValueError:
+            return None
+    return None
+
+
+def within_hours(when: datetime | None, hours: float, now: datetime | None = None,
+                 keep_unknown: bool = False) -> bool:
+    """Posted in the last `hours`? An unknown time → keep_unknown."""
+    if when is None:
+        return keep_unknown
+    now = aware(now) if now else datetime.now(UTC)
+    return now - aware(when) <= timedelta(hours=hours)
 
 
 def newest_first(jobs: list[dict], posted: Callable[[dict], datetime | None]) -> list[dict]:

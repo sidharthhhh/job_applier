@@ -30,10 +30,11 @@ if hasattr(sys.stderr, "reconfigure"):
 from engine.ai.relevance_filter import K8S_ROLE_REGEX
 from engine.core.config import Config as BaseConfig
 from engine.core.log import get_logger, setup_logging
+from engine.core.recency import latest_days, latest_days_arg, latest_flag, latest_span
 from engine.mail.email_verifier import verify_email
 from personal.naukri.config import NaukriConfig as Config
 from personal.naukri.database.mongo_handler import NaukriMongoHandler
-from personal.naukri.recency import ago, newest_first
+from personal.naukri.recency import LATEST_HOURS, ago, job_age_for, newest_first, posted_within
 from personal.naukri.session.session_manager import get_authenticated_browser, session_file
 
 log = get_logger(__name__)
@@ -69,17 +70,22 @@ def _kw_match(kw: str, text: str) -> bool:
 
 def is_job_relevant(job: dict, target_keywords: list[str], max_exp: float) -> bool:
     """Filter by role keywords, seniority, max experience (and Kubernetes role in --k8s mode)."""
+    return not relevance_problem(job, target_keywords, max_exp)
+
+
+def relevance_problem(job: dict, target_keywords: list[str], max_exp: float) -> str:
+    """Why a job is left out ('' when it fits): not your role, a senior title, more experience, not Kubernetes."""
     title = (job.get("title") or "").strip()
     title_lower = title.lower()
     text = f"{title} {job.get('description', '')} {job.get('post_text', '')}".lower()
 
     if not any(_kw_match(kw, text) for kw in target_keywords):
-        return False
+        return "not your role"
 
     if Config.KUBERNETES_MODE:
         normalized = re.sub(r"[/_\-&]+", " ", text)
         if not K8S_ROLE_REGEX.search(normalized):
-            return False
+            return "not a Kubernetes role"
 
     if max_exp <= 3.0:
         senior = ["senior", "sr.", "sr", "lead", "principal", "staff", "director", "vp", "head of", "chief", "architect", "manager"]
@@ -88,15 +94,15 @@ def is_job_relevant(job: dict, target_keywords: list[str], max_exp: float) -> bo
         has_jun = any(re.search(r"\b" + re.escape(i) + r"\b", title_lower) for i in junior)
         has_sen = any(re.search(r"\b" + re.escape(i) + r"\b", title_lower) for i in senior)
         if has_sen and not has_jun:
-            return False
+            return "senior title"
 
     min_exp = job.get("min_exp") or 0.0
     try:
         if float(min_exp) > max_exp:
-            return False
+            return "needs more experience"
     except (TypeError, ValueError):
         pass
-    return True
+    return ""
 
 
 EMAIL_REGEX = re.compile(r"[a-zA-Z0-9._%+\-]+@[a-zA-Z0-9.\-]+\.[a-zA-Z]{2,}")
@@ -163,6 +169,14 @@ def run_pipeline(args=None):
         log.info(f"[Naukri] 📍 This run: jobs in {', '.join(run_places)} only (--location; NAUKRI_LOCATIONS not used)")
     if getattr(args, "headed", False):
         Config.HEADLESS = False
+    days = latest_days(getattr(args, "latest", None))     # --latest [DAYS]: 1 = the last 24 hours
+    latest, hours = days > 0, days * LATEST_HOURS
+    if latest:                                     # Naukri's own "posted within" search, newest first, then each card
+        Config.LATEST_DAYS = days
+        Config.FRESHNESS_DAYS = job_age_for(days)
+        Config.SORT = "latest"
+        log.info(f"[Naukri] 🕐 {latest_flag(days)}: only jobs posted in the last {latest_span(days)} this run "
+                 "(older saved jobs wait for a normal run)")
 
     if getattr(args, "status", False):
         db = NaukriMongoHandler(
@@ -229,21 +243,27 @@ def run_pipeline(args=None):
                     max_per_keyword=Config.MAX_POSTS_PER_KEYWORD,
                     pages_per_search=Config.PAGES_PER_SEARCH,
                     sort=Config.SORT,
+                    max_age_hours=hours if latest else None,
                 )
                 new_saved = filtered_out = 0
+                why: dict[str, int] = {}
                 for j in scraped_jobs:
-                    if is_job_relevant(j, Config.TARGET_ROLE_KEYWORDS, Config.MAX_TARGET_EXPERIENCE):
-                        if db.save_job(j):
-                            new_saved += 1
-                        if j.get("is_already_applied"):
-                            db.save_application({
-                                "job_id": j.get("job_id"), "title": j.get("title"), "company": j.get("company"),
-                                "status": "already_applied", "message": "Detected as already applied on search card",
-                            })
-                    else:
+                    problem = relevance_problem(j, Config.TARGET_ROLE_KEYWORDS, Config.MAX_TARGET_EXPERIENCE)
+                    if problem:
+                        why[problem] = why.get(problem, 0) + 1
                         filtered_out += 1
+                        continue
+                    if db.save_job(j):
+                        new_saved += 1
+                    if j.get("is_already_applied"):
+                        db.save_application({
+                            "job_id": j.get("job_id"), "title": j.get("title"), "company": j.get("company"),
+                            "status": "already_applied", "message": "Detected as already applied on search card",
+                        })
+                reasons = ", ".join(f"{n} {r}" for r, n in sorted(why.items(), key=lambda kv: -kv[1]))
                 log.info(f"[Pipeline] 💾 {new_saved} new relevant jobs saved "
-                      f"(out of {len(scraped_jobs)} scraped, {filtered_out} filtered out)")
+                         f"(out of {len(scraped_jobs)} scraped, {filtered_out} filtered out"
+                         + (f": {reasons}" if reasons else "") + ")")
             finally:
                 browser.close()
                 playwright.stop()
@@ -264,6 +284,13 @@ def run_pipeline(args=None):
             before = len(relevant)
             relevant = [j for j in relevant if job_in(j, run_places)]
             log.info(f"[Filter] 📍 {len(relevant)}/{before} of them are in {', '.join(run_places)} (--location)")
+        if latest and not Config.SCRAPE_MODE:
+            # saved jobs (--apply-only) need a posting time inside the window. This run's own jobs were checked when
+            # their card was read (checking again minutes later would drop a card right at the edge, "1 Day Ago")
+            before = len(relevant)
+            relevant = [j for j in relevant if posted_within(j, hours)]
+            log.info(f"[Filter] 🕐 {len(relevant)}/{before} saved jobs were posted in the last {latest_span(days)} "
+                     f"({latest_flag(days)})")
         relevant_ids = {j.get("job_id") for j in relevant}
         log.info(f"[Filter] 🎯 {len(relevant)} jobs match your profile ({skipped} skipped)")
 
@@ -457,7 +484,7 @@ def run_pipeline(args=None):
             log.info(f"  📄 Every company-site job saved so far (newest first): {csv}")
     db.close()
     if external_jobs and Config.APPLY_COMPANY_SITES:
-        apply_on_company_sites(dry_run)
+        apply_on_company_sites(dry_run, latest_days=days)
     elif external_jobs:
         log.info("  💡 To apply on those company sites too: python main.py --ats-apply naukri "
                  f"--profile {BaseConfig.PROFILE_NAME or 'you'} (or NAUKRI_APPLY_COMPANY_SITES=true)")
@@ -479,9 +506,10 @@ def show_external_jobs(jobs: list[dict]) -> None:
     log.info("  " + "-" * 53)
 
 
-def apply_on_company_sites(dry_run: bool) -> None:
+def apply_on_company_sites(dry_run: bool, latest_days: int = 0) -> None:
     """NAUKRI_APPLY_COMPANY_SITES=true: apply on the company sites now, as `--ats-apply naukri` (its own run, log and
-    limits; Workday and other sites get an account with CAREER_ACCOUNT_EMAIL)."""
+    limits; Workday and other sites get an account with CAREER_ACCOUNT_EMAIL). latest_days (--latest [DAYS]): only
+    jobs posted in that window there too."""
     import subprocess
     from pathlib import Path
 
@@ -492,7 +520,10 @@ def apply_on_company_sites(dry_run: bool) -> None:
         cmd += ["--limit", str(Config.COMPANY_SITES_LIMIT)]
     if dry_run:
         cmd.append("--dry-run")
-    log.info("\n  🌐 Applying on the company sites (--ats-apply naukri)…")
+    if latest_days:
+        cmd += ["--latest", str(latest_days)]
+    log.info("\n  🌐 Applying on the company sites (--ats-apply naukri"
+             + (f" {latest_flag(latest_days)}" if latest_days else "") + ")…")
     try:
         proc = subprocess.Popen(cmd)
     except Exception as e:
@@ -551,6 +582,10 @@ def parse_args(argv=None) -> argparse.Namespace:
     parser.add_argument("--location", type=str, default=None,
                         help="Only jobs in these places this run, e.g. Pune or \"Bangalore, remote\" "
                              "(replaces NAUKRI_LOCATIONS; also limits --apply-only to saved jobs there)")
+    parser.add_argument("--latest", nargs="?", const=1, default=None, type=latest_days_arg, metavar="DAYS",
+                        help="Only jobs posted in the last DAYS days this run (default 1 = the last 24 hours; 1-30): "
+                             "Naukri's 'posted within' search, newest first, then each card's posted label; with "
+                             "--apply-only, saved jobs posted in that window")
     return parser.parse_args(argv)
 
 

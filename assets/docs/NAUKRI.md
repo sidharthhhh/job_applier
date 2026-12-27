@@ -27,6 +27,20 @@ Every company-site job saved so far, from all runs (newest first), is also writt
 - **Limits and logs:** the same limits, record and export as [Apply on Greenhouse / Lever / Workday](COMPANY_INTEL.md#apply-on-company-career-sites---ats-apply), with its own log file.
 - **Old jobs:** jobs saved before the link capture existed (before Dec 20) have no company link, so they are not included.
 
+**Only the newest jobs (`--latest [DAYS]`):**
+```shell
+python main.py --naukri --profile devops --latest                 # jobs posted in the last 24 hours
+python main.py --naukri --profile devops --latest 2               # the last 2 days (48 hours); any number 1-30
+python main.py --naukri --profile devops --latest --dry-run       # see which ones first
+python main.py --naukri --profile devops --latest 3 --apply-only  # saved jobs posted in the last 3 days only
+```
+- **Searches:** Naukri's own "posted within" filter, newest first, for this run only. Naukri offers 1, 3, 7, 15 and 30 days, so the smallest that covers your window is used (`--latest 2` asks for 3 days), and each card is then checked against your exact window. `NAUKRI_FRESHNESS_DAYS` isn't used and isn't changed.
+- **Every card is checked when it is read:** a job whose posted label is older than the window is left out. For `--latest`, "1 Day Ago" still counts and "2 Days Ago" doesn't; for `--latest 2`, "2 Days Ago" counts and "3 Days Ago" doesn't. A card without a readable label stays, because the search itself asked for that window; the log counts them, and warns if a whole page shows no posted dates (a sign Naukri changed its page). A results page with only older jobs ends that keyword early.
+- **The log says why:** each page lists what it left out (`left out: 20 posted more than 24h ago, 3 need more than 3 yrs, 12 already found earlier in this run`), and the relevance step counts its reasons (`36 filtered out: 20 senior title, 12 not your role, 4 needs more experience`). Fresh jobs overlap a lot between similar keywords, so later searches often add few new ones.
+- **Applying:** only the relevant jobs this run found. With `--apply-only`, a saved job needs a known posting time inside the window, counted from now; older ones wait for a normal run, nothing is deleted.
+- **Company sites too:** with `NAUKRI_APPLY_COMPANY_SITES=true`, the company-site step at the end runs as `--ats-apply naukri --latest DAYS` with the same window.
+- Works with `--location`, `--limit` and `--k8s`.
+
 **One place per run (`--location`):**
 ```shell
 python main.py --naukri --profile devops --location Pune
@@ -58,6 +72,7 @@ python main.py --naukri --profile devops --status                  # DB stats & 
 | `--profile <name>` | Candidate profile (identity, screening answers, DB, cookies) |
 | `--dry-run` | Scrape + filter, list jobs it would apply to, preview AI emails. Nothing is submitted or sent |
 | `--apply-only`, `--backlog-only` | Skip scraping; apply to unapplied jobs already in MongoDB |
+| `--latest [DAYS]` | Only jobs posted in the last 24 hours this run, or the last DAYS days (1-30, e.g. `--latest 2`): Naukri's "posted within" search, newest first, every card's posted label checked; with `--apply-only`, saved jobs from that window |
 | `--scrape-only` | Scrape & save relevant jobs only |
 | `--email-only` | Only email pending recruiter emails in MongoDB |
 | `--limit <N>`, `--max <N>` | Max applications this run. The 24h quota `NAUKRI_MAX_APPLIES_PER_DAY` still applies |

@@ -132,6 +132,7 @@ Good to know:
 | Naukri — preview (no applying, no sending) | `python main.py --naukri --profile devops --dry-run` |
 | Naukri — Kubernetes roles only ☸️ | `python main.py --naukri --profile devops --k8s` |
 | Naukri — apply to saved jobs only | `python main.py --naukri --profile devops --apply-only --limit 20` |
+| Naukri — only jobs posted in the last 24 hours (or the last N days: `--latest 2`) | `python main.py --naukri --profile devops --latest` |
 | Naukri — scrape & save only | `python main.py --naukri --profile devops --scrape-only` |
 | Naukri — DB stats | `python main.py --naukri --profile devops --status` |
 | **Remote Radar** — fetch worldwide remote/contract ➜ CSV ➜ cold email | `python main.py --remote-radar --profile devops` |

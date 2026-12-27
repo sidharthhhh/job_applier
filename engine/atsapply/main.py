@@ -18,7 +18,9 @@ that leads to Workday / Greenhouse / Lever is handed to that platform's handler.
 open and brought back one by one after the automatic ones (ATS_HUMAN_LAST), with a sound. For every job not
 applied, the page is saved under exports/ats_debug/ (evidence.py; ATS_SAVE_EVIDENCE).
 Limits: ATS_MAX_APPLIES_PER_DAY (15), ATS_MAX_PER_COMPANY (2 within 30 days), ATS_MAX_NEW_ACCOUNTS_PER_DAY (10).
---dry-run fills forms without sending and creates no account.
+--dry-run fills forms without sending and creates no account. --latest [DAYS]: only jobs posted in the last 24 hours
+(or DAYS days; a job with no posting date waits for a normal run); a Naukri --latest run passes it on to its
+company-site step.
 
     python main.py --ats-apply naukri --profile you --limit 5 --dry-run
 """
@@ -286,6 +288,21 @@ def link_jobs(mongo_db) -> list[dict]:
     return out
 
 
+def latest_only(*groups: list[dict], days: int = 1) -> tuple[list[dict], ...]:
+    """--latest [DAYS]: the jobs of each group posted in the last DAYS days. A job with no posting date waits."""
+    from engine.core.recency import LATEST_HOURS, as_datetime, latest_flag, latest_span, within_hours
+
+    def recent(job: dict) -> bool:
+        posted = job.get("posted_at") if job.get("posted_known", True) else None    # a found-at time doesn't count
+        return within_hours(as_datetime(posted), days * LATEST_HOURS)
+
+    kept = tuple([j for j in group if recent(j)] for group in groups)
+    before, after = sum(len(g) for g in groups), sum(len(g) for g in kept)
+    log.info(f"[ATS Apply] 🕐 {latest_flag(days)}: {after}/{before} jobs posted in the last {latest_span(days)} (a job "
+             "with no posting date waits for a normal run)")
+    return kept
+
+
 def naukri_jobs(mongo_db) -> list[dict]:
     """Naukri's "Apply on company site" jobs whose company link was read (newest first)."""
     from engine.atsapply.forms import board_of
@@ -304,6 +321,7 @@ def naukri_jobs(mongo_db) -> list[dict]:
                     "board": board_of({"url": url}), "token": gh.group(1) if gh else "",
                     "location": info.get("location") or "", "min_experience": info.get("min_exp"),
                     "posted_at": info.get("posted_at") or d.get("applied_at"), "source": "naukri",
+                    "posted_known": bool(info.get("posted_at")),     # else posted_at is when it was found
                     "naukri_url": d.get("apply_url") or "", "job_id": d.get("job_id")})
     return out
 
@@ -594,6 +612,10 @@ def run_ats_apply(args) -> dict:
             intel.close()
             return {"queued": 0, "applied": 0}
         log.info(f"[ATS Apply] Your link → {job['board']} ({job['key']})")
+    from engine.core.recency import latest_days
+    days = latest_days(getattr(args, "latest", None))
+    if days and not one:                                 # --latest [DAYS]: only jobs posted in that window
+        jobs, links, naukri = latest_only(jobs, links, naukri, days=days)
     words = [w.strip().lower() for w in str(s("ATS_TITLE_KEYWORDS", "")).split(",") if w.strip()]
     not_words = [w.strip().lower() for w in str(s("ATS_TITLE_EXCLUDE", "")).split(",") if w.strip()]
     todo, skipped = queue(jobs + links + naukri, store.handled(), countries, unknown_ok, _gazetteer(),
