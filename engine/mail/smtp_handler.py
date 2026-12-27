@@ -10,6 +10,7 @@ import random
 import re
 import smtplib
 import time
+from email.message import Message
 from email.mime.application import MIMEApplication
 from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
@@ -462,12 +463,15 @@ class SMTPHandler:
             # Always attach static signature (strips AI-written one, adds real one)
             body_with_sig = attach_signature(body)
             msg    = self._build_message(to_email, subject, body_with_sig)
+            # read before sending: a reply names it (In-Reply-To), and nothing may fail after the send
+            message_id = str(msg.get("Message-ID") or "") if isinstance(msg, Message) else ""
             server = self._connect()
             server.sendmail(self.email, [to_email], msg.as_bytes())
             server.quit()
 
             self._sent_count += 1
             result["status"] = "sent"
+            result["message_id"] = message_id
             self._sent_this_run.add(norm)
             try:
                 self.registry.record(norm, subject=subject, source=self.source)

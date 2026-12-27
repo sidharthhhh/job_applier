@@ -41,6 +41,34 @@ Checks your SMTP login and exits:
 python main.py --profile devops --test-smtp
 ```
 
+## 💬 Who replied to your emails
+At the end of every run, however it ended, your mailbox is read for answers to the emails the bot sent. The summary box counts them next to the emails sent:
+```text
+║  Emails Sent Today      : 12                            ║
+║  Total Sent             : 412                           ║
+║  Replies Received       : 3 (1 new)                     ║
+║  Reply Rate             : 0.7%                          ║
+```
+Under it, the people who replied are listed. Newest first, with their company (from the email address), the role from the post, how many days after your email they answered, and a line of what they wrote. A run that ends early (nothing new to send, daily limit) has no summary box, but still lists them:
+```text
+[Replies] 💬 3 replies in the last 60 days (1 new) · all time: 3 of 412 emails got a reply (0.7%)
+  🆕 27 Dec  Asha <hr@acme.com> · acme · DevOps Engineer, 2 days later
+        "Thanks for writing, could you share your notice period?"
+        Post: https://www.linkedin.com/posts/...
+```
+```shell
+python main.py --profile devops --check-replies    # only this: read the mailbox now, list who replied
+python main.py --profile devops --status           # the latest replies already found (no mailbox read)
+```
+
+| What | How |
+|---|---|
+| **Which messages count** | A reply on the same thread as your email (also from a colleague or a personal address), a message from the address you emailed after you emailed it, or `Re: <your subject>` from the same company. A message from that address with a new subject (say, a mass mail) is listed with its subject, so you can judge it. Out-of-office and "we got your email" answers, no-reply senders and newsletters are listed apart and never counted. A delivery failure marks that email `bounced`. |
+| **What's saved** | Each answer in MongoDB `email_responses`. A reply marks its email `replied` in `sent_emails`, so the reply rate in `--status` and `--query-report` is real. Every reply in the window goes to `exports/linkedin_replies[_<profile>].csv`. |
+| **Read-only** | Folders are opened read-only (All Mail, or the inbox, plus Spam) and only headers are read, plus the body of a reply for its preview. Nothing is marked read, moved or deleted. A dry run saves nothing; its box shows `(+1 found, not saved)`. Dates are in your computer's time zone. Ctrl+C during the check skips only the check: the summary box still prints. |
+| **Fast** | The first check reads the last `REPLY_CHECK_DAYS` days (60) of mail. Later checks read only what arrived since the last one. |
+| **Setup** | The same Gmail app password as sending (`SMTP_EMAIL` / `SMTP_PASSWORD`), with IMAP on. A mailbox problem only prints a warning; the run itself is unaffected. `CHECK_REPLIES=false` turns it off. |
+
 ## Stop anytime & resume (no repeated searches)
 A full run searches every query in `LINKEDIN_SEARCH_QUERIES` (often 50–75 hashtags and phrases), which takes a while. It's safe to stop at any time:
 
@@ -187,7 +215,8 @@ KUBERNETES_KEYWORDS=kubernetes,k8s,eks,aks,gke,openshift,helm chart,cka,ckad
 | `--email-only` | Skip scraping, send from MongoDB backlog |
 | `--scrape` | Force scraping regardless of `SCRAPE_MODE` |
 | `--test-smtp` | Test SMTP login and exit |
-| `--status`, `--stats` | Show LinkedIn DB stats (queries searched, posts, pending, sent today, replies) and exit. Never starts a run |
+| `--status`, `--stats` | Show LinkedIn DB stats (queries searched, posts, pending, sent today, replies, the latest people who replied) and exit. Never starts a run |
+| `--check-replies` | Read your mailbox now and list who replied to your emails ([details](#-who-replied-to-your-emails)). Sends nothing; every run also does this at the end |
 | `--rescrape` | Search every query again, including ones finished within `LINKEDIN_QUERY_COOLDOWN_HOURS`, over your full `LINKEDIN_SCRAPE_DAYS` and including posts you already have |
 | `--preview-search` | Print what each query searches and its URL with your settings, then exit. Opens no browser |
 | `--query-report` | Per-query scorecard (posts, fit, emails, sent, replied, verdict) + CSV, then exit. Read-only |

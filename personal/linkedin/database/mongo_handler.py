@@ -49,6 +49,8 @@ class MongoHandler:
         self.sent.create_index([("sent_at", DESCENDING)])
         # Index on email_responses so the collection is provisioned & fast to query
         self.responses.create_index([("email", ASCENDING), ("received_at", DESCENDING)])
+        self.responses.create_index([("message_id", ASCENDING), ("sent_id", ASCENDING)])
+        self.responses.create_index([("kind", ASCENDING), ("received_at", DESCENDING)])
         # Checkpoints are per PROFILE: two tracks of one person share this DB but filter posts with different role
         # keywords, so one track's finished search must not make the other track skip it.
         try:
@@ -208,7 +210,7 @@ class MongoHandler:
 
     # ─── SENT EMAILS ────────────────────────────────────────
     def log_sent_email(self, email: str, subject: str, body: str,
-                       post_url: str, company: str = "") -> str:
+                       post_url: str, company: str = "", message_id: str = "") -> str:
         """Log a successfully sent email into sent_emails and update extracted_emails."""
         norm_email = email.lower().strip()
         now = datetime.utcnow()
@@ -220,7 +222,8 @@ class MongoHandler:
             "company": company,
             "sent_at": now,
             "status": "sent",       # sent / replied / bounced
-            "reply_received": False
+            "reply_received": False,
+            "message_id": message_id,   # a reply names it (In-Reply-To), see engine/linkedin/replies.py
         }
         result = self.sent.insert_one(doc)
 
