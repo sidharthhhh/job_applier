@@ -72,6 +72,7 @@ class WellfoundConfig:
     AUTO_APPLY: bool = True                  # click Apply on Wellfound itself
     SORT: str = DEFAULT_SORT                 # latest = apply to the newest jobs first | relevance = saved order
     MAX_JOB_AGE_DAYS: int = 7                # only jobs posted in the last N days are scraped / applied to (0 = any)
+    LATEST_DAYS: int = 0                     # --latest [DAYS]: this run's window instead of WF_MAX_JOB_AGE_DAYS
     APPLY_NOTE_MAX_WORDS: int = 80           # intro note sent with the application
     HEADLESS: bool = True
 
@@ -165,6 +166,7 @@ class WellfoundConfig:
         cls.AUTO_APPLY = _switch("WF_AUTO_APPLY", True)
         cls.SORT = sort_setting(s("WF_SORT", DEFAULT_SORT))
         cls.MAX_JOB_AGE_DAYS = _int("WF_MAX_JOB_AGE_DAYS", 7, per_person=True)
+        cls.LATEST_DAYS = 0
         cls.HEADLESS = _switch("HEADLESS", True)
         cls.APPLY_NOTE_MAX_WORDS = _int("WF_APPLY_NOTE_MAX_WORDS", 80)
         cls.MAX_APPLIES_PER_DAY = _int("WF_MAX_APPLIES_PER_DAY", 40)
@@ -235,8 +237,14 @@ class WellfoundConfig:
         order = ("Newest first (newest posted jobs applied first)" if cls.SORT == "latest"
                  else "Order saved, oldest first (WF_SORT=relevance)")
         log.info(f"  Order            : {order}")
-        log.info(f"  Job Age          : {f'posted in the last {cls.MAX_JOB_AGE_DAYS} days' if cls.MAX_JOB_AGE_DAYS else 'any'}"
-                 " (WF_MAX_JOB_AGE_DAYS)")
+        if cls.LATEST_DAYS:
+            from engine.core.recency import latest_flag, latest_span
+            log.info(f"  Job Age          : posted in the last {latest_span(cls.LATEST_DAYS)} only "
+                     f"({latest_flag(cls.LATEST_DAYS)})")
+        else:
+            log.info(f"  Job Age          : "
+                     f"{f'posted in the last {cls.MAX_JOB_AGE_DAYS} days' if cls.MAX_JOB_AGE_DAYS else 'any'}"
+                     " (WF_MAX_JOB_AGE_DAYS)")
         log.info(f"  Max Applies/Run  : {max_app}")
         log.info(f"  Apply Cooldown   : {cls.APPLY_COOLDOWN_DAYS} days")
         log.info(f"  Target Max Exp   : <= {cls.MAX_TARGET_EXPERIENCE} years")

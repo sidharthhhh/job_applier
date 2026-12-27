@@ -43,6 +43,7 @@ from engine.ai.email_writer import generate_email_content
 from engine.ai.router import check_llm_status
 from engine.core.config import Config as BaseConfig
 from engine.core.log import get_logger, setup_logging
+from engine.core.recency import latest_days, latest_days_arg, latest_flag, latest_span
 from engine.mail.email_verifier import verify_email
 from engine.mail.smtp_handler import SMTPHandler
 from personal.wellfound.config import WellfoundConfig as Config
@@ -161,8 +162,12 @@ def job_too_old(job: dict) -> str:
     if when is None:
         return ""
     days = (datetime.now(UTC) - when).total_seconds() / 86400
-    return f"{how} {days:.0f} days ago (WF_MAX_JOB_AGE_DAYS={Config.MAX_JOB_AGE_DAYS})" \
-        if days > Config.MAX_JOB_AGE_DAYS else ""
+    if days <= Config.MAX_JOB_AGE_DAYS:
+        return ""
+    # the window, not the exact age, so the skip summary groups them on one line
+    window = "24 hours" if Config.MAX_JOB_AGE_DAYS == 1 else f"{Config.MAX_JOB_AGE_DAYS} days"
+    rule = latest_flag(Config.LATEST_DAYS) if Config.LATEST_DAYS else f"WF_MAX_JOB_AGE_DAYS={Config.MAX_JOB_AGE_DAYS}"
+    return f"{how} more than {window} ago ({rule})"
 
 
 def known_jobs(db, rescrape: bool = False) -> dict:
@@ -389,6 +394,12 @@ Examples:
         default=None,
         help="Profile name (e.g. devops) to load from profiles/<name>/profile.env",
     )
+    parser.add_argument(
+        "--latest",
+        nargs="?", const=1, default=None, type=latest_days_arg, metavar="DAYS",
+        help="Only jobs posted in the last DAYS days this run (default 1 = the last 24 hours; 1-30), for the scrape "
+             "and for applying (--apply-only too); WF_MAX_JOB_AGE_DAYS isn't used",
+    )
     return parser.parse_args(argv)
 
 
@@ -408,6 +419,14 @@ def run_pipeline(args=None):
         # the default person's own search (root .env): role pages from it when WELLFOUND_ROLE_SLUGS isn't set
         log.info(f"[Config] ℹ️  No --profile: using the root .env search ({len(Config.ROLE_SLUGS)} role pages). "
               "Pass --profile <name> to search that person's roles.")
+
+    days = latest_days(getattr(args, "latest", None))      # --latest [DAYS]: 1 = the last 24 hours
+    if days:                                   # this run's window for the scrape and for applying
+        Config.LATEST_DAYS = days
+        Config.MAX_JOB_AGE_DAYS = days
+        Config.SORT = "latest"
+        log.info(f"[Wellfound] 🕐 {latest_flag(days)}: only jobs posted in the last {latest_span(days)} this run "
+                 "(WF_MAX_JOB_AGE_DAYS isn't used; older saved jobs wait for a normal run)")
 
     cooldown_days = args.cooldown if getattr(args, "cooldown", None) is not None else Config.APPLY_COOLDOWN_DAYS
     max_applies = args.limit if getattr(args, "limit", None) is not None else Config.MAX_APPLIES_PER_DAY
