@@ -155,7 +155,7 @@ Good to know:
 | Company Intel for specific companies | `python main.py --company-intel --domain posthog.com --domain supabase.com` |
 | Company Intel for the companies behind trending news (run Tech Trends first) | `python main.py --company-intel --profile devops --source trends` |
 | Save Naukri login session | `python scripts/naukri_login.py --profile devops` |
-
+| **AI assistant** (optional, 🧪 under testing): ask Antigravity / Claude about all your saved data ([setup](MCP.md)) | the AI app starts `.venv\Scripts\python.exe mcp_server.py --profile devops` itself |
 
 ## 🔑 Login session tools
 

@@ -1,0 +1,4 @@
+# Optional and UNDER TESTING: the AI assistant (MCP server for Antigravity, Claude Code, Claude Desktop).
+# Setup: assets/docs/MCP.md. Nothing else needs it, and it isn't installed by requirements.txt, CI or the Docker
+# image. Install only to try it:  pip install -r requirements-mcp.txt   (or: pip install -e ".[mcp]")
+mcp==2.4.1

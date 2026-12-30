@@ -10,7 +10,7 @@ requires-python = ">=3.12"
 license = "MIT"
 license-files = ["LICENSE"]
 authors = [{ name = "Sidharth Shukla" }]
-dynamic = ["dependencies"]
+dynamic = ["dependencies", "optional-dependencies"]
 
 [project.urls]
 Homepage = "https://github.com/sidharthhhh/job_applier"
@@ -21,6 +21,7 @@ Changelog = "https://github.com/sidharthhhh/job_applier/blob/main/assets/docs/CH
 # `job-applier ...` is the same as `python main.py ...` (every flag, every platform).
 [project.scripts]
 job-applier = "engine.cli:cli"
+job-applier-mcp = "engine.mcp.server:main"   # optional, under testing: needs requirements-mcp.txt
 
 # Install with `pip install -e .` (editable). Your data (.env, profiles/, session/, exports/, assets/) is read from
 # the project folder, or from the folder in JOB_APPLIER_HOME: set that when you install with a plain `pip install .`.
@@ -41,6 +42,8 @@ include = ["engine*"]
 
 [tool.setuptools.dynamic]
 dependencies = { file = ["requirements.txt"] }
+# optional extras: pip install -e ".[mcp]" adds the AI assistant (MCP server, assets/docs/MCP.md)
+optional-dependencies = { mcp = { file = ["requirements-mcp.txt"] } }
 
 # ── Ruff (lint) ─────────────────────────────────────────────
 [tool.ruff]
@@ -77,10 +80,16 @@ known-first-party = ["engine", "personal"]
 # check_untyped_defs: the bodies of functions without annotations are checked too.
 [tool.mypy]
 python_version = "3.12"
-files = ["main.py", "engine", "personal", "scripts"]
+files = ["main.py", "mcp_server.py", "engine", "personal", "scripts"]
 check_untyped_defs = true
 warn_unused_ignores = true
 warn_redundant_casts = true
+
+# The AI assistant (engine/mcp) is optional and under testing: its package (requirements-mcp.txt) isn't installed
+# in CI or the image, so mypy doesn't need it.
+[[tool.mypy.overrides]]
+module = ["mcp", "mcp.*"]
+ignore_missing_imports = true
 
 # ── Pytest ──────────────────────────────────────────────────
 [tool.pytest.ini_options]

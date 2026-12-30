@@ -24,6 +24,7 @@ New here? Start with **[Getting started](GETTING_STARTED.md)**, then pick the pl
 | 🏢 [Company Intel](COMPANY_INTEL.md) | Company and founder research, AI outreach you review before sending |
 | 🤝 [Referral Radar](REFERRALS.md) | Who you know at the companies hiring for you (LinkedIn export, your own list, hiring-post authors, GitHub network): the best people to ask, scored, with a message you send yourself |
 | 🐦 [X Radar](X.md) | Hiring posts, people and startups from X search on a separate X account: AI analysis, scores, email drafts, replies you approve, a daily digest |
+| 🧠 [AI assistant (MCP)](MCP.md) | 🧪 Under testing, optional, not in the Docker image. Ask Antigravity, Claude Code or Claude Desktop about all your saved jobs, applications, emails, replies, companies and exports; it labels which jobs fit you |
 | 🔭 [Tech Trends](TECH_TRENDS.md) | Trending skills, AI products, startups, funding and economy news of the last 2 weeks from public sources: a report, companies for Company Intel, extra X and LinkedIn searches |
 
 ## Run in production & go deeper
