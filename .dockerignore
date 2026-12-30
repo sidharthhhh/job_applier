@@ -54,4 +54,8 @@ Dockerfile
 compose*.yaml
 docker-compose*.yml
 requirements-dev.txt
+# AI assistant (MCP server): optional and under testing, never in the image (keeps it small)
+requirements-mcp.txt
+mcp_server.py
+engine/mcp/
 README.md
