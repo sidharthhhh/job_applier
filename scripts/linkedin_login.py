@@ -49,19 +49,16 @@ def export_via_playwright() -> bool:
 
         with sync_playwright() as p:
             launch_kwargs: dict[str, Any] = {
-                "user_data_dir": profile_dir,
                 "headless": False,
                 "args": ["--disable-blink-features=AutomationControlled", "--start-maximized"],
                 "viewport": {"width": 1440, "height": 900},
                 "locale": "en-US",
                 "timezone_id": "Asia/Kolkata",
             }
-            try:
-                context = p.chromium.launch_persistent_context(channel="chrome", **launch_kwargs)
-                log.info("[✓] Using persistent real Chrome profile")
-            except Exception:
-                context = p.chromium.launch_persistent_context(**launch_kwargs)
-                log.info("[!] Using persistent Chromium profile (Chrome not found)")
+            from engine.browser.choice import launch_persistent
+
+            # the same browser and profile folder the LinkedIn bot uses (BROWSER)
+            context, _label, _folder = launch_persistent(p, profile_dir, tag="[LinkedIn login]", **launch_kwargs)
 
             context.add_init_script("Object.defineProperty(navigator, 'webdriver', { get: () => undefined, configurable: true });")
             page = context.pages[0] if context.pages else context.new_page()

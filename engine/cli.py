@@ -397,6 +397,11 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         help="Days before re-applying to a job",
     )
     parser.add_argument(
+        "--browser", default=None, metavar="NAME", choices=["chrome", "msedge", "edge", "brave", "chromium"],
+        help="The browser the bots open this run: chrome (default), msedge, brave or chromium (Playwright's own). "
+             "Overrides BROWSER in your profile.env; each browser keeps its own saved logins",
+    )
+    parser.add_argument(
         "--headed", "--no-headless",
         dest="headed",
         action="store_true",
@@ -476,6 +481,9 @@ def cli(argv: list[str] | None = None) -> None:
 
 
 def _route(args: argparse.Namespace) -> None:
+    if getattr(args, "browser", None):
+        from engine.browser.choice import set_browser
+        set_browser(args.browser)                       # this run's browser, over BROWSER
     platforms = [n for n, on in (("--naukri", args.naukri), ("--remote-radar", args.remote_radar),
                                  ("--wellfound", args.wellfound), ("--company-intel", args.company_intel),
                                  ("--x-radar", args.x_radar), ("--x-engage", args.x_engage),

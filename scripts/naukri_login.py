@@ -35,13 +35,10 @@ def login_interactively():
     log.info("=" * 60)
 
     with sync_playwright() as p:
-        browser = p.chromium.launch(
-            headless=False,
-            args=[
-                "--disable-blink-features=AutomationControlled",
-                "--start-maximized",
-            ]
-        )
+        from engine.browser.choice import launch_browser
+
+        browser, _label = launch_browser(p, tag="[Naukri login]", headless=False,
+                                         args=["--disable-blink-features=AutomationControlled", "--start-maximized"])
         context = browser.new_context(
             user_agent=USER_AGENT,
             no_viewport=True,

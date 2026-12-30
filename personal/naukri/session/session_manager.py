@@ -97,10 +97,9 @@ def get_authenticated_browser(headless: bool = False) -> tuple[Playwright, Brows
         "--disable-dev-shm-usage",
         "--window-size=1366,768",
     ]
-    try:
-        browser = p.chromium.launch(channel="chrome", headless=headless, args=launch_args)
-    except Exception:
-        browser = p.chromium.launch(headless=headless, args=launch_args)
+    from engine.browser.choice import launch_browser, lighten
+
+    browser, _label = launch_browser(p, tag="[Naukri Session]", headless=headless, args=launch_args)
 
     context = browser.new_context(
         user_agent=USER_AGENT,
@@ -111,6 +110,7 @@ def get_authenticated_browser(headless: bool = False) -> tuple[Playwright, Brows
             "accept-language": "en-IN,en;q=0.9",
         }
     )
+    lighten(context, tag="[Naukri Session]")        # BROWSER_BLOCK_IMAGES=true: no images or video
 
     # Anti-detection script
     context.add_init_script("""
