@@ -138,9 +138,12 @@ def _open(playwright: Playwright, headless: bool, profile: str) -> tuple[Browser
     args = ["--disable-blink-features=AutomationControlled", "--no-sandbox"]
     if not headless:
         args.append("--start-maximized")
-    browser = playwright.chromium.launch(headless=headless, args=args)
+    from engine.browser.choice import launch_browser, lighten
+
+    browser, _label = launch_browser(playwright, tag="[Wellfound Session]", headless=headless, args=args)
     size: dict = {"viewport": {"width": 1366, "height": 768}} if headless else {"no_viewport": True}
     context = browser.new_context(user_agent=USER_AGENT, locale="en-US", timezone_id="Asia/Kolkata", **size)
+    lighten(context, tag="[Wellfound Session]")     # BROWSER_BLOCK_IMAGES=true: no images or video
     context.add_init_script("""
         Object.defineProperty(navigator, 'webdriver', { get: () => undefined });
         window.chrome = { runtime: {} };

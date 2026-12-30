@@ -12,7 +12,6 @@ Nothing here solves or hides a captcha / bot check: a bot that meets one stops a
 
 from __future__ import annotations
 
-import os
 import random
 import time
 from typing import Any
@@ -104,13 +103,11 @@ def open_persistent_context(playwright, profile_dir: str, headless: bool = False
     Launch a persistent Chrome profile in `profile_dir` (created if missing). Preserves localStorage, IndexedDB,
     service workers and device tokens across runs. Returns (context, first page).
     """
-    os.makedirs(profile_dir, exist_ok=True)
     args = list(BROWSER_ARGS)
     if not headless:
         args.append("--start-maximized")
 
     launch_kwargs: dict[str, Any] = {
-        "user_data_dir": profile_dir,
         "headless": headless,
         "args": args,
         "locale": "en-US",
@@ -124,12 +121,10 @@ def open_persistent_context(playwright, profile_dir: str, headless: bool = False
     else:
         launch_kwargs["no_viewport"] = True
 
-    try:
-        context = playwright.chromium.launch_persistent_context(channel="chrome", **launch_kwargs)
-        log.info(f"{tag} Using persistent real Chrome profile (headless={headless})")
-    except Exception:
-        context = playwright.chromium.launch_persistent_context(**launch_kwargs)
-        log.info(f"{tag} Using persistent Chromium profile (headless={headless})")
+    from engine.browser.choice import launch_persistent
+
+    # the browser you chose (BROWSER), in its own profile folder; Playwright's Chromium when it can't start
+    context, _label, _folder = launch_persistent(playwright, profile_dir, tag=tag, **launch_kwargs)
 
     context.set_default_navigation_timeout(45000)
     context.set_default_timeout(30000)

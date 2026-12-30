@@ -154,29 +154,37 @@ def browser_profile_dir(cfg) -> str:
     return resolve_data_path(own) if own else os.path.join(PROFILES_DIR, cfg.PROFILE_NAME or "default", "ats_browser")
 
 
+def _rel(path: str) -> str:
+    try:
+        return os.path.relpath(path)
+    except ValueError:                          # another drive (Windows)
+        return path
+
+
 def open_browser(pw, profile_dir: str, headless: bool, timezone: str):
     """(context, first page, browser or None). With `profile_dir`: a saved profile, so cookies, career-site logins and
-    security checks you passed are kept between runs (your installed Chrome when there is one, else Chromium).
+    security checks you passed are kept between runs (the browser BROWSER names, else Chromium).
     A plain browser: nothing changes its fingerprint or hides that it is automated. Without `profile_dir`, or when
     the saved profile can't open (e.g. still open in another window): a fresh browser, as before."""
+    from engine.browser.choice import launch_browser, launch_persistent
+
     if profile_dir:
-        os.makedirs(profile_dir, exist_ok=True)
-        base = {"user_data_dir": profile_dir, "headless": headless, "locale": "en-US"}
+        base: dict = {"headless": headless, "locale": "en-US"}
         if not headless:
             base.update(no_viewport=True, args=["--start-maximized"])
-        # the same browser first (a profile moved between Chrome and Chromium may not open), India time as fallback
-        for extra in ({"channel": "chrome", "timezone_id": timezone}, {"channel": "chrome", "timezone_id": "Asia/Kolkata"},
-                      {"timezone_id": timezone}, {"timezone_id": "Asia/Kolkata"}):
+        last: Exception | None = None
+        # the browser you chose (BROWSER), in its own profile folder; India time when your timezone isn't known
+        for zone in (timezone, "Asia/Kolkata"):
             try:
-                context = pw.chromium.launch_persistent_context(**base, **extra)
-                log.info(f"[ATS Apply] Browser: saved profile ({'Chrome' if extra.get('channel') else 'Chromium'}, "
-                         f"{os.path.relpath(profile_dir)}): passed checks and logins are kept between runs")
+                context, label, folder = launch_persistent(pw, profile_dir, tag="[ATS Apply]", timezone_id=zone, **base)
+                log.info(f"[ATS Apply] Browser: saved profile ({label}, {_rel(folder)}): passed checks and logins are "
+                         "kept between runs")
                 return context, (context.pages[0] if context.pages else context.new_page()), None
             except Exception as err:
                 last = err
         log.warning(f"[ATS Apply] ⚠️  The saved browser profile could not open ({type(last).__name__}: is it open in "
                     "another window?). Using a fresh browser for this run.")
-    browser = pw.chromium.launch(headless=headless)
+    browser, _label = launch_browser(pw, tag="[ATS Apply]", headless=headless)
     try:
         context = browser.new_context(locale="en-US", timezone_id=timezone)
     except Exception:                           # a timezone the browser doesn't know: India time
