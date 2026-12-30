@@ -96,6 +96,7 @@ Searches open on LinkedIn's **Latest** sort (newest posts first) by default, the
 | Setting | What it does |
 |---|---|
 | `LINKEDIN_SMART_QUERY=true` | Narrows each query with LinkedIn's Boolean search (`AND`, `OR`, `NOT`, brackets): leaves out senior posts you don't qualify for (`senior`), "open to work" posts from job seekers (`seekers`), and requires a hiring word (`hiring`). `all` also requires a "send your resume / CV" phrase (`email`). Or pick parts: `LINKEDIN_SMART_QUERY=seekers,hiring` |
+| | ⚠️ **Long searches can find nothing.** With `all`, a hashtag search grows to about 20 words and operators, and LinkedIn returned 0 posts for every search in a real run. Plain hashtags (`#devops #hiring`) work best. If you try it, use one part (`seekers`) and check `--query-report` |
 | `LINKEDIN_SORT=relevance` | LinkedIn's own ranking instead of newest posts first (the default, `latest`) |
 | `LINKEDIN_SCRAPE_DAYS=1` | Only posts from the past 24 hours (good for a daily run) |
 | `LINKEDIN_CONTENT_TYPE=jobs` | Only posts LinkedIn tags as job posts. This can miss plain "we're hiring" posts, so compare with `--query-report` |
