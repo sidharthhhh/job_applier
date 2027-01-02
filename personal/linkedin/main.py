@@ -203,6 +203,26 @@ def run_pipeline(scrape_only: bool = False) -> bool:
     newly_saved_emails: set[str] = set()
     run_leads: list[dict] = []
     seen_lead_keys: set[str] = set()
+    # The leads CSV is written after EVERY search (not only at the end), so a run that stops early keeps it
+    csv_out = leads_csv_path(Config.PROFILE_NAME)
+    csv_state = {"failed": False, "written": 0}
+
+    def save_leads_csv() -> bool:
+        """Merge this run's leads into the CSV. False when it couldn't be written (e.g. open in Excel): the leads
+        are in MongoDB already, and the next search (or the end of the run) tries again. Never stops the run."""
+        if not run_leads:
+            return True
+        try:
+            export_leads_csv(run_leads, csv_out)
+        except Exception as err:
+            if not csv_state["failed"]:
+                log.warning(f"[Leads] ⚠️  Couldn't write {csv_out} ({type(err).__name__}: {err}). Close it if it's "
+                            "open in Excel: it's written again after the next search. The leads are saved in MongoDB.")
+            csv_state["failed"] = True
+            return False
+        csv_state["failed"] = False
+        csv_state["written"] = len(run_leads)
+        return True
 
     if Config.SCRAPE_MODE:
         # ─────────────────────────────────────────────────────────
@@ -239,6 +259,8 @@ def run_pipeline(scrape_only: bool = False) -> bool:
                         seen_lead_keys.add(lkey)
                         run_leads.append(lead)
                         scrape_stats["leads"] += 1
+            if len(run_leads) != csv_state["written"] or csv_state["failed"]:
+                save_leads_csv()                     # new leads (or a failed write) → CSV now, not only at the end
             scrape_stats["relevant"] += len(relevant)
             scrape_stats["skipped"] += len(posts) - len(relevant)
             found = extract_emails_from_posts(relevant) if relevant else []
@@ -266,6 +288,11 @@ def run_pipeline(scrape_only: bool = False) -> bool:
             log.warning(f"\n[Pipeline] ⚠️  Stopped ({how}) — everything from completed queries is already saved "
                   f"({scrape_stats['posts']} posts, {scrape_stats['new_emails']} new emails). The next run sends "
                   "these emails too.")
+            if run_leads and save_leads_csv():
+                log.info(f"[Leads] 💾 {len(run_leads)} job lead(s) from this run are in the CSV: {csv_out}")
+            raise
+        except Exception:
+            save_leads_csv()                         # any other stop: keep the CSV current, then show the error
             raise
         finally:
             try:
@@ -295,10 +322,10 @@ def run_pipeline(scrape_only: bool = False) -> bool:
         # STEP 3: Print Job Links, Phones, Details & Export CSV
         # ─────────────────────────────────────────────────────────
         print_step(3, "EXTRACTED JOB POSTS, LINKS & PHONES → CSV + MONGODB")
-        csv_out = leads_csv_path(Config.PROFILE_NAME)
         if run_leads:
-            export_leads_csv(run_leads, csv_out)
-            log_post_leads(run_leads, csv_path=csv_out)
+            # already written after each search: this only retries a failed write
+            saved = save_leads_csv() if csv_state["failed"] or csv_state["written"] != len(run_leads) else True
+            log_post_leads(run_leads, csv_path=csv_out if saved else None)
         else:
             log.info("[Leads] ℹ️  No relevant job leads collected in this scrape.")
 
