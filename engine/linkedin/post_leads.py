@@ -8,6 +8,7 @@ print them cleanly, and export them to CSV.
 from __future__ import annotations
 
 import csv
+import os
 import re
 from datetime import UTC, datetime
 from pathlib import Path
@@ -220,7 +221,9 @@ def _lead_key(row: dict) -> str:
 
 
 def export_leads_csv(leads: list[dict], path: Path) -> Path:
-    """Save/merge structured LinkedIn leads to a CSV file (deduplicated)."""
+    """Save/merge structured LinkedIn leads to a CSV file (deduplicated). Called after every search, so a run that
+    stops early keeps its leads. Written to a temporary file first and then swapped in: a stop in the middle of a
+    write never leaves a half-written file. OSError (e.g. the file is open in Excel on Windows) goes to the caller."""
     path.parent.mkdir(parents=True, exist_ok=True)
     merged: dict[str, dict[str, str]] = {}
 
@@ -249,10 +252,19 @@ def export_leads_csv(leads: list[dict], path: Path) -> Path:
         }
         merged[_lead_key(row)] = row
 
-    with open(path, "w", newline="", encoding="utf-8-sig") as f:
-        writer = csv.DictWriter(f, fieldnames=CSV_COLUMNS)
-        writer.writeheader()
-        writer.writerows(merged.values())
+    tmp = path.with_name(path.name + ".tmp")
+    try:
+        with open(tmp, "w", newline="", encoding="utf-8-sig") as f:
+            writer = csv.DictWriter(f, fieldnames=CSV_COLUMNS)
+            writer.writeheader()
+            writer.writerows(merged.values())
+        os.replace(tmp, path)
+    finally:
+        if tmp.exists():
+            try:
+                tmp.unlink()
+            except OSError:
+                pass
 
     return path
 

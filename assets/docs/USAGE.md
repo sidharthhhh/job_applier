@@ -50,6 +50,7 @@ python main.py --remote-radar --profile friend          # terminal 4: another pe
 - **No email twice, even at the same moment:** before sending, a run claims the address in MongoDB (`email_send_claims`) and checks the send history again. A run in another terminal that reaches the same recruiter skips it. A claim left by a crashed run expires after 15 minutes.
 - **No job applied to twice:** profiles that share a database (`myname` and `myname_fullstack`) see each other's applications. Just before each application, Naukri and Wellfound skip a job another run applied to since this run built its queue.
 - **Separate files:** log files are named by platform, profile and time. Each named profile gets its own export (`exports/remote_contract_jobs_<profile>.csv`, `apply_links_<profile>.csv`, `linkedin_queries_<profile>.csv`).
+- **LinkedIn leads CSV survives a stop:** `exports/linkedin_leads_<profile>.csv` is updated after every search, so a run you stop early (Ctrl+C, window closed, an error) keeps the job leads it found. If the file is open in Excel, the run warns once and writes it after the next search.
 
 ## 🔗 Apply links from your LinkedIn posts
 
